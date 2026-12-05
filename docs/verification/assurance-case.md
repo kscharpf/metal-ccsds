@@ -403,7 +403,7 @@ graph TD
 | `vector:uslp-inv-008`; `vector:uslp-inv-004`; `vector:uslp-inv-014`; `vector:uslp-oid-036`; `test:crates/ccsds-uslp/src/anomaly.rs::documented_bit_indices`; `file:docs/standards/uslp-frame.md` | USLP: Reserve Spares and an OID header deviation are accepted with their flags; a wrong TFVN and an over-long frame stay errors in lenient mode; the flags agree with the standard document | API-032, API-033, GEN-043 |
 | `test:crates/ccsds-tm/tests/properties.rs::decoders_never_panic`; `test:crates/ccsds-aos/tests/properties.rs::decoders_never_panic`; `test:crates/ccsds-tc/tests/properties.rs::decoder_never_panics`; `test:crates/ccsds-uslp/tests/properties.rs::decoder_never_panics` | For arbitrary octets lenient accepts whatever strict accepts, with the same view, and a frame accepted only in lenient mode carries at least one anomaly flag (TM, AOS; TC and USLP assert strict is a subset of lenient with the same view) | API-032, GEN-043 |
 | `fuzz:tm_decode`; `fuzz:aos_decode`; `fuzz:tc_decode`; `fuzz:uslp_decode`; `fuzz:anomaly_set_model` | The fuzz targets compare strict with lenient on arbitrary input and check the anomaly set against a model, including indices that do not fit in 32 bits | API-032, GEN-043 |
-| `record:API-033` | The anomaly lists of the standard documents are reviewed against the declarations in every pull request that touches an anomaly table or declaration | API-033 |
+| `check:spec` | `cargo xtask consistency` checks that every standard document's anomaly table matches its `anomaly_flags!` declaration | API-033 |
 
 ### AC-5.3 Errors say what failed
 

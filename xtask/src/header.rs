@@ -737,8 +737,7 @@ const CERT_C_CHECKS: &str = "-*,cert-*-c";
 
 /// `xtask header c-tidy <clang-tidy>`: the CERT C checks of clang-tidy over every `.c` file of
 /// `crates/ccsds-ffi/tests/c/` and the C example of the README, each finding an error (VER-051).
-/// A deviation is a `NOLINT` with its reason in the source and a row in
-/// `docs/verification/records/VER-051.md`.
+/// A deviation is a `NOLINT(cert-...)` with its reason in the source.
 pub fn c_tidy(tidy: &str) -> Result<usize, String> {
     let root = repo::root();
     let dir = root.join(Path::new(SMOKE).parent().unwrap_or(Path::new(".")));
