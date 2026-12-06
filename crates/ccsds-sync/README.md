@@ -32,6 +32,4 @@ assert_eq!((action.errors().get(), action.skipped_bits()), (0, 0));
 
 ## Where it sits
 
-Layer 1 (codecs) of the [architecture](../../docs/01-architecture.md) §2, with one step engine, `AsmSearch`. It depends only on `ccsds-core`. The specification is [`docs/standards/tm-sync.md`](../../docs/standards/tm-sync.md) (SYNC-001…SYNC-020); its vectors are in [`test-vectors/sync/`](../../test-vectors/sync/README.md). The engine only searches: it holds no lock, does not check the spacing of the units, and does not derandomize (SYNC-006, SYNC-019). Error-correcting codes, slicing, and the longer markers of Turbo and LDPC coding are out of v1.
-
-Status: implemented (M5 WP-3). The C ABI follows in WP-4.
+Layer 1 (codecs) of the [architecture](../../docs/01-architecture.md) §2, with one step engine, `AsmSearch`. It depends only on `ccsds-core`. The specification is [`docs/standards/tm-sync.md`](../../docs/standards/tm-sync.md) (SYNC-001…SYNC-020), [`docs/standards/tc-sync.md`](../../docs/standards/tc-sync.md), and [`docs/standards/tm-coding.md`](../../docs/standards/tm-coding.md); its vectors are in [`test-vectors/sync/`](../../test-vectors/sync/README.md). The engine only searches: it holds no lock, does not check the spacing of the units, and does not derandomize (SYNC-006, SYNC-019). Its C ABI handle and functions live in `ccsds-ffi`.

@@ -42,7 +42,7 @@ Evaluated and added 2026-10-21 for the Space Packet primary header and cFE's tel
 
 - they are 13 C files of about 3 400 lines in all, and the license, which the pull request shows and review can read, against an archive of the whole cFE repository;
 - the check is the same everywhere: in the image, in the nightly CI, which runs `crosscheck` outside the image, and by hand, with no download, no environment variable, and nothing to keep in step;
-- the image is unchanged, so no new image is built and pushed for it, and the C++ track's image pins stay where they are.
+- the image is unchanged, so no new image is built and pushed for it.
 
 The cost is third-party C code in the repository, kept unmodified under its own license. `CCSDS_CFE_SRC` may name a cFE checkout to compile from instead of `vendor/cfe/`, to try another cFE release before re-vendoring. If a file is missing, from either place, the build of `crosscheck` fails, so the gate never skips the check for want of its source.
 
@@ -124,27 +124,7 @@ cFE's `MSG` module reads and writes the fields of a message through `CFE_MSG_Get
 - No Idle Packet rule: APID 2047 with a secondary header is read and built (SPP-004, SPP-005, SPP-010).
 - No rule between the Secondary Header Flag and the data field: cFE builds the flag with any data field of at least one octet (SPP-005), and has no maximum packet length below 65 542 (SPP-006).
 
-**Result, 2026-10-21:** part 1, 78 agree, 36 skipped, 0 known, 0 disagreements over twelve files; part 2, 49 agree, 73 skipped, 0 known, 0 disagreements over ten files; part 3, 4200 agree, 0 disagreements.
-
-| Vector file | Packets: agree | skipped | Values: agree | skipped |
-|---|---|---|---|---|
-| `spp/decode_valid` | 10 | 3 (`peek_length` header only) | 13 | 0 |
-| `spp/decode_invalid` | 1 (`spp-inv-008`, lenient) | 9 | 0 | 10 |
-| `spp/field_codes` | 1 | 3 | 1 | 3 |
-| `spp/stream` | 5 | 0 | 3 | 2 |
-| `spp/encode` | 7 | 6 | 9 | 4 |
-| `spp/idle` | 6 | 2 | 7 | 1 |
-| `spp/octet_string` | 3 | 3 | 4 | 2 |
-| `spp/segment` | 7 | 4 | 7 | 4 |
-| `spp/reassemble` | 14 | 0 | — | — |
-| `spp/sequence_tracker` | 0 | 6 | — | — |
-| `spp/split` | 6 | 0 | — | — |
-| `spp/secondary_header_time` | 18 | 0 | 3 (`spp-tsh-001`, `-006`, `-014`) | 15 |
-| `time/cuc` | — | — | 2 (`time-cuc-006-enc`, `-006-dec`) | 32 |
-
-The value skips: `spp-inv-001`…`-010`, `spp-field-001`…`-003` (rejections cFE does not make); `spp-str-003`, `-004` (stops at `UnsupportedVersion` and `InvalidField`); `spp-enc-005`, `-008`, `-009`, `-010`, `spp-idle-006`, `spp-oct-005`, `-006` (rules cFE does not have); `spp-seg-007`…`-010` (segmentation rules); `spp-tsh-011`, `-012` (`LengthMismatch`) and the 13 other `spp-tsh` cases whose layout is not cFE's; the 32 `time/cuc` cases of other formats, of `OutOfRange` (`time-cuc-011`), or of the nanosecond conversions. Every skip is printed with its reason.
-
-The harness was confirmed to fail on a corrupted vector on 2026-10-21: the APID of `spp-dec-001`, the last octet of `spp-enc-001`, one octet of `time_code_hex` in `spp-tsh-001`, and `value.coarse` of `time-cuc-006-dec` were each reported as a disagreement by cFE and by `spacepackets`, with a failing exit status, and the vectors were restored. Its tests (`file:crosscheck/src/cfe.rs`) show the same for a wrong decoding, encoding, and time vector.
+The `crosscheck` cFE suite runs automatically in `check:spec` (parts 1–3, plus unit tests in `file:crosscheck/src/cfe.rs`), reporting exact agree/skip/disagree counts and failing on any disagreement.
 
 ## 3. Discrepancies
 

@@ -185,21 +185,7 @@ ACFS is complete when every item below is green on `main` and in the nightly job
 | A cFS upgrade changes the build or API | Pinned (D3, D4); an upgrade is its own pull request that re-runs every phase |
 | The C use of the engine handles (P2, P3) diverges from A2's and A3's Rust nodes | The same engines, LNK requirements, and managed parameters (§4 of the scenario); divergences are resolved against the Blue Book, never by tuning the trace |
 | Scenario logic is written twice, in Rust and C | Values from one file (APP-120); the golden traces catch any difference |
-| The C ABI changes under the apps while track R is in M2–M4 | The nightly job builds against the commit's header; header changes are announced to track C and A (roadmap §6 rule 4); breakages become `api-feedback` issues |
+| The C ABI changes under the apps while track R is in M2–M4 | The nightly job builds against the commit's header; header changes are announced to track A (roadmap §6 rule 4); breakages become `api-feedback` issues |
 | Moving the node protocol ahead of A5 (D18) changes A5's plan | OI-38; the protocol is specified (§8.2), and A5 uses what WP-2 builds |
 | cFE start-up time and console output slow or clutter the nightly job | The harness waits for the connection under the job's time limit; console output goes to the run's log |
 | The maintainer prefers cFE TIME to drive the scenario (option A) | OI-36 records what it would take; option C does not preclude adding it later |
-
-## 6. For the maintainer
-
-Questions to decide before WP-1 starts, in the order they block work, in the shape of the [decision rights](../process/decision-rights.md) §3:
-
-1. **D1 (`plan`).** One milestone ACFS with phases P1–P3, or three milestones? Recommended: one.
-2. **D8 (`plan`).** Lockstep sequencing (option C), with cFE TIME untouched? Recommended: yes. OI-36 stays open.
-3. **D18 and OI-38 (`scope`).** Build the harness side of the node protocol in this milestone, ahead of A5, with a TCP transport? Recommended: yes.
-4. **D12 (`process`).** A nightly-only cFS job, plus a light gating check for the C cores, with `refapp/**` narrowed in the Rust inputs? Recommended: yes.
-5. **D5, D14 (`deps`).** cFS `v7.0.1` (Apache-2.0) as a new external dependency of the nightly job, fetched and never committed? Recommended: yes.
-6. **D19 (`scope`).** ACFS gates no release? Recommended: yes.
-7. **D16 (`scope`).** APP-091, APP-077 (threads), APP-100 (Cargo rules), and APP-102…APP-106 do not apply to `refapp/cfs/`? Recommended: yes.
-
-The other decisions (D2–D4, D6, D7, D9–D11, D13, D15, D17) follow from these and can be accepted together.
