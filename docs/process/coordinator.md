@@ -1,6 +1,6 @@
 # The coordinator's standing rules
 
-For the coordinator: the main Claude session that relays between the maintainer and three agents (`planner`, `wp-implementer`, `reviewer`), runs the scripts below, and opens and readies pull requests ([decision-rights.md](decision-rights.md) §1). `.claude/settings.json` sets its model (Haiku, high effort); each agent's model is in its definition. Each rule is a standing decision of the maintainer; the tag names the date it was made, and the reasons and incidents are in [history.md](history.md). What the coordinator may decide and what it asks is in [decision-rights.md](decision-rights.md); how to brief an agent is in [agent-brief.md](agent-brief.md).
+For the coordinator: the main Claude session that relays between the maintainer and three agents (`planner`, `wp-implementer`, `reviewer`), runs the scripts below, and opens and readies pull requests ([decision-rights.md](decision-rights.md) §1). `.claude/settings.json` sets its model (Haiku, high effort); each agent's model is in its definition. Each rule is a standing decision of the maintainer; the tag names the date it was made. What the coordinator may decide and what it asks is in [decision-rights.md](decision-rights.md); how to brief an agent is in [agent-brief.md](agent-brief.md).
 
 ## Planning
 

@@ -67,7 +67,7 @@ A **gap** is a failure mode without an adequate control: no requirement covers i
 
 ### 1.7 Format
 
-Each hazard is a section `### HZ-<codec>-NN <title>`, where `<codec>` is `X` in this file and `TM`, `TC`, `AOS`, `USLP`, `COP1`, `LINK`, or `SYNC` in the codec files, and `NN` is two digits, numbered in order and never reused. The section holds one table with exactly these rows, in this order (the format `cargo xtask assurance` checks, [assurance-evidence.md](assurance-evidence.md) §3):
+Each hazard is a section `### HZ-<codec>-NN <title>`, where `<codec>` is `X` in this file and `TM`, `TC`, `AOS`, `USLP`, `COP1`, `LINK`, `SYNC`, or `SDLS` in the codec files, and `NN` is two digits, numbered in order and never reused. The section holds one table with exactly these rows, in this order (the format `cargo xtask assurance` checks, [assurance-evidence.md](assurance-evidence.md) §3):
 
 | Row | Content |
 |---|---|

@@ -60,4 +60,4 @@ The decoder of `ccsds_aos::fhec::decode`:
 
 ## 4. Who checked it
 
-Derived 2026-10-20 in a Claude Code session (M2 WP-4, branch `m2/aos-fhec`), by hand with the α table above; every step of §2 was also compared with the intermediate register values of the Python model, and the results with the Rust codec. All three agree. A second review of the hand-derived frame vectors, by a reviewer who did not derive them, is WP-6's (`docs/verification/reviews/m2-vectors.md`, not yet written).
+Derived 2026-10-20 in a Claude Code session (M2 WP-4, branch `m2/aos-fhec`), by hand with the α table above; every step of §2 was also compared with the intermediate register values of the Python model, and the results with the Rust codec. All three agree.

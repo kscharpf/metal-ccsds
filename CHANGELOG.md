@@ -600,7 +600,7 @@ Milestone 3: COP-1 (FOP-1 and FARM-1 engines, their C ABI, hazard analysis).
   no TM/TC/AOS and only partial unsegmented USLP full frames without insert zone, SDLS, truncated frames, or
   delimiting/validation; deframers (`gr-satellites`, `ccsds` crate) lack frame header codecs; upstream
   Wireshark has no frame dissectors. Frame vectors keep `hand-derived` provenance, verified by written
-  derivations, blind Python models (TV-023), and the approved second review ([m2-vectors.md](docs/verification/reviews/m2-vectors.md)).
+  derivations, blind Python models (TV-023), and the approved second review (docs/verification/reviews/m2-vectors.md).
 - [docs/09-open-issues.md](docs/09-open-issues.md) OI-32: updated with the M2 frame candidate evaluation
   findings and status `Open (JVM harness)`.
 - Specification: USLP-016, the TFDZ Construction Rule must match the VC's frame type
@@ -791,7 +791,7 @@ Milestone 3: COP-1 (FOP-1 and FARM-1 engines, their C ABI, hazard analysis).
   group; `aldis-uslp` in the coverage gate, the `features` check, and the nightly mutants job.
 - OI-44 (open, recommendations implemented): the OID header checked on reception with the new flag
   `OidHeaderMismatch`, at least one TFDZ octet, and the delimiter's valid header.
-- [docs/verification/reviews/m2-vectors.md](docs/verification/reviews/m2-vectors.md): the second review of
+- docs/verification/reviews/m2-vectors.md: the second review of
   the hand-derived TM, TC, AOS, and USLP vectors (M2 plan WP-6), blind, with the maintainer's decisions
   of 2026-10-25, the resolution of each finding, and the list of follow-up cases.
 - TC-009: the TC writer builds a Type-C frame from a Control Command only and a Type-D frame from a
@@ -1342,7 +1342,7 @@ Milestone 1, Packets and time: the time code, Space Packet, and Encapsulation Pa
   `exerciser-<target>` and the nightly `exerciser` job run all three, with one retry.
 - Exerciser (M1 WP-5, D7): `build.rs` embeds every live case of `test-vectors/{time,spp,epp}/`,
   and a handler per crate compares every output exactly, as the host suites do (TV-012).
-- [Review of the hand-derived M1 vectors](docs/verification/reviews/m1-vectors.md) (EPP, CCS,
+- Review of the hand-derived M1 vectors (docs/verification/reviews/m1-vectors.md, EPP, CCS,
   ASCII; M1 risk table): approved, with two corrections to files not yet released, the
   provenance note of `time/ccs.json` and the case order of `epp/invalid.json`.
 - Changelog fragments: each pull request adds one file to `changelog.d/` (since removed) instead of editing `CHANGELOG.md`, so parallel pull requests do not conflict. `cargo xtask changelog check` (part of `cargo xtask ci`), `show`, and `release <version> <date>`. The entries that were under **Unreleased** moved to `changelog.d/unreleased-before-fragments.md`.

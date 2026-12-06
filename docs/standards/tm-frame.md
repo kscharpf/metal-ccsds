@@ -47,7 +47,7 @@ The case groups are the directories of `test-vectors/` for this standard; see [t
 
 ## 6. Project rules and choices the vectors pin
 
-The Blue Book does not decide these; they are the project's, and the second review ([m2-vectors.md](../verification/reviews/m2-vectors.md)) lists them:
+The Blue Book does not decide these; they are the project's, confirmed in the M2 vector second review:
 
 - A frame with no data octet is rejected (CMN-041, whose source is none). The error names `frame_data_field` (7) when a configured field (FSH, OCF, Security fields) leaves none, and `frame_len` (68) for a physical channel too short for its own header and FECF when no VC is configured (`tm-inv-cfg-001`).
 - The FECF is checked before the version (TM-005), so a frame with both faults is `CrcMismatch` (`tm-inv-crc-002`); `tm-inv-ver-001` and `-002` carry valid FECFs.

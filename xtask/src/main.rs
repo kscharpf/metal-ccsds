@@ -151,7 +151,7 @@ commands:
   fuzz smoke [<target>...]     run a smoke pass (-runs=1 -max_total_time=2) on all fuzz targets
                                (or those named) to catch broken assertions before merge (VER-022)
   verus                        run the standalone Verus deductive proofs and print each one's
-                               result and time (docs/verification/formal-verification.md §10,
+                               result and time (docs/verification/formal-verification.md §2,
                                OI-42 option (b); needs the pinned Verus)
   changelog                    print the unreleased changes, generated from the titles of the
                                merged pull requests after the base of CHANGELOG.md (GEN-080)

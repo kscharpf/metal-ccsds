@@ -1,9 +1,9 @@
 //! `cargo xtask verus`: runs the standalone Verus deductive proofs and prints each one's result
-//! and wall-clock time (`docs/verification/formal-verification.md` §10, OI-42 option (b)).
+//! and wall-clock time (`docs/verification/formal-verification.md` §2, OI-42 option (b)).
 //!
 //! The gating check `verus` of `cargo xtask verify` runs this command in the verification image.
 //! Verus is pinned to [`VERUS_VERSION`]; another version is refused, since the trusted base of a
-//! proof includes the tool (`docs/verification/formal-verification.md` §5).
+//! proof includes the tool (`docs/verification/formal-verification.md` §2).
 
 use std::process::Command;
 use std::time::Instant;

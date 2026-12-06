@@ -5,7 +5,7 @@ What `cargo xtask assurance` checks in the [hazard analysis](hazards.md) and the
 ## 1. What it reads
 
 - `docs/verification/hazards.md`, the **cross-codec file**, codec `X`;
-- every `.md` file of `docs/verification/hazards/`, the **codec files**: `tm.md` (codec `TM`), `tc.md` (`TC`), `aos.md` (`AOS`), `uslp.md` (`USLP`), `cop1.md` (`COP1`), `link.md` (`LINK`), `sync.md` (`SYNC`); any other file there is a problem;
+- every `.md` file of `docs/verification/hazards/`, the **codec files**: `tm.md` (codec `TM`), `tc.md` (`TC`), `aos.md` (`AOS`), `uslp.md` (`USLP`), `cop1.md` (`COP1`), `link.md` (`LINK`), `sync.md` (`SYNC`), `sdls.md` (`SDLS`); any other file there is a problem;
 - `docs/verification/assurance-case.md`, the **case**;
 - the **prose files**, which only the references (§2) and the code-name rule (§2.5) apply to: every `.md` file of `docs/verification/records/`, `docs/verification/cross-checks.md`, and `docs/verification/formal-verification.md`.
 
@@ -157,27 +157,7 @@ The heading `## Defeaters` is followed by a table with the header `| ID | Defeat
 - Every `hz:`, `ac:`, `asm:`, `df:`, and `proposal:` reference, wherever it is, resolves.
 - Every hazard whose status is not `todo` names at least one claim (§3.2), so each hazard's controls are evidence for a claim; the reverse (claims → hazards) is reported, not required (§5).
 
-## 5. Modes, output, and joining the gate
-
-**Command.** `cargo xtask assurance` and `cargo xtask assurance --strict`, in a new module `xtask/src/assurance.rs`, dispatched from `run` in `xtask/src/main.rs` and listed in `HELP`.
-
-**Modes.** Without `--strict`, `TODO` is allowed where §3 and §4 allow it, and is counted, not reported as a problem: a hazard with the status `todo`, a coverage row with the state `TODO`, an evidence row `TODO`. With `--strict`, each of them is a problem. Every other rule is a problem in both modes. As `trace --scope m2` became `--strict` at the M2 exit (M2 plan D1), the strict mode joins `cargo xtask ci` and the verify check `spec` at the M2 exit, in the exit pull request.
-
-**Output.** One line per problem, `error: <path>:<line>: <message>`, as `spec-lint` and `trace` print them, then one summary line:
-
-```
-assurance: <h> hazards (<t> todo), <c> claims (<l> leaves, <r> TODO rows), <n> references (<g> gh, unchecked), <p> problem(s)
-```
-
-It writes `target/spec/assurance.json` (an object with `hazards`, each with `id`, `file`, `line`, `category`, `status`, `severity`, `claims`, and `proposals`; `claims`, each with `id`, `parent`, `leaf`, `todo_rows`, and `hazards`, the hazards that name it; and `gh`, every `gh:` target with the file and line that names it) and `target/spec/assurance.md`, a table of every claim with the hazards that name it and its evidence references. It returns the number of problems, as the other checks do, so that `main` exits non-zero on any.
-
-**Joining `cargo xtask ci`.** Add the step `("assurance", || assurance::run(false))` to `CI` in `xtask/src/main.rs`, after `loops`, and name it in the `ci` paragraph of `HELP` (the test `ci_checks_the_generated_files` requires every step in the help).
-
-**Joining `cargo xtask verify`.** Add `cargo xtask assurance` to the script `SPEC` of `xtask/src/verify/checks.rs`, after `cargo xtask loops`, with the comment line `# Every reference of the hazard analysis and the assurance case resolves (VER-065, VER-066).`. The check `spec` reads every path (`Inputs::Everything`), so no input list changes: a change to a test, a vector, a record, or a check that the analysed files name runs `spec`, and a broken reference fails it on the same commit.
-
-**Records and changelog.** VER-066 is traced by the check `spec` (`CHECK_REQUIREMENTS` in `xtask/src/trace.rs`).
-
-## 6. What a passing check means
+## 5. What a passing check means
 
 **Checked:**
 - every reference resolves to something that exists, of the kind it says;
@@ -191,24 +171,3 @@ It writes `target/spec/assurance.json` (an object with `hazards`, each with `id`
 - that a night-only job passed last night (a nightly failure opens an issue, VER-059);
 - the state of a GitHub issue or pull request (`gh:`);
 - that the analysis is complete: the coverage tables make the categories explicit, but whether a codec has failure modes that no category names is a matter of review.
-
-## 7. Tests the implementation must have
-
-Unit tests in `xtask/src/assurance.rs`, each on small fixture texts and a fixture `Spec` where needed, each with `// req: VER-066` (and `VER-065` for the hazard format):
-
-1. Each kind of §2.3 resolves a target that exists and rejects one that does not.
-2. `test:` resolves a `#[test] fn`, a `fn` in `proptest! { }`, and a name made by a local `macro_rules!` with `#[test]`; rejects a function without `#[test]`; rejects an ignored test cited as `test:` and a test that is not ignored cited as `nightly-test:`; reports a name defined both ignored and not.
-3. `proof:` resolves a `#[kani::proof]` function and rejects a `#[test]` one.
-4. `vector:` rejects a superseded case, and `superseded-vector:` a live one.
-5. `check:` rejects `ffi-miri-lib` and `rust-sparc-leon3`; `nightly-check:` rejects `stack`.
-6. `stack` is not a reference; an unknown kind is a problem in an Evidence cell and ignored in a `Failure mode` cell; an odd number of backticks is a problem.
-7. Requirement IDs: an undefined ID, a range with an undefined end, a range that expands to nothing, and a deleted requirement are problems.
-8. Hazard tables: a missing row, rows out of order, an unknown category, status, or severity; `gap` without a proposal; `gap` whose proposals are all `accepted`; `controlled` with a proposal; `residual` with `—`; `TODO` evidence with a status other than `todo`; an ID whose codec is not the file's; a duplicate ID across files; numbers that do not increase.
-9. Coverage tables: a missing or misplaced slug; `done` with no hazard; `done` with a `todo` hazard; a hazard missing from its category's row; a hazard listed under another category; `n/a:` without a reason; `n/a` with a hazard.
-10. Proposals: a proposal no hazard names; an ID whose codec is not the file's; `accepted` with no further text.
-11. Claims: a missing parent; a wrong heading level; a leaf without an evidence table; a non-leaf with one; a missing `**Claim.**` or `**Strategy.**`; a `TODO` row passes without `--strict` and fails with it.
-12. Defeaters: an `open` defeater naming a resolved OI is a problem, a `closed` one is not; an assumption that nothing names is a problem.
-13. Strict mode counts each `todo` status, `TODO` coverage state, and `TODO` evidence row as a problem, and non-strict mode counts none.
-14. On the repository: `run(false)` reports no problem.
-14a. Code names (§2.5, and §2.5a in the requirement rows): an `ccsds_` symbol, a `.rs`, `.h`, or `.toml` path with or without a line, and a `::` path are problems in any analysed file, also in a prose file; a reference of a kind of §2.3 is not; `sym:` resolves only a name the header holds.
-15. `CI` contains `assurance` and `SPEC` contains `cargo xtask assurance`.
