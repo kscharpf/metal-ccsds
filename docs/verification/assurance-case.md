@@ -271,7 +271,7 @@ graph TD
 | Evidence | Shows | Requirements |
 |---|---|---|
 | `check:clippy` | The lint set that denies those constructs, and that every crate passes it with no warning | VER-001, GEN-020 |
-| `record:RS-016` | Exceptions are local `#[expect(…, reason)]` items, read by the reviewer of each pull request | RS-016 |
+| `check:clippy`; `check:layers` | Exceptions are local `#[expect(…, reason)]` items, enforced by workspace lints and read by the reviewer of each pull request | RS-016 |
 | `check:clippy`; `check:layers` | `unsafe` is forbidden outside `ccsds-ffi`, so safe Rust's own guarantees hold there | GEN-070, VER-002 |
 
 ### AC-2.3 Arbitrary inputs do not make a decoder panic
@@ -522,7 +522,7 @@ graph TD
 | Evidence | Shows | Requirements |
 |---|---|---|
 | `check:spec` | Every independent model a vector file names runs and agrees, and models are written blind | TV-023 |
-| `record:TV-021` | Released vectors are never edited | TV-021 |
+| `check:spec` | Released vectors are never edited (`cargo xtask vectors validate`) | TV-021 |
 | `file:docs/verification/cross-checks.md` | The independent implementations searched and run; none yet for the frames (`df:DF-9`) | VER-040 |
 
 ### AC-7.4 Decisions are taken by the right role and recorded
