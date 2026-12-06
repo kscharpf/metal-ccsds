@@ -229,6 +229,29 @@ pub(crate) unsafe fn init<S: Storage>(storage: *mut S, state: S::State) -> Resul
     Ok(())
 }
 
+/// Writes the slot tag (`magic`, `GENERATION`, `addr`) into validated caller storage.
+///
+/// # Safety
+/// `slot` must be non-null, aligned, and valid for writes of `Slot<T>`.
+#[expect(
+    unsafe_code,
+    reason = "writes the tag fields of a Slot in caller storage (CABI-031, GEN-071)"
+)]
+unsafe fn write_tag<T>(slot: *mut Slot<T>, magic: u32, addr: usize) {
+    // SAFETY: `slot` is non-null, aligned, and in-bounds for `Slot<T>` per `# Safety`.
+    let magic_ptr = unsafe { &raw mut (*slot).magic };
+    // SAFETY: `magic_ptr` is aligned and valid for writes of `u32`.
+    unsafe { magic_ptr.write(magic) };
+    // SAFETY: `slot` is non-null, aligned, and in-bounds for `Slot<T>` per `# Safety`.
+    let gen_ptr = unsafe { &raw mut (*slot).generation };
+    // SAFETY: `gen_ptr` is aligned and valid for writes of `u32`.
+    unsafe { gen_ptr.write(GENERATION) };
+    // SAFETY: `slot` is non-null, aligned, and in-bounds for `Slot<T>` per `# Safety`.
+    let addr_ptr = unsafe { &raw mut (*slot).addr };
+    // SAFETY: `addr_ptr` is aligned and valid for writes of `usize`.
+    unsafe { addr_ptr.write(addr) };
+}
+
 /// Places a helper in `storage` and builds its state in place, without a copy of the state on the
 /// stack (CABI-031, CABI-040; the state of FOP-1 is about 18 KB).
 ///
@@ -253,18 +276,8 @@ pub(crate) unsafe fn init_with<S: Storage>(
     const { assert!(fits::<S, S::State>()) };
     let storage = check_storage(storage)?.as_ptr();
     let slot = storage.cast::<Slot<S::State>>();
-    // SAFETY: `slot` is non-null, aligned, and in-bounds for `Slot<S::State>` (`fits` checked).
-    let magic_ptr = unsafe { &raw mut (*slot).magic };
-    // SAFETY: `magic_ptr` is aligned and valid for writes of `u32` inside caller storage.
-    unsafe { magic_ptr.write(S::MAGIC) };
-    // SAFETY: `slot` is non-null, aligned, and in-bounds for `Slot<S::State>`.
-    let gen_ptr = unsafe { &raw mut (*slot).generation };
-    // SAFETY: `gen_ptr` is aligned and valid for writes of `u32` inside caller storage.
-    unsafe { gen_ptr.write(GENERATION) };
-    // SAFETY: `slot` is non-null, aligned, and in-bounds for `Slot<S::State>`.
-    let addr_ptr = unsafe { &raw mut (*slot).addr };
-    // SAFETY: `addr_ptr` is aligned and valid for writes of `usize` inside caller storage.
-    unsafe { addr_ptr.write(storage.addr()) };
+    // SAFETY: `slot` is non-null, aligned, and valid for writes of `Slot<S::State>` (`fits` checked).
+    unsafe { write_tag(slot, S::MAGIC, storage.addr()) };
     // SAFETY: `slot` is non-null, aligned, and in-bounds for `Slot<S::State>`.
     let state_ptr = unsafe { &raw mut (*slot).state };
     build(state_ptr);
@@ -296,18 +309,8 @@ pub(crate) unsafe fn init_try<S: Storage>(
     // SAFETY: `slot` is non-null, aligned, and in-bounds for `Slot<S::State>` (`fits` checked).
     let state_ptr = unsafe { &raw mut (*slot).state };
     build(state_ptr)?;
-    // SAFETY: `slot` is non-null, aligned, and in-bounds for `Slot<S::State>`.
-    let magic_ptr = unsafe { &raw mut (*slot).magic };
-    // SAFETY: `build` succeeded; `magic_ptr` is aligned and valid for writes of `u32`.
-    unsafe { magic_ptr.write(S::MAGIC) };
-    // SAFETY: `slot` is non-null, aligned, and in-bounds for `Slot<S::State>`.
-    let gen_ptr = unsafe { &raw mut (*slot).generation };
-    // SAFETY: `gen_ptr` is aligned and valid for writes of `u32`.
-    unsafe { gen_ptr.write(GENERATION) };
-    // SAFETY: `slot` is non-null, aligned, and in-bounds for `Slot<S::State>`.
-    let addr_ptr = unsafe { &raw mut (*slot).addr };
-    // SAFETY: `addr_ptr` is aligned and valid for writes of `usize`.
-    unsafe { addr_ptr.write(storage.addr()) };
+    // SAFETY: `slot` is non-null, aligned, and valid for writes of `Slot<S::State>` (`fits` checked).
+    unsafe { write_tag(slot, S::MAGIC, storage.addr()) };
     Ok(())
 }
 

@@ -59,8 +59,7 @@ impl AgencyFormat {
 
     /// P-field length in octets: octet 1 and the undefined tail (301.0 §3.6.2, TIME-003).
     pub(crate) const fn pfield_len(&self) -> usize {
-        // wrap: cannot overflow, `self.tail.len() <= MAX_PFIELD_LEN - 1` (7)
-        self.tail.len().wrapping_add(1)
+        self.tail.len().saturating_add(1)
     }
 
     /// Undefined P-field octets (301.0 §3.6.2, TIME-005).
@@ -72,9 +71,8 @@ impl AgencyFormat {
     /// The P-field: bits 4–7 hold the T-field length minus one (301.0 §3.6.2, TIME-006).
     #[must_use]
     pub fn pfield(&self) -> PField {
-        // wrap: cannot overflow, `self.t_len` is validated in `1..=16` by `AgencyFormat::new`
         PField::build(
-            (TimeCodeId::Agency.bits() << 4) | (self.t_len.wrapping_sub(1) & 0x0F),
+            (TimeCodeId::Agency.bits() << 4) | (self.t_len.saturating_sub(1) & 0x0F),
             &[],
             self.tail,
         )
@@ -83,8 +81,7 @@ impl AgencyFormat {
     /// The format an agency-defined P-field describes.
     fn from_pfield(pfield: &PField) -> Self {
         Self {
-            // wrap: cannot overflow, 4-bit field `(first & 0x0F) <= 15` so `+ 1 <= 16`
-            t_len: (pfield.first() & 0x0F).wrapping_add(1),
+            t_len: (pfield.first() & 0x0F).saturating_add(1),
             tail: PFieldTail::from_chain(pfield.rest()),
         }
     }
@@ -179,8 +176,7 @@ impl TimeFormat {
         } else {
             0
         };
-        // wrap: cannot overflow, `p_len <= MAX_PFIELD_LEN` (8) and `t_len() <= 16` so sum <= 24
-        p_len.wrapping_add(self.t_len())
+        p_len.saturating_add(self.t_len())
     }
 
     /// The P-field describing this format (301.0 §3.1.1, TIME-001).

@@ -191,8 +191,7 @@ impl CucFormat {
     /// TIME-003).
     pub(crate) const fn pfield_len(&self) -> usize {
         if self.octet2 {
-            // wrap: cannot overflow, `self.tail.len() <= MAX_PFIELD_LEN - 2` (6)
-            self.tail.len().wrapping_add(2)
+            self.tail.len().saturating_add(2)
         } else {
             1
         }
@@ -210,12 +209,10 @@ impl CucFormat {
         };
         let c1 = self.coarse.min(4);
         let f1 = self.fine.min(3);
-        // wrap: cannot overflow, `self.coarse >= 1` so `c1` is in `1..=4`
-        let first = (id.bits() << 4) | (c1.wrapping_sub(1) << 2) | f1;
+        let first = (id.bits() << 4) | (c1.saturating_sub(1) << 2) | f1;
         if self.has_octet2() {
-            // wrap: cannot overflow, `c1 <= self.coarse` and `f1 <= self.fine` by `.min(...)`
-            let octet2 = (self.coarse.wrapping_sub(c1) << 5)
-                | (self.fine.wrapping_sub(f1) << 2)
+            let octet2 = (self.coarse.saturating_sub(c1) << 5)
+                | (self.fine.saturating_sub(f1) << 2)
                 | self.mission;
             PField::build(first, &[octet2], self.tail)
         } else {
@@ -236,8 +233,7 @@ impl CucFormat {
             | TimeCodeId::Reserved011
             | TimeCodeId::Reserved111 => CucEpoch::Agency,
         };
-        // wrap: cannot overflow, 2-bit field `((first >> 2) & 0b11) <= 3` so `+ 1 <= 4`
-        let coarse = ((first >> 2) & 0b11).wrapping_add(1);
+        let coarse = ((first >> 2) & 0b11).saturating_add(1);
         let fine = first & 0b11;
         match pfield.rest() {
             [] => Self {
@@ -250,10 +246,8 @@ impl CucFormat {
             },
             [octet2, tail @ ..] => Self {
                 epoch,
-                // wrap: cannot overflow, `coarse <= 4` and 2-bit extension `<= 3` so sum `<= 7`
-                coarse: coarse.wrapping_add((octet2 >> 5) & 0b11),
-                // wrap: cannot overflow, `fine <= 3` and 3-bit extension `<= 7` so sum `<= 10`
-                fine: fine.wrapping_add((octet2 >> 2) & 0b111),
+                coarse: coarse.saturating_add((octet2 >> 5) & 0b11),
+                fine: fine.saturating_add((octet2 >> 2) & 0b111),
                 mission: octet2 & 0b11,
                 octet2: true,
                 tail: PFieldTail::from_chain(tail),
@@ -398,10 +392,13 @@ impl Cuc {
         let micros = instant.as_micros();
         let seconds = micros / MICROS;
         let sub_micros = micros % MICROS;
-        // wrap: cannot overflow, `seconds <= u64::MAX` so `u64::MAX - seconds` never underflows
-        let coarse = epoch_offset
-            .checked_add(seconds)
-            .ok_or_else(|| range(field::COARSE, u64::MAX.wrapping_sub(seconds), epoch_offset))?;
+        let coarse = epoch_offset.checked_add(seconds).ok_or_else(|| {
+            range(
+                field::COARSE,
+                u64::MAX.saturating_sub(seconds),
+                epoch_offset,
+            )
+        })?;
         micros_to_nanos(sub_micros)
             .and_then(|nanos| Self::from_seconds_nanos(format, coarse, nanos))
     }
@@ -463,8 +460,7 @@ impl Cuc {
         let mut out = [0_u8; 17];
         let coarse = self.value.coarse.to_be_bytes();
         let fine = self.value.fine.to_be_bytes();
-        // wrap: cannot overflow, `self.format.coarse` is in `1..=7 <= 8`
-        let skip = 8_usize.wrapping_sub(usize::from(self.format.coarse));
+        let skip = 8_usize.saturating_sub(usize::from(self.format.coarse));
         let octets = coarse
             .iter()
             .skip(skip)
