@@ -77,14 +77,12 @@ pub fn build_aad(
 ) -> Result<usize> {
     let hdr_start = fields.header().start;
     let aad_len = fields.data().start;
-    if aad_len > MAX_AAD_LEN {
+    let Some(dst) = out.get_mut(..aad_len) else {
         return Err(Error::new(ErrorKind::BufferTooSmall));
-    }
+    };
     let Some(prefix) = frame.get(..aad_len) else {
         return Err(Error::new(ErrorKind::InvalidField).with_field(field::SECURED_FIELDS));
     };
-    // Invariant: `aad_len <= MAX_AAD_LEN == out.len()` was checked above.
-    let dst = out.get_mut(..aad_len).unwrap_or_default();
     // Default every octet before the Security Header to 0x00 (§4.2.2.6.2 j).
     dst.fill(0);
 
