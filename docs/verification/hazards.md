@@ -123,8 +123,8 @@ Each codec file has:
 | Cause | An unchecked index, overflow, division, `unwrap`, or a panic of `core` reached through the library |
 | Mission effect | The calling task stops. Through the C ABI's shipped static library, whose panic handler executes a trapping instruction (`file:crates/ccsds-ffi/src/lib.rs`; OI-49), the target's fault handler, a debugger, or a watchdog sees the failure where it happened; on a target without the instruction (SPARC V8) it still spins |
 | Requirements | GEN-020, GEN-021, VER-010, VER-001, GEN-070, VER-022 |
-| Evidence | `record:VER-010`; `check:exerciser-thumbv7em-none-eabihf`; `check:exerciser-armv7r-none-eabihf`; `check:exerciser-riscv32imac-unknown-none-elf`; `check:exerciser-riscv64gc-unknown-none-elf`; `nightly-check:rust-sparc-leon3`; `check:clippy`; `record:VER-022`; `fuzz:tm_decode`; `fuzz:tc_decode`; `fuzz:aos_decode`; `fuzz:uslp_decode`; `fuzz:ffi_decode`; `job:fuzz`; `test:crates/ccsds-tc/tests/properties.rs::decoder_never_panics` |
-| Residual risk | The link check proves no panic path in the exerciser's release build with LTO, for the generic instantiations the exerciser makes (`record:VER-010`). `cargo xtask stack` (`check:stack`, `proposal:P-X-01`) walks the shipped non-LTO `ccsds-ffi` static library's call graph across all four gating bare-metal targets and fails if any panic path is reachable from an exported entry point (0 reached). Instantiations with other capacities that an integrator makes are not linked (`df:DF-10`). The panic handler of the shipped library traps (`udf` on Arm, `brk` on AArch64, `ebreak` on RISC-V, `ud2` on x86; OI-49) instead of spinning, on every gating bare-metal target, so a panic that GEN-020 failed to exclude is a fault, not a hang; the fallback on a target without a stable trapping instruction here, SPARC V8, still spins |
+| Evidence | `check:exerciser-thumbv7em-none-eabihf`; `check:exerciser-armv7r-none-eabihf`; `check:exerciser-riscv32imac-unknown-none-elf`; `check:exerciser-riscv64gc-unknown-none-elf`; `nightly-check:rust-sparc-leon3`; `check:clippy`; `check:fuzz-smoke`; `fuzz:tm_decode`; `fuzz:tc_decode`; `fuzz:aos_decode`; `fuzz:uslp_decode`; `fuzz:ffi_decode`; `job:fuzz`; `test:crates/ccsds-tc/tests/properties.rs::decoder_never_panics` |
+| Residual risk | The link check proves no panic path in the exerciser's release build with LTO, for the generic instantiations the exerciser makes (`check:exerciser-thumbv7em-none-eabihf`). `cargo xtask stack` (`check:stack`, `proposal:P-X-01`) walks the shipped non-LTO `ccsds-ffi` static library's call graph across all four gating bare-metal targets and fails if any panic path is reachable from an exported entry point (0 reached). Instantiations with other capacities that an integrator makes are not linked (`df:DF-10`). The panic handler of the shipped library traps (`udf` on Arm, `brk` on AArch64, `ebreak` on RISC-V, `ud2` on x86; OI-49) instead of spinning, on every gating bare-metal target, so a panic that GEN-020 failed to exclude is a fault, not a hang; the fallback on a target without a stable trapping instruction here, SPARC V8, still spins |
 | Assumptions | — |
 | Proposals | `proposal:P-X-01`; `proposal:P-X-02` |
 | Claims | `ac:AC-2.1`; `ac:AC-2.2`; `ac:AC-2.3` |
@@ -140,8 +140,8 @@ Each codec file has:
 | Cause | A loop bounded by a value that can be corrupted or unbounded, recursion, a blocking construct, or I/O |
 | Mission effect | The calling task hangs until a watchdog acts |
 | Requirements | GEN-022, GEN-023, GEN-031, GEN-032 |
-| Evidence | `record:GEN-022`; `check:spec`; `check:stack`; `check:verus`; `record:CABI-004`; `record:GEN-031` |
-| Residual risk | The bound of each loop rests on analysis of fixed-length buffers and capacities (`record:GEN-022`), verified against call-graph cycle detection (`check:stack`, VER-011) and gating Verus proofs (`check:verus`); GEN-031 and GEN-032 (no clocks, no I/O) are traced by `record:GEN-031`. |
+| Evidence | `ci:loops`; `check:spec`; `check:stack`; `check:verus`; `check:no-std-thumbv7em-none-eabihf`; `check:layers` |
+| Residual risk | The bound of each loop rests on analysis of fixed-length buffers and capacities (`ci:loops`), verified against call-graph cycle detection (`check:stack`, VER-011) and gating Verus proofs (`check:verus`); GEN-031 and GEN-032 (no clocks, no I/O) are traced by `check:layers`. |
 | Assumptions | — |
 | Proposals | `proposal:P-X-03` |
 | Claims | `ac:AC-3.1`; `ac:AC-3.2`; `ac:AC-3.3` |
@@ -157,8 +157,8 @@ Each codec file has:
 | Cause | A large frame (the channel tables built on the stack, OI-45), deep calls, or a caller that gives too small a stack |
 | Mission effect | On a target without a stack guard the overrun silently overwrites other memory (S1); with a guard it traps (S2) |
 | Requirements | VER-011, GEN-022, GEN-012 |
-| Evidence | `record:VER-011`; `check:stack`; `file:xtask/stack-budgets.toml`; `job:stack-sizes`; `oi:OI-45` |
-| Residual risk | The bound is per entry point and leaves out interrupts and the caller's own frames (`record:VER-011`). The budgets are 4 096 bytes (Rust) and 10 240 bytes (C ABI) on every target; the largest C ABI function needs about 8.6 KB, mostly a channel table rebuilt on each call (OI-45, decided: option (d), keep and document). Whether a task can afford it is the integrator's |
+| Evidence | `check:stack`; `file:xtask/stack-budgets.toml`; `job:stack-sizes`; `oi:OI-45` |
+| Residual risk | The bound is per entry point and leaves out interrupts and the caller's own frames (`check:stack`). The budgets are 4 096 bytes (Rust) and 10 240 bytes (C ABI) on every target; the largest C ABI function needs about 8.6 KB, mostly a channel table rebuilt on each call (OI-45, decided: option (d), keep and document). Whether a task can afford it is the integrator's |
 | Assumptions | `asm:ASM-3` |
 | Proposals | — |
 | Claims | `ac:AC-4.2` |
@@ -225,7 +225,7 @@ Each codec file has:
 | Cause | The caller decodes in lenient mode and ignores the anomaly set (API-032, GEN-043); or the deviation is one of API-031's listed exceptions, accepted in strict mode too: a CLCW whose COP in Effect is not `01` (TC-030), and OID data that is not the pseudo-noise sequence (CMN-021) |
 | Mission effect | A frame with set spare bits, or a CLCW of another COP, treated as ordinary. In M2 no FOP-1 exists yet to reject the CLCW (TC-030 relies on it, M3) |
 | Requirements | API-030, API-031, API-032, API-033, GEN-043, TC-030 |
-| Evidence | `vector:tc-val-007`; `vector:tc-dec-err-008`; `vector:tc-clcw-dec-004`; `vector:aos-iz-dec-003`; `test:crates/ccsds-tc/tests/properties.rs::decoder_never_panics`; `record:VER-022` |
+| Evidence | `vector:tc-val-007`; `vector:tc-dec-err-008`; `vector:tc-clcw-dec-004`; `vector:aos-iz-dec-003`; `test:crates/ccsds-tc/tests/properties.rs::decoder_never_panics`; `check:fuzz-smoke` |
 | Residual risk | Lenient mode accepts only the fields API-032 lists, and reports each as an anomaly; the strict mode is the default (API-030). Whether anomalies are acted on is the caller's |
 | Assumptions | `asm:ASM-5` |
 | Proposals | — |

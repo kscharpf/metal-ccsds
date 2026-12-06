@@ -218,7 +218,7 @@ graph TD
 | `test:crates/ccsds-link/tests/frame_receiver.rs::the_worst_case_of_each_protocol_returns_exactly_the_bound`; `test:crates/ccsds-link/tests/channel_mux_engine.rs::the_worst_case_of_an_input_is_the_bound`; `test:crates/ccsds-link/tests/map_segmenter_engine.rs::no_action_exceeds_the_bound`; `test:crates/ccsds-link/tests/map_reassembler_engine.rs::no_input_exceeds_two_actions`; `test:crates/ccsds-link/tests/cltu_packer.rs::the_worst_case_is_two_units`; `test:crates/ccsds-ffi/tests/link_gen.rs::capacities_are_published_and_match_the_engines` | The action bound of every input is a compile-time constant that a test drives to its worst case, and the output-area bound is checked before any change; the C ABI constants equal them | LNK-074, LNK-075, API-057 |
 | `test:crates/ccsds-link/tests/channel_mux_engine.rs::a_configuration_the_blue_books_forbid_is_refused`; `test:crates/ccsds-link/tests/frame_receiver.rs::a_configuration_is_checked_where_it_is_built`; `test:crates/ccsds-link/tests/map_segmenter_engine.rs::configurations_are_checked`; `test:crates/ccsds-link/tests/cltu_packer.rs::frames_and_configurations_are_checked`; `test:crates/ccsds-link/tests/engine_housekeeping.rs::judgement_calls_of_oi_78_for_the_extractor`; `file:docs/09-open-issues.md` | A configuration constructor rejects, with the parameter named, a configuration the Blue Books forbid; the edge cases left to the work packages are decided and tested | LNK-078, LNK-081 |
 | `test:crates/ccsds-link/tests/frame_receiver_vectors.rs::the_frame_receiver_scenarios_match_exactly`; `test:crates/ccsds-link/tests/channel_mux_vectors.rs::the_channel_mux_scenarios_match_exactly`; `test:crates/ccsds-link/tests/map_segmenter_vectors.rs::the_map_segmenter_scenarios_match_exactly`; `test:crates/ccsds-link/tests/map_reassembler_vectors.rs::the_map_reassembler_scenarios_match_exactly`; `test:crates/ccsds-link/tests/packet_generator_vectors.rs::the_packet_generator_scenarios_match_exactly`; `test:crates/ccsds-link/tests/packet_extractor_vectors.rs::the_packet_extractor_scenarios_match_exactly` | The engine scenarios of `test-vectors/link/` (the Python model written blind, TV-023) run in the Rust crate with exact match; the same scenarios run through the C ABI of the generators, the extractor, the receiver, and the mux | VER-020, VER-021 |
-| `fuzz:link_packet_roundtrip`; `fuzz:link_map_roundtrip`; `fuzz:link_map_inputs`; `fuzz:link_mux`; `fuzz:link_frame_receiver`; `record:VER-022` | The sending engines into the receiving engines for arbitrary packets, SDUs, field lengths, release points, and FDU lengths, and arbitrary inputs to every engine: no internal error and the bounds hold | VER-022, VER-023 |
+| `fuzz:link_packet_roundtrip`; `fuzz:link_map_roundtrip`; `fuzz:link_map_inputs`; `fuzz:link_mux`; `fuzz:link_frame_receiver`; `check:fuzz-smoke` | The sending engines into the receiving engines for arbitrary packets, SDUs, field lengths, release points, and FDU lengths, and arbitrary inputs to every engine: no internal error and the bounds hold | VER-022, VER-023 |
 
 ### AC-1.10 The synchronization layer conforms to 131.0-B-6 §9 and §10
 
@@ -233,7 +233,7 @@ graph TD
 | `vector:sync-units-reset-partial`; `vector:sync-units-reset-keeps-counters`; `vector:sync-units-total-after-reset`; `vector:sync-units-partial-octets-rounds-down`; `vector:sync-chunk-unit-state-queries`; `test:crates/ccsds-sync/tests/engine.rs::reset_keeps_the_counters_and_takes_a_new_configuration`; `test:crates/ccsds-sync/src/search.rs::the_read_count_and_the_skipped_bits_saturate`; `file:crates/ccsds-sync/src/search.rs` | The engine has two states, a closed enum matched exhaustively; the status reports the units returned, the skipped bits, the state, and the octets of the partial unit; a Reset discards the window and the partial unit and keeps the counters | SYNC-012, SYNC-015, RS-021 |
 | `vector:sync-chunk-many-units-bound`; `vector:sync-bound-buffer-too-small`; `vector:sync-bound-needed-counts-completed-units`; `vector:sync-capacity-chunk-too-large`; `test:crates/ccsds-sync/tests/engine.rs::the_worst_case_reaches_the_action_and_area_bounds`; `test:crates/ccsds-sync/src/search.rs::the_bounds_follow_the_requirements`; `test:crates/ccsds-ffi/tests/sync.rs::capacities_are_published_and_match_the_engine` | The action bound and the output-area bound of an input are compile-time constants that a test drives to its worst case; an area that is too small is `BufferTooSmall` with the exact octets needed and a chunk above the capacity is `OutOfRange`; the C ABI constants equal them | SYNC-013, SYNC-014, API-057, API-062 |
 | `vector:sync-config-asm-errors-15`; `vector:sync-config-asm-errors-16`; `vector:sync-config-tm-frame-2049`; `vector:sync-config-aos-frame-65537`; `vector:sync-config-protocol-invalid`; `vector:sync-config-two-faults-frame-and-tolerance`; `test:crates/ccsds-sync/src/config.rs::tolerance_is_0_to_15`; `test:crates/ccsds-sync/src/config.rs::frame_length_is_limited_by_the_protocol`; `test:crates/ccsds-sync/tests/codec_vectors.rs::configuration_and_choices` | A configuration constructor rejects, with the parameter named, a frame length above the maximum of the protocol, a tolerance above 15, and a protocol that is none of the three; the first failing check is the one reported | SYNC-002, SYNC-016 |
-| `test:crates/ccsds-sync/tests/properties.rs::attach_randomize_derandomize_search_round_trips`; `test:crates/ccsds-sync/tests/properties.rs::the_engine_agrees_with_a_naive_search_for_any_chunking`; `test:crates/ccsds-sync/tests/properties.rs::every_bit_offset_of_a_marker_is_found`; `fuzz:sync_search`; `fuzz:sync_ffi`; `record:VER-022`; `record:GEN-031` | For every frame, every bit offset, any prefix, and any division into chunks, attach, randomize, derandomize, and search return the frame with the errors and the skipped bits as constructed; the engine agrees with a naive search on arbitrary streams; the engine and the C handle agree on arbitrary input and no step fails internally; no clock, randomness, or I/O | SYNC-017, SYNC-018, VER-022, VER-023, GEN-031 |
+| `test:crates/ccsds-sync/tests/properties.rs::attach_randomize_derandomize_search_round_trips`; `test:crates/ccsds-sync/tests/properties.rs::the_engine_agrees_with_a_naive_search_for_any_chunking`; `test:crates/ccsds-sync/tests/properties.rs::every_bit_offset_of_a_marker_is_found`; `fuzz:sync_search`; `fuzz:sync_ffi`; `check:fuzz-smoke`; `check:layers` | For every frame, every bit offset, any prefix, and any division into chunks, attach, randomize, derandomize, and search return the frame with the errors and the skipped bits as constructed; the engine agrees with a naive search on arbitrary streams; the engine and the C handle agree on arbitrary input and no step fails internally; no clock, randomness, or I/O | SYNC-017, SYNC-018, VER-022, VER-023, GEN-031 |
 | `test:crates/ccsds-sync/tests/scenario_vectors.rs::the_asm_search_scenarios_match_exactly`; `test:crates/ccsds-ffi/tests/vectors.rs::search_offsets_tm`; `test:crates/ccsds-ffi/tests/vectors.rs::search_chunks`; `test:crates/ccsds-ffi/tests/vectors.rs::search_bounds`; `test:crates/ccsds-ffi/tests/vectors.rs::search_capacity`; `file:crates/ccsds-ffi/tests/cpp/engines.cpp` | The scenario files of `test-vectors/sync/` (the Python model written blind, TV-023) run in the Rust crate with exact match, through the C ABI handle, and through `ccsds.hpp`; the one scenario that states a capacity the handle does not have runs in the Rust runner only | VER-020, VER-021, TV-023 |
 
 ### AC-1.11 Space Data Link Security (`ccsds-sdls`) conforms to 355.0-B-2
@@ -259,7 +259,7 @@ graph TD
 
 | Evidence | Shows | Requirements |
 |---|---|---|
-| `record:VER-010` | What the exerciser calls (every public API of the library crates and every C ABI function), with which inputs (every live vector case), and how the canary keeps the check from passing vacuously | VER-010, GEN-020, GEN-021 |
+| `check:exerciser-thumbv7em-none-eabihf` | What the exerciser calls (every public API of the library crates and every C ABI function), with which inputs (every live vector case), and how the canary keeps the check from passing vacuously | VER-010, GEN-020, GEN-021 |
 | `check:exerciser-thumbv7em-none-eabihf`; `check:exerciser-armv7r-none-eabihf`; `check:exerciser-riscv32imac-unknown-none-elf`; `check:exerciser-riscv64gc-unknown-none-elf` | The link check, the canary, and the vector run under QEMU, gating on every pull request | VER-010, GEN-021 |
 | `file:exerciser/src/ffi.rs` | The C ABI group of the exerciser (M2 plan D16), so the link check covers `ccsds-ffi` | VER-010 |
 | `nightly-check:rust-sparc-leon3` | The same on LEON3, reported and not gating (OI-08) | VER-010 |
@@ -270,7 +270,7 @@ graph TD
 
 | Evidence | Shows | Requirements |
 |---|---|---|
-| `check:clippy`; `check:clippy` | The lint set that denies those constructs, and that every crate passes it with no warning | VER-001, GEN-020 |
+| `check:clippy` | The lint set that denies those constructs, and that every crate passes it with no warning | VER-001, GEN-020 |
 | `record:RS-016` | Exceptions are local `#[expect(…, reason)]` items, read by the reviewer of each pull request | RS-016 |
 | `check:clippy`; `check:layers` | `unsafe` is forbidden outside `ccsds-ffi`, so safe Rust's own guarantees hold there | GEN-070, VER-002 |
 
@@ -280,11 +280,11 @@ graph TD
 
 | Evidence | Shows | Requirements |
 |---|---|---|
-| `record:VER-022`; `fuzz:tm_decode`; `fuzz:tc_decode`; `fuzz:tc_delimit`; `fuzz:aos_decode`; `fuzz:aos_fhec_model`; `fuzz:uslp_decode`; `fuzz:uslp_truncated`; `fuzz:ffi_decode`; `job:fuzz` | Each target asserts no panic, among its other properties, every night for 600 s; before a release for at least one CPU-hour (`df:DF-3`) | VER-022, GEN-020 |
+| `check:fuzz-smoke`; `fuzz:tm_decode`; `fuzz:tc_decode`; `fuzz:tc_delimit`; `fuzz:aos_decode`; `fuzz:aos_fhec_model`; `fuzz:uslp_decode`; `fuzz:uslp_truncated`; `fuzz:ffi_decode`; `job:fuzz` | Each target asserts no panic, among its other properties, every night for 600 s; before a release for at least one CPU-hour (`df:DF-3`) | VER-022, GEN-020 |
 | `test:crates/ccsds-tc/tests/properties.rs::decoder_never_panics`; `test:crates/ccsds-tc/tests/properties.rs::delimiter_covers_any_octets`; `test:crates/ccsds-uslp/tests/properties.rs::delimiter_covers_any_octets` | Property tests, run on every pull request, over arbitrary decoder and delimiter input | GEN-020, VER-023 |
 | `fuzz:link_packet_roundtrip`; `fuzz:link_map_roundtrip`; `fuzz:link_map_inputs`; `fuzz:link_mux`; `fuzz:link_frame_receiver`; `test:crates/ccsds-link/tests/frame_receiver.rs::no_frame_makes_a_receiver_fail_internally`; `test:crates/ccsds-link/tests/channel_mux_engine.rs::no_sequence_of_inputs_breaks_the_engine`; `test:crates/ccsds-link/tests/map_roundtrip.rs::the_segmenter_never_reports_an_internal_error`; `test:crates/ccsds-link/tests/map_roundtrip.rs::the_reassembler_never_reports_an_internal_error`; `test:crates/ccsds-link/tests/map_roundtrip.rs::the_packer_never_reports_an_internal_error` | Link engines: the five fuzz targets drive every engine with arbitrary inputs every night, and the property tests do it on every pull request; no input panics or ends in an internal error | GEN-020, LNK-074, VER-022 |
 | `test:crates/ccsds-cop1/tests/event_sequences.rs::fop1_stays_within_table_5_1_under_any_event_sequence`; `test:crates/ccsds-cop1/tests/event_sequences.rs::farm1_stays_within_table_6_1_under_any_event_sequence`; `test:crates/ccsds-cop1/tests/farm1_properties.rs::any_input_sequence_keeps_the_invariants`; `file:fuzz/fuzz_targets/cop1_events.rs` | COP-1: random event sequences through both engines, every gating run; the fuzz target `cop1_events` is written and not yet registered, so the nightly job does not run it (`df:DF-17`) | GEN-020, COP-041 |
-| `fuzz:sync_search`; `fuzz:sync_ffi`; `test:crates/ccsds-sync/tests/properties.rs::the_engine_agrees_with_a_naive_search_for_any_chunking`; `test:crates/ccsds-sync/tests/engine.rs::a_refused_input_changes_nothing`; `record:VER-022` | The sync layer: arbitrary configurations, streams, divisions into chunks, and output areas into the search engine and, through the C ABI, the search handle, the CADU attach, and the randomizer: no panic, no internal error | VER-022, SYNC-018, GEN-020 |
+| `fuzz:sync_search`; `fuzz:sync_ffi`; `test:crates/ccsds-sync/tests/properties.rs::the_engine_agrees_with_a_naive_search_for_any_chunking`; `test:crates/ccsds-sync/tests/engine.rs::a_refused_input_changes_nothing`; `check:fuzz-smoke` | The sync layer: arbitrary configurations, streams, divisions into chunks, and output areas into the search engine and, through the C ABI, the search handle, the CADU attach, and the randomizer: no panic, no internal error | VER-022, SYNC-018, GEN-020 |
 
 ## AC-3 Every call terminates in bounded time and never blocks
 
@@ -298,8 +298,8 @@ graph TD
 
 | Evidence | Shows | Requirements |
 |---|---|---|
-| `check:spec`; `record:GEN-022` | `cargo xtask loops` finds every loop of library code: one over a slice, an array, or a closed range is bounded by what it iterates; every `while`, `while let`, `loop`, and open or endless iteration carries a `// bound:` comment with its bound, and the check fails on a missing comment or one that is not above a loop | GEN-022 |
-| `check:stack`; `record:VER-011` | Object-level static analysis confirming recursion freedom and entry-point stack depth | GEN-022 |
+| `check:spec`; `ci:loops` | `cargo xtask loops` finds every loop of library code: one over a slice, an array, or a closed range is bounded by what it iterates; every `while`, `while let`, `loop`, and open or endless iteration carries a `// bound:` comment with its bound, and the check fails on a missing comment or one that is not above a loop | GEN-022 |
+| `check:stack` | Object-level static analysis confirming recursion freedom and entry-point stack depth | GEN-022 |
 | `check:verus`; `file:docs/verification/formal-verification.md` | Gating deductive Verus proofs of production Rust code (verified modules and per-module requirements are catalogued in `file:docs/verification/formal-verification.md` §2; `oi:OI-42`, `df:DF-2`) | GEN-020, GEN-024 |
 | `test:crates/ccsds-cop1/src/farm1.rs::a_list_without_room_fails_at_every_push_and_never_drops_an_action`; `test:crates/ccsds-cop1/tests/fop1_vectors.rs::the_action_bound_target_and_classification_at_run_time` | The loops of the COP-1 engines run over the Sent_Queue capacity, and the action bounds are derived from the tables at compile time, so no input does work beyond them (`hz:HZ-COP1-10`) | COP-006, GEN-022 |
 
@@ -309,7 +309,7 @@ graph TD
 
 | Evidence | Shows | Requirements |
 |---|---|---|
-| `check:stack`; `record:VER-011` | The call graph of the shipped C ABI library and of the exerciser, built from object code on four targets, is checked complete (no indirect call outside stated exemptions) and fails on a cycle | GEN-022 |
+| `check:stack` | The call graph of the shipped C ABI library and of the exerciser, built from object code on four targets, is checked complete (no indirect call outside stated exemptions) and fails on a cycle | GEN-022 |
 
 ### AC-3.3 Nothing blocks
 
@@ -317,8 +317,8 @@ graph TD
 
 | Evidence | Shows | Requirements |
 |---|---|---|
-| `record:GEN-022` | Analysis of architecture: `#![no_std]`, no heap allocation, no locks, atomics, or syscalls | GEN-023 |
-| `record:CABI-004`; `check:no-std-thumbv7em-none-eabihf`; `check:no-std-armv7r-none-eabihf`; `check:no-std-riscv32imac-unknown-none-elf`; `check:no-std-riscv64gc-unknown-none-elf` | The bare-metal static library needs nothing from the platform beyond `memcpy` and `memset` equivalents, so it calls no operating system service that could block; GEN-031 and GEN-032 have no record of their own (`df:DF-13`) | CABI-004, GEN-005 |
+| `ci:loops` | Analysis of architecture: `#![no_std]`, no heap allocation, no locks, atomics, or syscalls | GEN-023 |
+| `check:no-std-thumbv7em-none-eabihf`; `check:no-std-armv7r-none-eabihf`; `check:no-std-riscv32imac-unknown-none-elf`; `check:no-std-riscv64gc-unknown-none-elf` | The bare-metal static library needs nothing from the platform beyond `memcpy` and `memset` equivalents, so it calls no operating system service that could block; GEN-031 and GEN-032 have no record of their own (`df:DF-13`) | CABI-004, GEN-005 |
 | `check:layers` | No third-party runtime dependency brings any in | GEN-001 |
 
 ## AC-4 metal-ccsds uses bounded resources
@@ -333,9 +333,9 @@ graph TD
 
 | Evidence | Shows | Requirements |
 |---|---|---|
-| `record:GEN-010` | Fixed capacities, and builds with no allocator | GEN-010, GEN-012 |
+| `check:layers` | Fixed capacities, and builds with no allocator | GEN-010, GEN-012 |
 | `check:no-std-thumbv7em-none-eabihf`; `check:no-std-armv7r-none-eabihf`; `check:no-std-riscv32imac-unknown-none-elf`; `check:no-std-riscv64gc-unknown-none-elf`; `check:no-std-thumbv7em-none-eabihf` | The facade with every feature and the C ABI library build for bare metal without `alloc` | GEN-005, GEN-010 |
-| `record:CABI-004` | The shipped static library imports no allocator | CABI-004 |
+| `check:no-std-thumbv7em-none-eabihf` | The shipped static library imports no allocator | CABI-004 |
 | `check:features` | The codec features of the facade reach the engines | GEN-008 |
 
 ### AC-4.2 The stack of every entry point is bounded and within its budget
@@ -344,7 +344,7 @@ graph TD
 
 | Evidence | Shows | Requirements |
 |---|---|---|
-| `record:VER-011`; `check:stack` | The worst case per entry point from `-Z emit-stack-sizes` and the complete call graph, against the budgets, gating; channel table stack use decided per OI-45 (`df:DF-1`) | VER-011 |
+| `check:stack` | The worst case per entry point from `-Z emit-stack-sizes` and the complete call graph, against the budgets, gating; channel table stack use decided per OI-45 (`df:DF-1`) | VER-011 |
 | `sym:ccsds_channel_mux_init`; `sym:ccsds_channel_mux_step`; `sym:ccsds_frame_receiver_step`; `sym:ccsds_packet_generator_step`; `sym:ccsds_packet_extractor_step` | The entry points of the link engine handles, built in place at the `[link]` sizes (`file:crates/ccsds-ffi/capacities.toml`), are measured by the same run: the largest is the mux initialisation (8 152 bytes on thumbv7em), within the C ABI budget | VER-011, CABI-030 |
 | `file:xtask/stack-budgets.toml` | The budgets (4 096 bytes Rust, 10 240 bytes C ABI, every target) and the stated exemptions | VER-011 |
 | `job:stack-sizes` | The per-target table published every night, and for the release | VER-011 |
@@ -370,7 +370,7 @@ graph TD
 
 | Evidence | Shows | Requirements |
 |---|---|---|
-| `check:clippy`; `check:clippy` | Unchecked indexing is denied | GEN-020 |
+| `check:clippy` | Unchecked indexing is denied | GEN-020 |
 | `record:GEN-015`; `file:docs/hardware-assumptions.md` | What an upset does and does not do, and the assumption that covers the rest | GEN-015 |
 
 ## AC-5 metal-ccsds reports every deviation it can detect
@@ -466,7 +466,7 @@ graph TD
 | Evidence | Shows | Requirements |
 |---|---|---|
 | `test:crates/ccsds-ffi/tests/vectors.rs::tm_invalid`; `test:crates/ccsds-ffi/tests/vectors.rs::tc_validation_failures`; `test:crates/ccsds-ffi/tests/vectors.rs::aos_invalid`; `test:crates/ccsds-ffi/tests/vectors.rs::uslp_validation_failures` | The vector files through the `extern "C"` functions with the same exact comparison (M2 plan D4), for example these four; `cargo xtask consistency` requires every file of the areas with a C ABI | VER-021, CABI-010, CABI-020, CABI-021 |
-| `fuzz:ffi_decode`; `record:VER-022` | The C ABI decoders, validators, and delimiters agree with the Rust ones on fuzzed octets | VER-022, CABI-010 |
+| `fuzz:ffi_decode`; `check:fuzz-smoke` | The C ABI decoders, validators, and delimiters agree with the Rust ones on fuzzed octets | VER-022, CABI-010 |
 | `check:header` | The generated header matches the library and compiles as C99 and C++11 | CABI-001, CABI-002, CABI-003 |
 | `record:CABI-010` | Only C-representable types cross the ABI | CABI-010, CABI-011 |
 | `test:crates/ccsds-ffi/tests/vectors.rs::fop1_table`; `test:crates/ccsds-ffi/tests/vectors.rs::fop1_ad_service`; `test:crates/ccsds-ffi/tests/vectors.rs::fop1_window_timer`; `test:crates/ccsds-ffi/tests/vectors.rs::fop1_wrap_directives`; `test:crates/ccsds-ffi/tests/vectors.rs::fop1_clcw`; `test:crates/ccsds-ffi/tests/vectors.rs::farm1_table`; `test:crates/ccsds-ffi/tests/vectors.rs::farm1_window`; `test:crates/ccsds-ffi/tests/vectors.rs::farm1_flow_clcw` | The eight COP-1 scenario files run through the FOP-1 and FARM-1 handles of the C ABI, step by step, with the actions, the state, and the deadline compared; the runner skips the 52 `table_event` scenarios of `fop1_table.json` (`df:DF-20`) and every superseded scenario (TV-021), and counts neither as run | VER-021, CABI-040, COP-005 |
@@ -490,7 +490,7 @@ graph TD
 
 | Evidence | Shows | Requirements |
 |---|---|---|
-| `record:CABI-004`; `check:no-std-thumbv7em-none-eabihf` | The bare-metal archive and its imports | CABI-004 |
+| `check:no-std-thumbv7em-none-eabihf` | The bare-metal archive and its imports | CABI-004 |
 
 ## AC-7 The evidence is trustworthy
 
@@ -504,7 +504,7 @@ graph TD
 
 | Evidence | Shows | Requirements |
 |---|---|---|
-| `record:VER-056`; `record:VER-057`; `record:VER-058` | The run, its pinned image, the input rule for skips and reuses and its re-derivation, the record, and the branch protection that requires it; skips rest on complete input lists (`df:DF-12`); records are unsigned (`df:DF-5`) | VER-056, VER-057, VER-058 |
+| `record:VER-056`; `file:xtask/src/verify/record.rs`; `record:VER-058` | The run, its pinned image, the input rule for skips and reuses and its re-derivation, the record, and the branch protection that requires it; skips rest on complete input lists (`df:DF-12`); records are unsigned (`df:DF-5`) | VER-056, VER-057, VER-058 |
 | `record:VER-060` | A run on a GitHub-hosted runner meets the same rule | VER-060 |
 
 ### AC-7.2 Changes are reviewed by an agent other than their author
@@ -541,7 +541,7 @@ graph TD
 |---|---|---|
 | `check:spec` | Strict requirement traceability across the workspace | VER-020 |
 | `check:coverage` | 100 % regions, functions, lines, and branches of Layers 0–2 with the reviewed waivers of `file:coverage-waivers.toml`, each an error return no input reaches; MC/DC is not measured (`df:DF-14`) | VER-024 |
-| `record:VER-025`; `job:mutants`; `file:docs/verification/mutants-triage.md` | Mutation testing every night and its triage | VER-025 |
+| `job:mutants`; `file:docs/verification/mutants-triage.md` | Mutation testing every night and its triage | VER-025 |
 
 ### AC-7.6 An independent run repeats every check each night
 
@@ -584,19 +584,19 @@ What weakens the case now. A defeater is `open` until what it names is done; `ca
 
 | ID | Defeater | Weakens | References | Status |
 |---|---|---|---|---|
-| DF-1 | The channel tables' stack use is decided (OI-45 option (d)): the budgets are 4 096 bytes (Rust) and 10 240 bytes (C ABI), documented in record:VER-011; integrators bound task stacks to hold them | `ac:AC-4.2` | `oi:OI-45`; `record:VER-011` | `closed` |
+| DF-1 | The channel tables' stack use is decided (OI-45 option (d)): the budgets are 4 096 bytes (Rust) and 10 240 bytes (C ABI), documented in `check:stack`; integrators bound task stacks to hold them | `ac:AC-4.2` | `oi:OI-45`; `check:stack` | `closed` |
 | DF-2 | Deductive Verus proofs (`check:verus`, gating) and verification method letter `P` are adopted under `oi:OI-42` (Kani retired 2026-12-01); verified modules are tracked in `file:docs/verification/formal-verification.md` §2 | `ac:AC-3.1` | `oi:OI-42`; `check:verus`; `file:docs/verification/formal-verification.md` | `closed` |
-| DF-3 | The one CPU-hour per fuzz target of VER-022 ran and passed on main (run 40437244324: 34 targets, 3 600 s each, 0 failures) | `ac:AC-2.3` | `record:VER-022`; `job:fuzz` | `closed` |
-| DF-4 | The GEN-022/023 inspections of all crates changed in M2 (ccsds-core, ccsds-time, ccsds-epp, ccsds-spp, ccsds-tm, ccsds-tc, ccsds-aos, ccsds-uslp, and ccsds-ffi) were approved at the M2 exit review; inspections retired 2026-10-28 in favor of static stack/call-graph analysis | `ac:AC-3.1`; `ac:AC-3.3` | `record:GEN-022` | `closed` |
+| DF-3 | The one CPU-hour per fuzz target of VER-022 ran and passed on main (run 40437244324: 34 targets, 3 600 s each, 0 failures) | `ac:AC-2.3` | `check:fuzz-smoke`; `job:fuzz` | `closed` |
+| DF-4 | The GEN-022/023 inspections of all crates changed in M2 (ccsds-core, ccsds-time, ccsds-epp, ccsds-spp, ccsds-tm, ccsds-tc, ccsds-aos, ccsds-uslp, and ccsds-ffi) were approved at the M2 exit review; inspections retired 2026-10-28 in favor of static stack/call-graph analysis | `ac:AC-3.1`; `ac:AC-3.3` | `ci:loops` | `closed` |
 | DF-5 | The verification records are git notes without a signature; the signed evidence of #107 is parked | `ac:AC-7.1` | `gh:#110` | `open` |
 | DF-6 | `cargo xtask stack` (`check:stack`, `proposal:P-X-01`) now fails if any panic path is reachable from an exported entry point of the shipped non-LTO `ccsds-ffi` static library across all four gating bare-metal targets (0 panic paths reached); the panic handler also traps (OI-49, `proposal:P-X-02`) instead of spinning | `ac:AC-2.1` | `gh:#114`; `hz:HZ-X-02`; `check:stack` | `closed` |
 | DF-7 | The gating check `ffi-miri` runs the integration tests of `ccsds-ffi` under Miri when its inputs change (maintainer, 2026-11-07), the nightly check `ffi-miri-lib` its unit tests and the integration tests the gate skips under Miri (`cfg_attr(miri, ignore)`; today one `sync` test, about 5 minutes), and the C harness runs under sanitizers; the `vectors` test runs under Miri weekly only (`miri-weekly.yml`) | `ac:AC-6.2` | `gh:#71`; `check:ffi-miri`; `nightly-check:ffi-miri-lib`; `check:c-sanitizers` | `closed` |
 | DF-8 | The nightly run on main passed all checks (run 40437244324 on main 01e380f: verify on x86_64 and aarch64, coverage 100%, 34 fuzz targets 3 600 s, all 8 crates mutation tested with 0 timeouts, big-endian bare-metal, bit-flips, and stack sizes; #96 closed) | `ac:AC-7.6`; `ac:AC-7.5` | `gh:#96`; `job:verify` | `closed` |
 | DF-9 | Independent black-box TM/TC/COP-1 interoperability against YAMCS 5.14.0 (AINT) and `file:refapp/interop/yamcs/crosscheck-frames.py` cross-check TM frames; AOS (with FHEC), USLP, and non-223-octet managed-parameter subsets have no independent implementation cross-check yet (M2 plan D15) and rest on Blue Book material, hand derivations, blind models, and the second review | `ac:AC-1` | `file:docs/verification/cross-checks.md`; `oi:OI-32`; `file:refapp/interop/yamcs/crosscheck-frames.py` | `open` |
-| DF-10 | The link check covers the generic instantiations the exerciser makes; an integrator's other capacities are not linked; LEON3 is not gating (OI-08) | `ac:AC-2.1` | `record:VER-010`; `nightly-check:rust-sparc-leon3` | `open` |
-| DF-11 | The stack bound leaves out interrupts and the caller's own frames | `ac:AC-4.2` | `record:VER-011` | `open` |
+| DF-10 | The link check covers the generic instantiations the exerciser makes; an integrator's other capacities are not linked; LEON3 is not gating (OI-08) | `ac:AC-2.1` | `check:exerciser-thumbv7em-none-eabihf`; `nightly-check:rust-sparc-leon3` | `open` |
+| DF-11 | The stack bound leaves out interrupts and the caller's own frames | `ac:AC-4.2` | `check:stack` | `open` |
 | DF-12 | Skipping and reusing checks is sound only if every check's input list is complete; a missing path goes unchecked until the nightly run | `ac:AC-7.1` | `record:VER-056` | `open` |
-| DF-13 | GEN-031 and GEN-032 (no clocks, no I/O, no global state) had no verification record and were untraced; `record:GEN-031` traces them (`proposal:P-X-03`, accepted) and `cargo xtask purity` (in `check:layers`) mechanically scans Layers 0–2 and the facade for globals, interior mutability, `std`/`alloc`, and `extern` blocks | `ac:AC-3.3` | `hz:HZ-X-03`; `record:GEN-031`; `check:layers` | `closed` |
+| DF-13 | GEN-031 and GEN-032 (no clocks, no I/O, no global state) had no verification record and were untraced; `check:layers` traces them (`proposal:P-X-03`, accepted) and `cargo xtask purity` (in `check:layers`) mechanically scans Layers 0–2 and the facade for globals, interior mutability, `std`/`alloc`, and `extern` blocks | `ac:AC-3.3` | `hz:HZ-X-03`; `check:layers` | `closed` |
 | DF-14 | MC/DC is not measured | `ac:AC-7.5` | `oi:OI-09`; `check:coverage` | `open` |
 | DF-15 | The hazard analysis has no TODO category in any codec file (`cargo xtask assurance --strict`), and the independent M2 exit review (VER-065) confirmed that all identified failure modes map into the 12 categories of hazards.md §1.2 with no unrepresented categories found | `ac:AC-0` | `file:docs/verification/hazards.md` | `closed` |
 | DF-16 | The review of AC-7.2 is weaker than independent human review: reviews are written by agents posting under the maintainer's account, the same model as the author; branch protection requires no approval, so the review is not enforced; of the 60 pull requests merged up to #190, 29 had no review, most of them process pull requests, among them product pull requests #174, #189, and #190 | `ac:AC-7.2` | `file:docs/process/review.md`; `gh:#174` | `open` |
@@ -604,10 +604,10 @@ What weakens the case now. A defeater is `open` until what it names is done; `ca
 | DF-18 | Mutation testing of `ccsds-cop1` and triage of its 4 equivalent survivors (VER-025) are recorded in `file:docs/verification/mutants-triage.md` (2026-10-31 and 2026-11-05); the coverage waivers of the crate are justified in `file:coverage-waivers.toml` and read at review | `ac:AC-7.5` | `file:docs/verification/mutants-triage.md`; `file:coverage-waivers.toml` | `closed` |
 | DF-19 | The USLP form of FOP-1 has no peer reading of the counts (OI-66, resolved as the narrowest reading): it is tested in both the Rust crate and the C ABI against the project's own reading | `ac:AC-1.8` | `file:docs/standards/cop1.md`; `test:crates/ccsds-cop1/tests/fop1_uslp.rs::the_frames_are_the_octets_worked_by_hand`; `test:crates/ccsds-ffi/tests/engines.rs::fop1_uslp_c_abi_multi_map_and_validation` | `open` |
 | DF-20 | The C COP-1 vector runner skips every `table_event` scenario, 52 cases of `fop1_table.json` that exercise a Rust-only conformance hook (`CABI-040`); both runners execute all live FARM-1 scenarios and all other FOP-1 scenarios, and skip superseded scenarios (TV-021) | `ac:AC-1.8`; `ac:AC-6.1` | `file:crates/ccsds-ffi/tests/engine/mod.rs`; `file:crates/ccsds-cop1/tests/fop1_vectors.rs`; `file:crates/ccsds-cop1/tests/farm1_vectors.rs` | `open` |
-| DF-21 | The link engines were fuzzed for a minute each in the work package and for 600 s a night since; the one CPU-hour per target of VER-022 for the five link targets has not run yet | `ac:AC-2.3`; `ac:AC-1.9` | `record:VER-022`; `job:fuzz` | `open` |
+| DF-21 | The link engines were fuzzed for a minute each in the work package and for 600 s a night since; the one CPU-hour per target of VER-022 for the five link targets has not run yet | `ac:AC-2.3`; `ac:AC-1.9` | `check:fuzz-smoke`; `job:fuzz` | `open` |
 | DF-22 | No independent implementation has cross-checked the link engines: their frames are checked by the vectors of a blind model and by the codecs, which share their reading of a field with the engine; the readings of OI-73 to OI-78 are the project's own | `ac:AC-1.9` | `file:docs/09-open-issues.md` | `open` |
-| DF-23 | The mutation testing of `ccsds-link` is triaged in `file:docs/verification/mutants-triage.md`; the coverage waivers of the crate (192 regions) are error returns of `?` and cross-protocol match fallbacks that no input reaches and are read at review, not proven unreachable | `ac:AC-7.5` | `file:coverage-waivers.toml`; `record:VER-025` | `open` |
-| DF-24 | The MapSegmenter, the MapReassembler, and the CltuPacker had no C ABI handle, so the stack check measured them in the exerciser only at small capacities; WP-7d (#260) built their handles at the `[link]` sizes and `cargo xtask stack` measures them | `ac:AC-4.2` | `proposal:P-LINK-01`; `record:VER-011` | `closed` |
+| DF-23 | The mutation testing of `ccsds-link` is triaged in `file:docs/verification/mutants-triage.md`; the coverage waivers of the crate (192 regions) are error returns of `?` and cross-protocol match fallbacks that no input reaches and are read at review, not proven unreachable | `ac:AC-7.5` | `file:coverage-waivers.toml`; `job:mutants` | `open` |
+| DF-24 | The MapSegmenter, the MapReassembler, and the CltuPacker had no C ABI handle, so the stack check measured them in the exerciser only at small capacities; WP-7d (#260) built their handles at the `[link]` sizes and `cargo xtask stack` measures them | `ac:AC-4.2` | `proposal:P-LINK-01`; `check:stack` | `closed` |
 | DF-25 | No independent implementation has cross-checked the sync layer: the sequence, the marker, and the search are checked by the vectors of a blind model and by the Blue Book's printed 40 bits, and the readings of `oi:OI-80` to `oi:OI-83` are the project's own | `ac:AC-1.10` | `file:docs/09-open-issues.md` | `open` |
-| DF-26 | The fuzz targets of the sync layer (`sync_search`, `sync_ffi`) run for 600 s a night; the one CPU-hour per target of VER-022 has not run yet. The mutation testing of `ccsds-sync` is triaged in `file:docs/verification/mutants-triage.md`; the coverage waivers of the crate (4 regions) are error returns that no input reaches and are read at review | `ac:AC-2.3`; `ac:AC-7.5` | `record:VER-022`; `record:VER-025`; `file:coverage-waivers.toml`; `job:fuzz` | `open` |
-| DF-27 | No independent implementation (e.g. NASA CryptoLib) has cross-checked `ccsds-sdls` yet, and its fuzz targets (`sdls_header`, `sdls_engine`) have not completed a one CPU-hour release soak (`record:VER-022`) | `ac:AC-1.11`; `ac:AC-2.3` | `record:VER-022`; `fuzz:sdls_header`; `fuzz:sdls_engine` | `open` |
+| DF-26 | The fuzz targets of the sync layer (`sync_search`, `sync_ffi`) run for 600 s a night; the one CPU-hour per target of VER-022 has not run yet. The mutation testing of `ccsds-sync` is triaged in `file:docs/verification/mutants-triage.md`; the coverage waivers of the crate (4 regions) are error returns that no input reaches and are read at review | `ac:AC-2.3`; `ac:AC-7.5` | `check:fuzz-smoke`; `job:mutants`; `file:coverage-waivers.toml`; `job:fuzz` | `open` |
+| DF-27 | No independent implementation (e.g. NASA CryptoLib) has cross-checked `ccsds-sdls` yet, and its fuzz targets (`sdls_header`, `sdls_engine`) have not completed a one CPU-hour release soak (`check:fuzz-smoke`) | `ac:AC-1.11`; `ac:AC-2.3` | `check:fuzz-smoke`; `fuzz:sdls_header`; `fuzz:sdls_engine` | `open` |

@@ -136,7 +136,7 @@ The engine is sans-I/O (GEN-030): it reads the stream in chunks the caller suppl
 | Cause | A loop whose bound the stream can change; a chunk larger than the capacity the instance was built for; a unit count above the action bound |
 | Mission effect | The calling task misses its deadline or the watchdog acts |
 | Requirements | SYNC-013, SYNC-014, GEN-022, GEN-023 |
-| Evidence | `ci:loops`; `test:crates/ccsds-sync/src/search.rs::the_bounds_follow_the_requirements`; `test:crates/ccsds-sync/tests/engine.rs::the_worst_case_reaches_the_action_and_area_bounds`; `vector:sync-chunk-many-units-bound`; `vector:sync-capacity-chunk-too-large`; `fuzz:sync_search`; `record:GEN-022` |
+| Evidence | `ci:loops`; `test:crates/ccsds-sync/src/search.rs::the_bounds_follow_the_requirements`; `test:crates/ccsds-sync/tests/engine.rs::the_worst_case_reaches_the_action_and_area_bounds`; `vector:sync-chunk-many-units-bound`; `vector:sync-capacity-chunk-too-large`; `fuzz:sync_search`; `ci:loops` |
 | Residual risk | — |
 | Assumptions | — |
 | Proposals | — |
@@ -153,7 +153,7 @@ The engine is sans-I/O (GEN-030): it reads the stream in chunks the caller suppl
 | Cause | A defect in the unit range or the storage index; an output area smaller than the units the chunk completes; a frame length above the capacity of the instance |
 | Mission effect | Memory outside the buffers is overwritten, or the task stops (`hz:HZ-X-04` for the stack) |
 | Requirements | SYNC-002, SYNC-013, SYNC-014, GEN-011, GEN-014, GEN-023, CABI-030, CABI-040 |
-| Evidence | `vector:sync-bound-buffer-too-small`; `vector:sync-bound-needed-counts-completed-units`; `vector:sync-bound-error-then-same-chunk`; `vector:sync-capacity-chunk-too-large`; `vector:sync-config-capacity-exceeded`; `test:crates/ccsds-sync/tests/engine.rs::a_refused_input_changes_nothing`; `test:crates/ccsds-sync/tests/engine.rs::the_instance_refuses_a_frame_length_above_its_capacity`; `test:crates/ccsds-ffi/tests/sync.rs::a_frame_of_the_largest_length_goes_through_attach_randomize_and_search`; `test:crates/ccsds-ffi/tests/sync.rs::a_step_checks_its_arguments_and_the_chunk_capacity`; `check:stack`; `record:VER-011`; `sym:ccsds_sync_search_init`; `sym:ccsds_sync_search_step`; `file:crates/ccsds-ffi/capacities.toml`; `fuzz:sync_search`; `fuzz:sync_ffi` |
+| Evidence | `vector:sync-bound-buffer-too-small`; `vector:sync-bound-needed-counts-completed-units`; `vector:sync-bound-error-then-same-chunk`; `vector:sync-capacity-chunk-too-large`; `vector:sync-config-capacity-exceeded`; `test:crates/ccsds-sync/tests/engine.rs::a_refused_input_changes_nothing`; `test:crates/ccsds-sync/tests/engine.rs::the_instance_refuses_a_frame_length_above_its_capacity`; `test:crates/ccsds-ffi/tests/sync.rs::a_frame_of_the_largest_length_goes_through_attach_randomize_and_search`; `test:crates/ccsds-ffi/tests/sync.rs::a_step_checks_its_arguments_and_the_chunk_capacity`; `check:stack`; `sym:ccsds_sync_search_init`; `sym:ccsds_sync_search_step`; `file:crates/ccsds-ffi/capacities.toml`; `fuzz:sync_search`; `fuzz:sync_ffi` |
 | Residual risk | — |
 | Assumptions | — |
 | Proposals | — |
@@ -170,7 +170,7 @@ The engine is sans-I/O (GEN-030): it reads the stream in chunks the caller suppl
 | Cause | An unchecked index, shift, or arithmetic in the window or the unit store; an error return that the code treats as impossible and that an input can reach |
 | Mission effect | The calling task stops (`hz:HZ-X-02`) |
 | Requirements | SYNC-018, GEN-020, GEN-021, VER-010, VER-022 |
-| Evidence | `record:VER-010`; `record:VER-022`; `check:exerciser-thumbv7em-none-eabihf`; `check:exerciser-armv7r-none-eabihf`; `check:exerciser-riscv32imac-unknown-none-elf`; `check:exerciser-riscv64gc-unknown-none-elf`; `file:exerciser/src/sync.rs`; `check:clippy`; `check:coverage`; `file:coverage-waivers.toml`; `fuzz:sync_search`; `fuzz:sync_ffi` |
+| Evidence | `check:exerciser-thumbv7em-none-eabihf`; `check:fuzz-smoke`; `check:exerciser-thumbv7em-none-eabihf`; `check:exerciser-armv7r-none-eabihf`; `check:exerciser-riscv32imac-unknown-none-elf`; `check:exerciser-riscv64gc-unknown-none-elf`; `file:exerciser/src/sync.rs`; `check:clippy`; `check:coverage`; `file:coverage-waivers.toml`; `fuzz:sync_search`; `fuzz:sync_ffi` |
 | Residual risk | As `hz:HZ-X-02`: the link check covers the exerciser's instantiations (the 65536-octet frame and 256-octet chunks of the C ABI, small capacities through Rust), not an integrator's other capacities. The coverage waivers of the crate (4 regions, 3 lines, and 3 branches, all in the search step and its unit store) are explicit error returns that no input reaches: the unit range of an output area that was checked against the units the chunk completes, the action list whose bound is the engine's own, and a store index below the frame length. Each returns an error and not a default; a defect there would be an internal error, and the fuzz targets assert there is none |
 | Assumptions | — |
 | Proposals | — |

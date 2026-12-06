@@ -45,7 +45,7 @@ fn req_annotations(text: &str) -> impl Iterator<Item = (usize, &str)> {
 /// the check, a name or a prefix ending in `-` for the checks of each target, and the
 /// requirement IDs or ranges. The check, its record in the run, and this trace are the evidence;
 /// no prose record repeats them (VER-020, OI-63).
-pub const CHECK_REQUIREMENTS: [(&str, &str); 17] = [
+pub const CHECK_REQUIREMENTS: [(&str, &str); 19] = [
     ("refapp", "APP-102…APP-107, APP-153, APP-154"),
     (
         "header",
@@ -53,9 +53,9 @@ pub const CHECK_REQUIREMENTS: [(&str, &str); 17] = [
     ),
     (
         "layers",
-        "GEN-001…GEN-004, GEN-031, GEN-032, GEN-070, VER-002, VER-031, APP-168",
+        "APP-100, APP-168, GEN-001…GEN-004, GEN-010, GEN-012, GEN-023, GEN-031, GEN-032, GEN-070, VER-002, VER-031",
     ),
-    ("no-std-", "GEN-005"),
+    ("no-std-", "CABI-004, GEN-005, GEN-010, GEN-012"),
     ("features", "GEN-008, GEN-009"),
     (
         "clippy",
@@ -65,11 +65,13 @@ pub const CHECK_REQUIREMENTS: [(&str, &str); 17] = [
     ("fmt", "VER-004"),
     (
         "spec",
-        "API-033, APP-076, APP-108, GEN-081, RS-015, TV-023, TV-024, VER-020, VER-024, VER-066, VER-072",
+        "API-033, APP-076, APP-108, GEN-022, GEN-081, RS-015, TV-023, TV-024, VER-020, VER-024, VER-025, VER-066, VER-072",
     ),
     ("coverage", "VER-024"),
     ("big-endian", "VER-030, GEN-007"),
-    ("stack", "VER-011"),
+    ("stack", "GEN-022, VER-011"),
+    ("exerciser-", "GEN-020, GEN-021, VER-010"),
+    ("fuzz-smoke", "VER-022"),
     ("shell", "VER-071"),
     ("ffi-miri", "VER-026, GEN-071"),
     ("ffi-miri-lib", "VER-026, GEN-071"),
