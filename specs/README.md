@@ -24,23 +24,7 @@ CCSDS re-uploads documents when it issues editorial changes or corrigenda, so th
 
 ## Documents
 
-| Group | Document | Title | Local file |
-|---|---|---|---|
-| v1 | CCSDS 133.0-B-2 | Space Packet Protocol | `specs/pdf/133x0b2e2.pdf` |
-| v1 | CCSDS 133.1-B-3 | Encapsulation Packet Protocol | `specs/pdf/133x1b3e1.pdf` |
-| v1 | CCSDS 132.0-B-3 | TM Space Data Link Protocol | `specs/pdf/132x0b3.pdf` |
-| v1 | CCSDS 232.0-B-4 (+ Cor. 1) | TC Space Data Link Protocol | `specs/pdf/232x0b4e1c1.pdf`, `specs/pdf/232x0b4e1c1_tc2325.pdf` |
-| v1 | CCSDS 232.1-B-2 (+ Cor. 1) | Communications Operation Procedure-1 | `specs/pdf/232x1b2e2c1.pdf`, `specs/pdf/232x1b2e2c1_tc1911.pdf` |
-| v1 | CCSDS 732.0-B-5 | AOS Space Data Link Protocol | `specs/pdf/732x0b5ec1.pdf` |
-| v1 | CCSDS 732.1-B-3 | Unified Space Data Link Protocol | `specs/pdf/732x1b3e1.pdf` |
-| v1 | CCSDS 301.0-B-4 | Time Code Formats | `specs/pdf/301x0b4e1.pdf` |
-| ref | CCSDS 355.0-B-2 | Space Data Link Security Protocol (SDLS hooks) | `specs/pdf/355x0b2.pdf` |
-| ref | CCSDS 131.0-B-6 | TM Synchronization and Channel Coding | `specs/pdf/131x0b6ec1.pdf` |
-| ref | CCSDS 231.0-B-4 | TC Synchronization and Channel Coding | `specs/pdf/231x0b4e1c1.pdf` |
-| ref | CCSDS 732.0-B-4 (Silver Book) | AOS Space Data Link Protocol, superseded Issue 4, for `Issue4Compatible` (OI-04, AOS-002, AOS-003) | `specs/pdf/732x0b4s.pdf` |
-| ref | CCSDS 700.1-G-1 (Green Book) | Overview of the Unified Space Data Link Protocol, informational, confirming the TFDF header length (OI-05, USLP-005) | `specs/pdf/700x1g1.pdf` |
-
-CCSDS 732.0-B-4 is a superseded issue, published with the other historical documents in the CCSDS Silver Books (<https://ccsds.org/publications/silverbooks/>). CCSDS 700.1-G-1 is an informational report (<https://ccsds.org/publications/greenbooks/>), written for 732.1-B-1: it explains the Blue Book and never overrides it.
+The full document list (group, CCSDS number, local filename, URL, and SHA-256) lives in [`manifest.tsv`](manifest.tsv). CCSDS 732.0-B-4 is a superseded Silver Book (<https://ccsds.org/publications/silverbooks/>); CCSDS 700.1-G-1 is an informational Green Book (<https://ccsds.org/publications/greenbooks/>) that explains the Blue Book and never overrides it.
 
 ## Rules
 

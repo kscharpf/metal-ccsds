@@ -20,16 +20,8 @@ The expected values of a `hand-derived` vector file come from an **independent m
 From the repository root, with Python 3 and no packages beyond the standard library:
 
 ```sh
-python3 -I test-vectors/models/aos_fhec.py --check test-vectors/aos/fhec_*.json
-python3 -I test-vectors/models/aos_frame.py --check test-vectors/aos/{minimal,fhec_frame,insert_zone,security_layout,mpdu_pointers,bpdu_pointers,oid,issue4_compat,scid_10bit,config,invalid}.json
-python3 -I test-vectors/models/core_ocf.py --check test-vectors/core/ocf.json
-python3 -I test-vectors/models/tm_frame.py --check test-vectors/tm/*.json
-python3 -I test-vectors/models/tc_frame.py --check test-vectors/tc/*.json
-python3 -I test-vectors/models/uslp_frame.py --check test-vectors/uslp/*.json
-python3 -I test-vectors/models/cop1.py --check test-vectors/cop1/scenarios/*.json
-python3 -I test-vectors/models/link_send.py --check test-vectors/link/send/*.json
-python3 -I test-vectors/models/link_recv.py --check test-vectors/link/recv/*.json
-python3 -I test-vectors/models/sync.py --check test-vectors/sync/*.json test-vectors/sync/scenarios/*.json
+cargo xtask vectors validate   # runs every model named in test-vectors/**/*.json
+python3 -I test-vectors/models/<model>.py --check test-vectors/<std>/*.json
 ```
 
 `--check` recomputes the expected outcome of every live case from its operation and input and compares it with the file, and compares the cases the model's generator writes with the file's; it exits 1 on any difference. `cargo xtask vectors validate` (part of `cargo xtask ci` and the verify check `spec`) runs every model on the files whose notes name it, and fails on a named model that is missing or a model that no file names. `--write` regenerates a file from the model (`cop1.py --write [dir]` regenerates all of `test-vectors/cop1/`, `link_recv.py --write [dir]` all of `test-vectors/link/recv/`, `link_send.py --write [dir]` all of `test-vectors/link/send/`, and `cargo xtask vectors generated` fails when the committed files differ from it; `cop1.py --audit` searches the reachable states for an input that reaches a "Not applicable" cell), cases and provenance note; it records how the inputs were chosen. Use it only for a file that is not released yet: a released file changes only by new cases and `superseded` marks (TV-021).
