@@ -1098,6 +1098,206 @@ fn status_table_problems(name: &str, plan: &str, later_plan: bool) -> Vec<String
     problems
 }
 
+/// Codec anomaly declarations paired with their standard document (API-033).
+const ANOMALY_DOCS: &[(&str, &str)] = &[
+    (
+        "docs/standards/time-codes.md",
+        "crates/ccsds-time/src/anomaly.rs",
+    ),
+    (
+        "docs/standards/space-packet.md",
+        "crates/ccsds-spp/src/anomaly.rs",
+    ),
+    (
+        "docs/standards/encapsulation-packet.md",
+        "crates/ccsds-epp/src/anomaly.rs",
+    ),
+    (
+        "docs/standards/tm-frame.md",
+        "crates/ccsds-tm/src/anomaly.rs",
+    ),
+    (
+        "docs/standards/tc-frame.md",
+        "crates/ccsds-tc/src/anomaly.rs",
+    ),
+    (
+        "docs/standards/aos-frame.md",
+        "crates/ccsds-aos/src/anomaly.rs",
+    ),
+    (
+        "docs/standards/uslp-frame.md",
+        "crates/ccsds-uslp/src/anomaly.rs",
+    ),
+];
+
+/// Parses `(bit, variant)` pairs from a standard document's `| Bit | Flag | ... |` table,
+/// skipping reserved `—` rows (API-033).
+fn doc_anomaly_table(doc_text: &str) -> Vec<(u32, String)> {
+    let mut out = Vec::new();
+    for t in tables(doc_text) {
+        if t.header.len() >= 2 && t.header[0] == "Bit" && t.header[1] == "Flag" {
+            for (_, row) in t.rows {
+                let (Some(bit_s), Some(flag_s)) = (row.first(), row.get(1)) else {
+                    continue;
+                };
+                let flag = flag_s.trim().trim_matches('`');
+                if flag.is_empty() || flag == "—" || flag == "-" {
+                    continue;
+                }
+                if let Ok(bit) = bit_s.trim().parse::<u32>() {
+                    out.push((bit, flag.to_owned()));
+                }
+            }
+        }
+    }
+    out
+}
+
+/// Parses `(bit, variant)` pairs from an `anomaly_flags! { ... }` invocation (API-033).
+fn rust_anomaly_flags(rust_text: &str) -> Vec<(u32, String)> {
+    let mut out = Vec::new();
+    let Some((_, after)) = rust_text.split_once("anomaly_flags!") else {
+        return out;
+    };
+    let Some((_, after_enum)) = after.split_once("pub enum ") else {
+        return out;
+    };
+    let Some((_, body_start)) = after_enum.split_once('{') else {
+        return out;
+    };
+    let body = body_start.split('}').next().unwrap_or_default();
+    for line in body.lines() {
+        let s = line.trim();
+        if s.is_empty() || s.starts_with("//") || s.starts_with('#') {
+            continue;
+        }
+        let code = s.split("//").next().unwrap_or_default().trim();
+        if let Some((name, val)) = code.split_once('=') {
+            let name = name.trim();
+            let val = val.trim().trim_end_matches(',');
+            if let Ok(bit) = val.parse::<u32>() {
+                out.push((bit, name.to_owned()));
+            }
+        }
+    }
+    out
+}
+
+/// Checks that each standard document's anomaly table matches its `anomaly_flags!` declaration
+/// (API-033).
+fn anomaly_table_problems(
+    doc_path: &str,
+    doc_text: &str,
+    rust_path: &str,
+    rust_text: &str,
+) -> Vec<String> {
+    let doc = doc_anomaly_table(doc_text);
+    let code = rust_anomaly_flags(rust_text);
+    if doc.is_empty() {
+        return vec![format!(
+            "{doc_path}: no Bit/Flag anomaly table found (API-033)"
+        )];
+    }
+    if code.is_empty() {
+        return vec![format!(
+            "{rust_path}: no anomaly_flags! variants found (API-033)"
+        )];
+    }
+    if doc != code {
+        return vec![format!(
+            "{doc_path} vs {rust_path}: anomaly table {doc:?} disagrees with anomaly_flags! {code:?} (API-033)"
+        )];
+    }
+    Vec::new()
+}
+
+/// Checks that the scenario cases listed in `docs/reference-application.md` §6.4 match
+/// `refapp/scenario/scenario.json`'s `cases` array in exact order (APP-076).
+fn scenario_case_problems(doc_text: &str, scenario_json: &str) -> Vec<String> {
+    let mut doc_cases = Vec::new();
+    for t in tables(doc_text) {
+        if t.header.first().is_some_and(|h| h == "Case")
+            && t.header.get(1).is_some_and(|h| h == "Level")
+        {
+            for (_, row) in t.rows {
+                if let Some(cell) = row.first() {
+                    let id = cell.trim().trim_matches('`');
+                    if !id.is_empty() {
+                        doc_cases.push(id.to_owned());
+                    }
+                }
+            }
+        }
+    }
+    let Ok(val) = serde_json::from_str::<Value>(scenario_json) else {
+        return vec!["refapp/scenario/scenario.json: invalid JSON (APP-076)".to_owned()];
+    };
+    let json_cases: Vec<String> = val["cases"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|c| c["id"].as_str().map(str::to_owned))
+        .collect();
+    if doc_cases.is_empty() {
+        return vec![
+            "docs/reference-application.md: no Case/Level table found (APP-076)".to_owned(),
+        ];
+    }
+    if doc_cases != json_cases {
+        return vec![format!(
+            "APP-076: docs/reference-application.md §6.4 cases {doc_cases:?} disagree with refapp/scenario/scenario.json {json_cases:?}"
+        )];
+    }
+    Vec::new()
+}
+
+/// Checks that extensible public enums carry `#[non_exhaustive]` (GEN-081).
+fn non_exhaustive_problems(error_rs: &str, security_rs: &str, anomaly_rs: &str) -> Vec<String> {
+    let mut out = Vec::new();
+    let has_non_exhaustive = |src: &str, decl: &str| -> bool {
+        let lines: Vec<&str> = src.lines().collect();
+        for (i, line) in lines.iter().enumerate() {
+            if line.trim().starts_with(decl) {
+                let start = i.saturating_sub(8);
+                return lines[start..i]
+                    .iter()
+                    .any(|l| l.trim() == "#[non_exhaustive]");
+            }
+        }
+        false
+    };
+    for (file, src, decl) in [
+        (
+            "crates/ccsds-core/src/error.rs",
+            error_rs,
+            "pub enum ErrorKind",
+        ),
+        (
+            "crates/ccsds-core/src/error.rs",
+            error_rs,
+            "pub enum ErrorDetail",
+        ),
+        (
+            "crates/ccsds-core/src/security.rs",
+            security_rs,
+            "pub enum Protocol",
+        ),
+    ] {
+        if !has_non_exhaustive(src, decl) {
+            out.push(format!(
+                "{file}: `{decl}` is missing #[non_exhaustive] (GEN-081)"
+            ));
+        }
+    }
+    if !anomaly_rs.contains("#[non_exhaustive]") {
+        out.push(
+            "crates/ccsds-core/src/anomaly.rs: anomaly_flags! macro is missing #[non_exhaustive] (GEN-081)"
+                .to_owned(),
+        );
+    }
+    out
+}
+
 /// Runs every check; returns the number of problems.
 pub fn check() -> Result<usize, String> {
     let c = crates()?;
@@ -1156,6 +1356,23 @@ pub fn check() -> Result<usize, String> {
             has_later_plan(rel, &plans),
         ));
     }
+    for (doc_path, rust_path) in ANOMALY_DOCS {
+        problems.extend(anomaly_table_problems(
+            doc_path,
+            &read(doc_path)?,
+            rust_path,
+            &read(rust_path)?,
+        ));
+    }
+    problems.extend(scenario_case_problems(
+        &read("docs/reference-application.md")?,
+        &read("refapp/scenario/scenario.json")?,
+    ));
+    problems.extend(non_exhaustive_problems(
+        &read("crates/ccsds-core/src/error.rs")?,
+        &read("crates/ccsds-core/src/security.rs")?,
+        &read("crates/ccsds-core/src/anomaly.rs")?,
+    ));
 
     for p in &problems {
         println!("error: {p}");
@@ -1832,5 +2049,55 @@ uint32_t ccsds_tc_encode(void);
             &more
         ));
         assert_eq!(plan_id("docs/milestones/checklists.md"), None);
+    }
+
+    #[test]
+    fn anomaly_tables_match_declarations() {
+        // req: API-033
+        let doc = "| Bit | Flag | Deviation |\n|---|---|---|\n| 0 | `Foo` | x |\n| 1 | — | reserved |\n| 2 | `Bar` | y |\n";
+        let code = "ccsds_core::anomaly_flags! {\n    pub enum E {\n        /// Flag = 1\n        Foo = 0,\n        Bar = 2,\n    }\n}\n";
+        assert_eq!(
+            super::anomaly_table_problems("d.md", doc, "a.rs", code),
+            Vec::<String>::new()
+        );
+        let bad = code.replace("Bar = 2", "Bar = 3");
+        assert_eq!(
+            super::anomaly_table_problems("d.md", doc, "a.rs", &bad).len(),
+            1
+        );
+    }
+
+    #[test]
+    fn scenario_cases_match_json() {
+        // req: APP-076
+        let doc = "| Case | Level | Faults | Purpose |\n|---|---|---|---|\n| `a0-empty` | A1 | none | self |\n| `a1-nominal` | A1 | none | nom |\n";
+        let json = r#"{"cases":[{"id":"a0-empty"},{"id":"a1-nominal"}]}"#;
+        assert_eq!(
+            super::scenario_case_problems(doc, json),
+            Vec::<String>::new()
+        );
+        let bad = r#"{"cases":[{"id":"a1-nominal"},{"id":"a0-empty"}]}"#;
+        assert_eq!(super::scenario_case_problems(doc, bad).len(), 1);
+    }
+
+    #[test]
+    fn non_exhaustive_enums_checked() {
+        // req: GEN-081
+        let err = "#[non_exhaustive]\npub enum ErrorKind {}\n#[non_exhaustive]\npub enum ErrorDetail {}\n";
+        let sec = "#[non_exhaustive]\npub enum Protocol {}\n";
+        let anom = "#[non_exhaustive]\npub enum $name {}";
+        assert_eq!(
+            super::non_exhaustive_problems(err, sec, anom),
+            Vec::<String>::new()
+        );
+        assert_eq!(
+            super::non_exhaustive_problems(
+                "pub enum ErrorKind {}\n#[non_exhaustive]\npub enum ErrorDetail {}\n",
+                sec,
+                anom
+            )
+            .len(),
+            1
+        );
     }
 }
