@@ -147,56 +147,6 @@ v1 works on whole Transfer Frames. `ccsds-sync` adds the ASM, the pseudo-randomi
 | <a id="fec"></a>**FEC** | Forward error correcting (700.1 Annex A) | Coding that lets the receiver correct errors without asking for a retransmission. | 700.1 Annex A | Roadmap v3 ("131.0 full FEC") |
 | <a id="rf"></a>**RF** | Radio frequency | Appears in the CLCW's No RF Available Flag, which reports whether the radio elements of the physical layer are ready. | 732.1 Annex G; 232.0 §4.2.1.8 | FARM-1 `set_physical_flags` ([cop1.md](standards/cop1.md) §3.2) |
 
-### 1.8 Other CCSDS standards (later scope)
-
-| Term | Expansion | Meaning | Defined in | In metal-ccsds |
-|---|---|---|---|---|
-| <a id="cfdp"></a>**CFDP** | CCSDS File Delivery Protocol | The CCSDS protocol for transferring files. | 133.0 Annex D; 727.0-B-4 | Roadmap v2 |
-| <a id="dtn"></a>**DTN** | Delay Tolerant Networking | Networking designed to tolerate long delays and disrupted links. | 700.1 Annex A | Roadmap v3 |
-| <a id="bp"></a>**BP** | Bundle Protocol | A DTN protocol. | 133.0 Annex D | Roadmap v3 |
-| <a id="ltp"></a>**LTP** | Licklider Transmission Protocol (133.0 Annex D); "Licklider Transport Protocol" in 700.1 Annex A | A DTN protocol; the roadmap pairs it with BP. | 133.0 Annex D | Roadmap v3 |
-| <a id="ipoc"></a>**IPoC** | IP over CCSDS | Carrying Internet Protocol traffic over CCSDS links. | 133.0 Annex D | Roadmap v3 |
-| <a id="sle"></a>**SLE** | Space Link Extension | A family of CCSDS ground services for space link data. The metal-ccsds documents name two of them, RAF and FCLTU. | 355.0 Annex C; 700.1 Annex A | Ground interface in [01 §3.3](01-architecture.md#33-ground-mirror-image); roadmap v4 |
-| <a id="raf"></a>**RAF** | Return All Frames (SLE-RAF: Space Link Extension Return All Frames) | The SLE service through which a ground system receives the downlink frames. | 700.1 Annex A | [01 §3.3](01-architecture.md#33-ground-mirror-image) |
-| <a id="fcltu"></a>**FCLTU** | Forward CLTU | The SLE service through which a ground system hands CLTUs to the station for uplink. | Title of 231.0 ref. [5], "Space Link Extension—Forward CLTU Service Specification" | [01 §3.3](01-architecture.md#33-ground-mirror-image) |
-
-The roadmap ([08 §7](08-roadmap.md#7-later-standards-proposed-order)) also names CSTS and XTCE. No document in `specs/` expands them, so they are not defined here.
-
-### 1.9 Profile and tooling terms
-
-| Term | Expansion | Meaning | Defined in | In metal-ccsds |
-|---|---|---|---|---|
-| <a id="c-abi"></a>**C ABI** | C application binary interface (general term) | The stable C interface of metal-ccsds, the header `include/ccsds/ccsds.h`, that the Rust-backed and the native libraries both expose, so that an application can link either without source changes. | [C ABI profile](profiles/c-abi.md) (area CABI) | `ccsds-ffi`; CABI-070, CABI-072 |
-| <a id="ffi"></a>**FFI** | Foreign function interface (general term; [01 §1](01-architecture.md#1-layering) says "foreign-function boundary") | The boundary at which code in one language calls another. | [01 §1](01-architecture.md#1-layering) | `ccsds-ffi`, the only library crate allowed `unsafe` (GEN-071); tested under Miri (VER-026) |
-| <a id="safety-comment"></a>**SAFETY comment** | — | The `// SAFETY:` comment that justifies each `unsafe` block, required by GEN-071 and by Clippy's `undocumented_unsafe_blocks`. | GEN-071; [AGENTS.md](../AGENTS.md) | `ccsds-ffi`, `difftest/` |
-| <a id="mc-dc"></a>**MC/DC** | Modified condition/decision coverage (general term; the repository does not expand it) | A structural coverage criterion stronger than branch coverage, required by some certification standards. | VER-024; OI-09 | Not a gate: reserved for a later certification effort (VER-024, OI-09) |
-| <a id="msrv"></a>**MSRV** | Minimum supported Rust version (general term) | The oldest Rust compiler the crates build with. | RS-001; OI-07 | Equal to the pinned toolchain (RS-001) |
-| <a id="pod"></a>**POD** | Plain old data (general term) | A struct of plain values with no pointers, constructors, or hidden state, safe to copy byte for byte across the C ABI. | CABI-010, CABI-012 | Every type that crosses the C ABI |
-| <a id="raii"></a>**RAII** | Resource acquisition is initialization (general term) | The C++ idiom in which an object's constructor acquires a resource and its destructor releases it. | CABI-072 | Handle types of `ccsds.hpp` |
-| <a id="rtti"></a>**RTTI** | Run-time type information (general term) | C++ support for `typeid` and `dynamic_cast`, disabled in metal-ccsds builds. | — | `-fno-rtti` |
-| <a id="asan"></a>**ASan**, <a id="ubsan"></a>**UBSan** | AddressSanitizer; UndefinedBehaviorSanitizer | Compiler instrumentation that stops a test on a memory error or on undefined behavior. | VER-026 | C test harness of `ccsds-ffi` (M5) |
-| <a id="cert"></a>**CERT** | The SEI CERT C and C++ Coding Standards | Free secure-coding rule sets that C code (VER-051) follows. | VER-051; OI-22 | |
-| <a id="autosar"></a>**AUTOSAR** C++14 | The AUTOSAR C++14 Guidelines | A free C++ rule set considered for native C++ code. | OI-22 | |
-| <a id="misra"></a>**MISRA** | MISRA C and MISRA C++ coding guidelines | Rule sets that were considered and dropped: the rulebooks must be purchased and the checkers are commercial (VER-055). | OI-22 | Not used |
-| <a id="ci"></a>**CI** | Continuous integration. metal-ccsds convention | Where the specification says a check runs "in CI", it means a check of the [verification run](#verification-run), not a hosted service; GitHub Actions only repeats the checks [nightly](#nightly). | [06 §7](06-verification.md#7-verification-runs-and-the-merge-gate) | `cargo xtask verify` |
-
-### 1.10 Flight software frameworks
-
-Not CCSDS terms: names from NASA's Core Flight System, as its repositories use them (read at `v7.0.1`, [ACFS plan](milestones/acfs-flight-side.md) §1.1).
-
-| Term | Expansion | Meaning | Defined in | In metal-ccsds |
-|---|---|---|---|---|
-| <a id="cfs"></a>**cFS** | Core Flight System | NASA's open-source flight software framework: the cFE, OSAL, and a PSP, plus applications, released as one bundle. | nasa/cFS (`README.md`) | The cFS flight side of the reference application ([reference-application.md](reference-application.md) §10; APP-110…APP-125) |
-| <a id="cfe"></a>**cFE** | Core Flight Executive | The cFS core: executive services (ES), events (EVS), the Software Bus (SB), tables (TBL), and time (TIME), under which cFS applications run. | nasa/cFE | Runs unchanged under the cFS flight side (APP-111); its time is kept out of the trace (OI-36, OI-37) |
-| <a id="osal"></a>**OSAL** | Operating System Abstraction Layer | The cFS library that hides the operating system: tasks, queues, timers and timebases, sockets, files, and the console. | nasa/osal | The cFS bridge's TCP socket (APP-118) |
-| <a id="psp"></a>**PSP** | Platform Support Package | The cFS layer for one hardware or operating-system platform, such as `pc-linux`; it provides the local clock and the system timebase. | nasa/PSP | pc-linux only (APP-111) |
-| <a id="sb"></a>**SB** | Software Bus | The cFE publish-and-subscribe message service: apps send messages by message ID and receive them through pipes. | nasa/cFE (`modules/sb`) | The only channel between the cFS flight side's apps (APP-115) |
-| <a id="sch"></a>**SCH**, <a id="sch-lab"></a>**SCH_LAB** | Scheduler; scheduler lab application | A cFS app that sends messages on a fixed schedule driven by a timer; SCH_LAB is the lab version in the cFS bundle. | nasa/sch_lab | Replaced by the lockstep sequencer `refapp_step` (APP-116) |
-| <a id="ci-lab"></a>**CI_LAB** | Command ingest lab application | The cFS bundle's command-ingest app: it receives messages over UDP and puts them on the Software Bus unchanged. | nasa/ci_lab | Replaced by `refapp_ci` (APP-114) |
-| <a id="to-lab"></a>**TO_LAB** | Telemetry output lab application | The cFS bundle's telemetry-output app: it sends subscribed Software Bus messages over UDP unchanged. | nasa/to_lab | Replaced by `refapp_to` (APP-113) |
-| <a id="met"></a>**MET** | Mission Elapsed Time | cFE TIME's count of time since start, from which it forms spacecraft time with the STCF. | nasa/cFE (`modules/time`) | OI-37 |
-| <a id="stcf"></a>**STCF** | Spacecraft Time Correlation Factor | The cFE TIME offset added to the MET to give spacecraft time. | nasa/cFE (`modules/time`) | OI-37 |
-
 ## 2. metal-ccsds terms
 
 These are conventions of this repository, not CCSDS terms, unless the entry says otherwise.
@@ -317,30 +267,3 @@ Areas CPP and APP belong to tracks C and A; the others are shared ([08 §6](08-r
 | <a id="node"></a>**Node**, **harness** | The flight and ground nodes are sans-I/O applications; the harness owns time, the simulated link, faults, and the trace. | [reference-application.md](reference-application.md) §2, §6, §8 |
 | <a id="golden-trace"></a>**Golden trace** | The canonical JSON Lines record of every data unit exchanged in one scenario case. Every implementation must reproduce it byte for byte. Golden traces are regression baselines, not conformance vectors, and each change bumps their version. | [reference-application.md](reference-application.md) §7; APP-080…088; OI-23 |
 | <a id="hk"></a>**HK** | Housekeeping: the spacecraft's periodic status telemetry, one of the scenario's packet streams. | [reference-application.md](reference-application.md) §3.1 |
-
-## 3. Blue Book documents
-
-[`specs/README.md`](../specs/README.md) explains how to download the documents in [`specs/manifest.tsv`](../specs/manifest.tsv). Group *v1* holds the standards implemented in v1, group *ref* other documents the specification cites. Titles of documents that are not in the manifest are given as the Blue Book named in the last column cites them.
-
-| Document | Title | In `manifest.tsv` | Specified in metal-ccsds by |
-|---|---|---|---|
-| <a id="ccsds-132-0-b-3"></a>132.0-B-3 | TM Space Data Link Protocol | Yes (v1) | [TM frames](standards/tm-frame.md) |
-| <a id="ccsds-232-0-b-4"></a>232.0-B-4, with Cor. 1 | TC Space Data Link Protocol; Technical Corrigendum 1 to CCSDS 232.0-B-4 | Yes (v1), both | [TC frames and CLCW](standards/tc-frame.md) |
-| <a id="ccsds-232-1-b-2"></a>232.1-B-2, with Cor. 1 | Communications Operation Procedure-1; Technical Corrigendum 1 to CCSDS 232.1-B-2 | Yes (v1), both | [COP-1](standards/cop1.md) |
-| <a id="ccsds-732-0-b-5"></a>732.0-B-5 | AOS Space Data Link Protocol | Yes (v1) | [AOS frames](standards/aos-frame.md) |
-| <a id="ccsds-732-0-b-4"></a>732.0-B-4 (Silver Book) | AOS Space Data Link Protocol, Issue 4: superseded, kept for `Issue4Compatible` | Yes (ref) | AOS-002, AOS-003, AOS-013; OI-04 |
-| <a id="ccsds-732-1-b-3"></a>732.1-B-3 | Unified Space Data Link Protocol | Yes (v1) | [USLP frames](standards/uslp-frame.md) |
-| <a id="ccsds-133-0-b-2"></a>133.0-B-2 | Space Packet Protocol | Yes (v1) | [Space Packet](standards/space-packet.md) |
-| <a id="ccsds-133-1-b-3"></a>133.1-B-3 | Encapsulation Packet Protocol | Yes (v1) | [Encapsulation Packet](standards/encapsulation-packet.md) |
-| <a id="ccsds-301-0-b-4"></a>301.0-B-4 | Time Code Formats | Yes (v1) | [Time codes](standards/time-codes.md) |
-| <a id="ccsds-131-0-b-6"></a>131.0-B-6 | TM Synchronization and Channel Coding | Yes (v1, partly) | §9 (ASM/CSM, CADU) and §10 (pseudo-randomizer) in `ccsds-sync` (M5, OI-12): [TM synchronization](standards/tm-sync.md); the rest (codes, slicing) out of v1, roadmap §7 |
-| <a id="ccsds-231-0-b-4"></a>231.0-B-4 | TC Synchronization and Channel Coding | Yes (ref) | Out of v1 scope; roadmap §7; OI-35 item 8 |
-| <a id="ccsds-355-0-b-2"></a>355.0-B-2 | Space Data Link Security Protocol | Yes (ref) | SDLS hooks: API-070…075 |
-| <a id="ccsds-355-1-b-1"></a>355.1-B-1 | Space Data Link Security Protocol — Extended Procedures (as cited by 132.0 ref. [11] and 732.1 ref. [16]) | No | Defines the FSR; the 355.0 baseline is roadmap v1.1, 355.1 later |
-| <a id="ccsds-700-1-g-1"></a>700.1-G-1 (Green Book) | Overview of the Unified Space Data Link Protocol: informational, written for 732.1-B-1, never overrides the Blue Book | Yes (ref) | OI-05; OI-35 item 8 |
-| <a id="ccsds-211-0-b-6"></a>211.0-B-6 | Proximity-1 Space Link Protocol — Data Link Layer (as cited by 732.1 ref. [10]) | No | Defines COP-P and the PLCW; roadmap v3 |
-| <a id="ccsds-320-0-m-7"></a>320.0-M-7 (Magenta Book) | CCSDS Spacecraft Identification Field Code Assignment Control Procedures (as cited by 132.0 ref. [7]); [00 §6](00-introduction.md#6-references) cites it as 320.0-M | No | SCID assignment; OI-26 |
-| <a id="ccsds-352-0-b-2"></a>352.0-B-2 | CCSDS Cryptographic Algorithms (as cited by 355.0 ref. [4]); the roadmap cites it as 352.0 | No | Roadmap v1.1 (baseline algorithms) |
-| <a id="ccsds-727-0-b-4"></a>727.0-B-4 | CCSDS File Delivery Protocol (CFDP) (as cited by 133.0 ref. [C10]); the roadmap cites it as 727.0 | No | Roadmap v2 |
-
-The roadmap ([08 §7](08-roadmap.md#7-later-standards-proposed-order)) also names later standards by number only (211.x, 734.x, 702.1, 502–509, 660.0, 911–922, 913.1); they are not listed here.

@@ -73,26 +73,7 @@ A case on which `spacepackets` differs from the vector exactly as a discrepancy 
 | `time/ascii` | `ascii_format`: `generate_time_code_a` or `generate_time_code_b` (the `_terminated` form when `z`), with the value built as a `chrono` date and time, and second 60 as `chrono`'s leap second. `text` must equal the vector's text with its fraction written at three digits, truncated or filled with zeros: 301.0 §3.5.1.1–2 leave the number of fraction digits to the user, and `spacepackets`' patterns fix it at three | `ascii_parse`, `ascii_subset`: no parser. The fraction digits beyond the third |
 | `time/ccs`, `time/convert`, `epp/*` | — | No implementation (§4) |
 
-**Result, 2026-10-21:** 91 agree, 118 skipped, 18 known, 0 disagreements over the twelve checked files; the five superseded `time/cuc` cases are not checked. (On 2026-10-20, before OI-40: 86 agree, 118 skipped, 22 known, with D4 ×4 in `time/cuc`.)
-
-| Vector file | Agree | Skipped | Known | Disagree |
-|---|---|---|---|---|
-| `spp/decode_valid` | 13 | 0 | 0 | 0 |
-| `spp/decode_invalid` | 5 | 5 | 0 | 0 |
-| `spp/stream` | 3 | 2 | 0 | 0 |
-| `spp/encode` | 8 | 5 | 0 | 0 |
-| `spp/idle` | 6 | 2 | 0 | 0 |
-| `spp/octet_string` | 3 | 3 | 0 | 0 |
-| `spp/segment` | 7 | 4 | 0 | 0 |
-| `spp/secondary_header_time` | 9 | 7 | 2 (D2, D3) | 0 |
-| `time/pfield` | 6 | 12 | 5 (D3) | 0 |
-| `time/cuc` | 16 | 9 | 9 (D1 ×2, D3 ×7) | 0 |
-| `time/cds` | 11 | 9 | 2 (D2) | 0 |
-| `time/ascii` | 4 | 60 | 0 | 0 |
-
-The time code skips: `spp-tsh-007` (CCS), `-010` (Level 2), `-012` (ancillary field), `-013` and `-018` (5 coarse octets), `-014` (Secondary Header Flag rule), `-015` (CDS range); `time-pf-009` (empty input), `-013` and `-014` (reserved ID in lenient mode), `-015`…`-020`, `-021-enc`, and `-021-dec` (agency-defined code), `-022` (extension octets); `time-cuc-002`, `-010-enc`, and `-010-dec` (Level 2), `-007-enc`, `-017`, `-019`, and `-033` (beyond 4 coarse or 3 fine octets), `-008-enc` and `-009-enc` (P-field octet 2); `time-cds-003`, `-014-enc`, and `-014-dec` (agency epoch), `-007`…`-010`, `-015`, and `-017` (CDS range); the 60 ASCII parse and subset cases.
-
-The harness was confirmed to fail on a corrupted vector, in two runs. 2026-10-19: an APID changed in `spp-dec-001` and an octet changed in `spp-enc-001`. 2026-10-20: the day of `time-cds-001`, the expected nanoseconds of `time-cuc-015` (a D1 case, which shows that a known discrepancy does not hide a wrong vector), the day of year in the text of `time-ascii-030`, and one octet of `time_code_hex` in `spp-tsh-001`. Each was reported as a disagreement, with a failing exit status, and the vectors were restored. 2026-10-21, after OI-40: `time-cuc-030` given the rounded-up result (coarse 6, fine `00`) and `time-cuc-032` the fraction `FFFFFF` were each reported as a disagreement, with a failing exit status, and the vector file was restored.
+The `crosscheck` suite runs automatically in `check:spec`, reporting exact agree/skip/known/disagree counts and failing on any disagreement or unrecorded discrepancy.
 
 ### NASA cFE `MSG` v7.0.1
 
