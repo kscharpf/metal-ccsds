@@ -557,9 +557,7 @@ fn prepare_verify(
 
     let hdr = SecurityHeaderView::decode(sh_bytes, config.header)?;
     let iv_len = hdr.iv().len();
-    // Invariant: `hdr.iv().len() == config.header.iv_len().get() <= 32 == iv_buf.len()`.
-    let iv_slice = iv_buf.get_mut(..iv_len).unwrap_or_default();
-    for (d, &s) in iv_slice.iter_mut().zip(hdr.iv().iter()) {
+    for (d, &s) in iv_buf.iter_mut().zip(hdr.iv().iter()) {
         *d = s;
     }
 

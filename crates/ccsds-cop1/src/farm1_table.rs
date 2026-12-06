@@ -101,11 +101,39 @@ pub struct Farm1Cell {
 /// FARM-1 State Table 6-1 represented as `const` data (CCSDS 232.1-B-2 Table 6-1, COP-002, COP-003, RS-021).
 ///
 /// Indexed as `FARM1_TABLE[state as usize][event as usize]`.
-pub const FARM1_TABLE: [[Farm1Cell; EVENT_COUNT]; STATE_COUNT] = [
-    // State S1: Open
-    [
-        // E1: Valid Type-AD, N(S) = V(R), buffer available -> Accept frame, V(R) := V(R) + 1, Retransmit_Flag := 0 -> S1
-        Farm1Cell {
+/// Builds a single FARM-1 state row, enforcing every event key `E1..E11` in order.
+macro_rules! farm1_row {
+    (
+        E1 => $e1:expr,
+        E2 => $e2:expr,
+        E3 => $e3:expr,
+        E4 => $e4:expr,
+        E5 => $e5:expr,
+        E6 => $e6:expr,
+        E7 => $e7:expr,
+        E8 => $e8:expr,
+        E9 => $e9:expr,
+        E10 => $e10:expr,
+        E11 => $e11:expr,
+    ) => {
+        [$e1, $e2, $e3, $e4, $e5, $e6, $e7, $e8, $e9, $e10, $e11]
+    };
+}
+
+/// Builds `FARM1_TABLE`, enforcing all three state rows `S1..S3` in order.
+macro_rules! farm1_table {
+    (
+        S1 => $s1:expr,
+        S2 => $s2:expr,
+        S3 => $s3:expr,
+    ) => {
+        [$s1, $s2, $s3]
+    };
+}
+
+pub const FARM1_TABLE: [[Farm1Cell; EVENT_COUNT]; STATE_COUNT] = farm1_table!(
+    S1 => farm1_row!(
+        E1 => Farm1Cell {
             actions: &[
                 Farm1Action::DeliverFdu,
                 Farm1Action::IncrementVr,
@@ -113,8 +141,7 @@ pub const FARM1_TABLE: [[Farm1Cell; EVENT_COUNT]; STATE_COUNT] = [
             ],
             next_state: Some(Farm1State::Open),
         },
-        // E2: Valid Type-AD, N(S) = V(R), buffer unavailable -> Discard, Retransmit_Flag := 1, Wait_Flag := 1 -> S2
-        Farm1Cell {
+        E2 => Farm1Cell {
             actions: &[
                 Farm1Action::Discard,
                 Farm1Action::SetRetransmitFlag(true),
@@ -122,36 +149,30 @@ pub const FARM1_TABLE: [[Farm1Cell; EVENT_COUNT]; STATE_COUNT] = [
             ],
             next_state: Some(Farm1State::Wait),
         },
-        // E3: Valid Type-AD, N(S) != V(R) in pos window -> Discard, Retransmit_Flag := 1 -> S1
-        Farm1Cell {
+        E3 => Farm1Cell {
             actions: &[Farm1Action::Discard, Farm1Action::SetRetransmitFlag(true)],
             next_state: Some(Farm1State::Open),
         },
-        // E4: Valid Type-AD, in neg window -> Discard -> S1
-        Farm1Cell {
+        E4 => Farm1Cell {
             actions: &[Farm1Action::Discard],
             next_state: Some(Farm1State::Open),
         },
-        // E5: Valid Type-AD, outside sliding window -> Discard, Lockout_Flag := 1 -> S3
-        Farm1Cell {
+        E5 => Farm1Cell {
             actions: &[Farm1Action::Discard, Farm1Action::SetLockoutFlag(true)],
             next_state: Some(Farm1State::Lockout),
         },
-        // E6: Valid Type-BD frame arrives -> Accept, increment FARM-B_Counter -> S1
-        Farm1Cell {
+        E6 => Farm1Cell {
             actions: &[Farm1Action::DeliverFdu, Farm1Action::IncrementFarmBCounter],
             next_state: Some(Farm1State::Open),
         },
-        // E7: Valid Unlock Type-BC frame arrives -> Increment FARM-B_Counter, Retransmit_Flag := 0 -> S1
-        Farm1Cell {
+        E7 => Farm1Cell {
             actions: &[
                 Farm1Action::IncrementFarmBCounter,
                 Farm1Action::SetRetransmitFlag(false),
             ],
             next_state: Some(Farm1State::Open),
         },
-        // E8: Valid Set V(R) Type-BC frame arrives -> Increment FARM-B_Counter, Retransmit_Flag := 0, V(R) := V*(R) -> S1
-        Farm1Cell {
+        E8 => Farm1Cell {
             actions: &[
                 Farm1Action::IncrementFarmBCounter,
                 Farm1Action::SetRetransmitFlag(false),
@@ -159,56 +180,45 @@ pub const FARM1_TABLE: [[Farm1Cell; EVENT_COUNT]; STATE_COUNT] = [
             ],
             next_state: Some(Farm1State::Open),
         },
-        // E9: Invalid frame arrives -> Discard -> S1
-        Farm1Cell {
+        E9 => Farm1Cell {
             actions: &[Farm1Action::Discard],
             next_state: Some(Farm1State::Open),
         },
-        // E10: Buffer release signal -> Ignore -> S1
-        Farm1Cell {
+        E10 => Farm1Cell {
             actions: &[],
             next_state: Some(Farm1State::Open),
         },
-        // E11: CLCW report time -> Generate CLCW -> S1
-        Farm1Cell {
+        E11 => Farm1Cell {
             actions: &[Farm1Action::GenerateClcw],
             next_state: Some(Farm1State::Open),
         },
-    ],
-    // State S2: Wait
-    [
-        // E1: Not applicable (COP-005: invalid / discard / no transition)
-        Farm1Cell {
+    ),
+    S2 => farm1_row!(
+        E1 => Farm1Cell {
             actions: &[],
             next_state: None,
         },
-        // E2: Valid Type-AD, N(S) = V(R), buffer unavailable -> Discard -> S2
-        Farm1Cell {
+        E2 => Farm1Cell {
             actions: &[Farm1Action::Discard],
             next_state: Some(Farm1State::Wait),
         },
-        // E3: Valid Type-AD, N(S) != V(R) in pos window -> Discard -> S2
-        Farm1Cell {
+        E3 => Farm1Cell {
             actions: &[Farm1Action::Discard],
             next_state: Some(Farm1State::Wait),
         },
-        // E4: Valid Type-AD, in neg window -> Discard -> S2
-        Farm1Cell {
+        E4 => Farm1Cell {
             actions: &[Farm1Action::Discard],
             next_state: Some(Farm1State::Wait),
         },
-        // E5: Valid Type-AD, outside sliding window -> Discard, Lockout_Flag := 1 -> S3
-        Farm1Cell {
+        E5 => Farm1Cell {
             actions: &[Farm1Action::Discard, Farm1Action::SetLockoutFlag(true)],
             next_state: Some(Farm1State::Lockout),
         },
-        // E6: Valid Type-BD frame arrives -> Accept, increment FARM-B_Counter -> S2
-        Farm1Cell {
+        E6 => Farm1Cell {
             actions: &[Farm1Action::DeliverFdu, Farm1Action::IncrementFarmBCounter],
             next_state: Some(Farm1State::Wait),
         },
-        // E7: Valid Unlock Type-BC frame arrives -> Increment FARM-B_Counter, Retransmit_Flag := 0, Wait_Flag := 0 -> S1
-        Farm1Cell {
+        E7 => Farm1Cell {
             actions: &[
                 Farm1Action::IncrementFarmBCounter,
                 Farm1Action::SetRetransmitFlag(false),
@@ -216,8 +226,7 @@ pub const FARM1_TABLE: [[Farm1Cell; EVENT_COUNT]; STATE_COUNT] = [
             ],
             next_state: Some(Farm1State::Open),
         },
-        // E8: Valid Set V(R) Type-BC frame arrives -> Increment FARM-B_Counter, Retransmit_Flag := 0, Wait_Flag := 0, V(R) := V*(R) -> S1
-        Farm1Cell {
+        E8 => Farm1Cell {
             actions: &[
                 Farm1Action::IncrementFarmBCounter,
                 Farm1Action::SetRetransmitFlag(false),
@@ -226,56 +235,45 @@ pub const FARM1_TABLE: [[Farm1Cell; EVENT_COUNT]; STATE_COUNT] = [
             ],
             next_state: Some(Farm1State::Open),
         },
-        // E9: Invalid frame arrives -> Discard -> S2
-        Farm1Cell {
+        E9 => Farm1Cell {
             actions: &[Farm1Action::Discard],
             next_state: Some(Farm1State::Wait),
         },
-        // E10: Buffer release signal -> Wait_Flag := 0 -> S1
-        Farm1Cell {
+        E10 => Farm1Cell {
             actions: &[Farm1Action::SetWaitFlag(false)],
             next_state: Some(Farm1State::Open),
         },
-        // E11: CLCW report time -> Generate CLCW -> S2
-        Farm1Cell {
+        E11 => Farm1Cell {
             actions: &[Farm1Action::GenerateClcw],
             next_state: Some(Farm1State::Wait),
         },
-    ],
-    // State S3: Lockout
-    [
-        // E1: Valid Type-AD, N(S) = V(R), buffer available -> Discard -> S3
-        Farm1Cell {
+    ),
+    S3 => farm1_row!(
+        E1 => Farm1Cell {
             actions: &[Farm1Action::Discard],
             next_state: Some(Farm1State::Lockout),
         },
-        // E2: Valid Type-AD, N(S) = V(R), buffer unavailable -> Discard -> S3
-        Farm1Cell {
+        E2 => Farm1Cell {
             actions: &[Farm1Action::Discard],
             next_state: Some(Farm1State::Lockout),
         },
-        // E3: Valid Type-AD, N(S) != V(R) in pos window -> Discard -> S3
-        Farm1Cell {
+        E3 => Farm1Cell {
             actions: &[Farm1Action::Discard],
             next_state: Some(Farm1State::Lockout),
         },
-        // E4: Valid Type-AD, in neg window -> Discard -> S3
-        Farm1Cell {
+        E4 => Farm1Cell {
             actions: &[Farm1Action::Discard],
             next_state: Some(Farm1State::Lockout),
         },
-        // E5: Valid Type-AD, outside sliding window -> Discard -> S3
-        Farm1Cell {
+        E5 => Farm1Cell {
             actions: &[Farm1Action::Discard],
             next_state: Some(Farm1State::Lockout),
         },
-        // E6: Valid Type-BD frame arrives -> Accept, increment FARM-B_Counter -> S3
-        Farm1Cell {
+        E6 => Farm1Cell {
             actions: &[Farm1Action::DeliverFdu, Farm1Action::IncrementFarmBCounter],
             next_state: Some(Farm1State::Lockout),
         },
-        // E7: Valid Unlock Type-BC frame arrives -> Increment FARM-B_Counter, Retransmit_Flag := 0, Wait_Flag := 0, Lockout_Flag := 0 -> S1
-        Farm1Cell {
+        E7 => Farm1Cell {
             actions: &[
                 Farm1Action::IncrementFarmBCounter,
                 Farm1Action::SetRetransmitFlag(false),
@@ -284,25 +282,21 @@ pub const FARM1_TABLE: [[Farm1Cell; EVENT_COUNT]; STATE_COUNT] = [
             ],
             next_state: Some(Farm1State::Open),
         },
-        // E8: Valid Set V(R) Type-BC frame arrives -> Increment FARM-B_Counter -> S3
-        Farm1Cell {
+        E8 => Farm1Cell {
             actions: &[Farm1Action::IncrementFarmBCounter],
             next_state: Some(Farm1State::Lockout),
         },
-        // E9: Invalid frame arrives -> Discard -> S3
-        Farm1Cell {
+        E9 => Farm1Cell {
             actions: &[Farm1Action::Discard],
             next_state: Some(Farm1State::Lockout),
         },
-        // E10: Buffer release signal -> Wait_Flag := 0 -> S3
-        Farm1Cell {
+        E10 => Farm1Cell {
             actions: &[Farm1Action::SetWaitFlag(false)],
             next_state: Some(Farm1State::Lockout),
         },
-        // E11: CLCW report time -> Generate CLCW -> S3
-        Farm1Cell {
+        E11 => Farm1Cell {
             actions: &[Farm1Action::GenerateClcw],
             next_state: Some(Farm1State::Lockout),
         },
-    ],
-];
+    ),
+);

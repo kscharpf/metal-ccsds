@@ -534,91 +534,138 @@ pub const TRANSFER_REJECT_S6: Fop1Cell = Fop1Cell {
 /// FOP-1 State Table 5-1 represented as `const` data (CCSDS 232.1-B-2 Table 5-1, COP-001, COP-003, RS-021).
 ///
 /// Indexed as `FOP1_TABLE[state as usize][event as usize]`.
-pub const FOP1_TABLE: [[Fop1Cell; EVENT_COUNT]; STATE_COUNT] = [
-    // State: Active (Open / normal link operation (S1))
-    [
-        // E1: Ignore
-        Fop1Cell {
+/// Builds a single FOP-1 state row, enforcing every event key `E1..E46, E101..E104` in order.
+macro_rules! fop1_row {
+    (
+        E1 => $e1:expr,
+        E2 => $e2:expr,
+        E3 => $e3:expr,
+        E4 => $e4:expr,
+        E5 => $e5:expr,
+        E6 => $e6:expr,
+        E7 => $e7:expr,
+        E8 => $e8:expr,
+        E9 => $e9:expr,
+        E10 => $e10:expr,
+        E11 => $e11:expr,
+        E12 => $e12:expr,
+        E13 => $e13:expr,
+        E14 => $e14:expr,
+        E15 => $e15:expr,
+        E16 => $e16:expr,
+        E17 => $e17:expr,
+        E18 => $e18:expr,
+        E19 => $e19:expr,
+        E20 => $e20:expr,
+        E21 => $e21:expr,
+        E22 => $e22:expr,
+        E23 => $e23:expr,
+        E24 => $e24:expr,
+        E25 => $e25:expr,
+        E26 => $e26:expr,
+        E27 => $e27:expr,
+        E28 => $e28:expr,
+        E29 => $e29:expr,
+        E30 => $e30:expr,
+        E31 => $e31:expr,
+        E32 => $e32:expr,
+        E33 => $e33:expr,
+        E34 => $e34:expr,
+        E35 => $e35:expr,
+        E36 => $e36:expr,
+        E37 => $e37:expr,
+        E38 => $e38:expr,
+        E39 => $e39:expr,
+        E40 => $e40:expr,
+        E41 => $e41:expr,
+        E42 => $e42:expr,
+        E43 => $e43:expr,
+        E44 => $e44:expr,
+        E45 => $e45:expr,
+        E46 => $e46:expr,
+        E101 => $e101:expr,
+        E102 => $e102:expr,
+        E103 => $e103:expr,
+        E104 => $e104:expr,
+    ) => {
+        [
+            $e1, $e2, $e3, $e4, $e5, $e6, $e7, $e8, $e9, $e10, $e11, $e12, $e13, $e14, $e15, $e16,
+            $e17, $e18, $e19, $e20, $e21, $e22, $e23, $e24, $e25, $e26, $e27, $e28, $e29, $e30,
+            $e31, $e32, $e33, $e34, $e35, $e36, $e37, $e38, $e39, $e40, $e41, $e42, $e43, $e44,
+            $e45, $e46, $e101, $e102, $e103, $e104,
+        ]
+    };
+}
+
+/// Builds `FOP1_TABLE`, enforcing all six state rows `S1..S6` in order.
+macro_rules! fop1_table {
+    (
+        S1 => $s1:expr,
+        S2 => $s2:expr,
+        S3 => $s3:expr,
+        S4 => $s4:expr,
+        S5 => $s5:expr,
+        S6 => $s6:expr,
+    ) => {
+        [$s1, $s2, $s3, $s4, $s5, $s6]
+    };
+}
+
+pub const FOP1_TABLE: [[Fop1Cell; EVENT_COUNT]; STATE_COUNT] = fop1_table!(
+    S1 => fop1_row!(
+        E1 => Fop1Cell {
             actions: &[],
             next_state: Some(Fop1State::Active),
         },
-        // E2: Remove acked, Cancel Timer, Look for FDU
-        CELL_E2,
-        // E3: Alert[CLCW]
-        ALERT_CLCW,
-        // E4: Alert[synch]
-        ALERT_SYNCH,
-        // E5: Ignore
-        Fop1Cell {
+        E2 => CELL_E2,
+        E3 => ALERT_CLCW,
+        E4 => ALERT_SYNCH,
+        E5 => Fop1Cell {
             actions: &[],
             next_state: Some(Fop1State::Active),
         },
-        // E6: Remove acked, Look for FDU
-        CELL_E6,
-        // E7: Alert[CLCW]
-        ALERT_CLCW,
-        // E8: Remove acked, Initiate AD Retransmission, Look for FDU
-        CELL_E8,
-        // E9: Remove acked
-        CELL_E9,
-        // E10: Initiate AD Retransmission, Look for FDU
-        CELL_E10,
-        // E11: Ignore
-        IGNORE_RETR_WAIT,
-        // E12: Ignore
-        IGNORE_RETR_NO_WAIT,
-        // E13: Alert[NN(R)]
-        ALERT_NNR,
-        // E14: Alert[Lockout]
-        ALERT_LOCKOUT,
-        // E15: Alert[CLCW]
-        ALERT_CLCW,
-        // E16: Initiate AD Retransmission, Look for FDU
-        Fop1Cell {
+        E6 => CELL_E6,
+        E7 => ALERT_CLCW,
+        E8 => CELL_E8,
+        E9 => CELL_E9,
+        E10 => CELL_E10,
+        E11 => IGNORE_RETR_WAIT,
+        E12 => IGNORE_RETR_NO_WAIT,
+        E13 => ALERT_NNR,
+        E14 => ALERT_LOCKOUT,
+        E15 => ALERT_CLCW,
+        E16 => Fop1Cell {
             actions: &[Fop1Action::InitiateAdRetransmission, Fop1Action::LookForFdu],
             next_state: Some(Fop1State::Active),
         },
-        // E17: Alert[T1]
-        ALERT_T1,
-        // E18: SS:=1, Suspend
-        Fop1Cell {
+        E17 => ALERT_T1,
+        E18 => Fop1Cell {
             actions: &[
                 Fop1Action::SetSuspendState(SuspendState::Active),
                 Fop1Action::Suspend,
             ],
             next_state: Some(Fop1State::Initial),
         },
-        // E19: Add to Wait_Queue, Look for FDU
-        Fop1Cell {
+        E19 => Fop1Cell {
             actions: &[Fop1Action::AddToWaitQueue, Fop1Action::LookForFdu],
             next_state: Some(Fop1State::Active),
         },
-        // E20: Reject
-        TRANSFER_REJECT_S1,
-        // E21: Accept, Transmit BD frame
-        Fop1Cell {
+        E20 => TRANSFER_REJECT_S1,
+        E21 => Fop1Cell {
             actions: &[
                 Fop1Action::TransferNotify(TransferNotification::Accept),
                 Fop1Action::TransmitBd,
             ],
             next_state: Some(Fop1State::Active),
         },
-        // E22: Reject
-        TRANSFER_REJECT_S1,
-        // E23: Reject
-        DIRECTIVE_REJECT_S1,
-        // E24: Reject
-        DIRECTIVE_REJECT_S1,
-        // E25: Reject
-        DIRECTIVE_REJECT_S1,
-        // E26: Reject
-        DIRECTIVE_REJECT_S1,
-        // E27: Reject
-        DIRECTIVE_REJECT_S1,
-        // E28: Reject
-        DIRECTIVE_REJECT_S1,
-        // E29: Accept, Alert[term], Confirm
-        Fop1Cell {
+        E22 => TRANSFER_REJECT_S1,
+        E23 => DIRECTIVE_REJECT_S1,
+        E24 => DIRECTIVE_REJECT_S1,
+        E25 => DIRECTIVE_REJECT_S1,
+        E26 => DIRECTIVE_REJECT_S1,
+        E27 => DIRECTIVE_REJECT_S1,
+        E28 => DIRECTIVE_REJECT_S1,
+        E29 => Fop1Cell {
             actions: &[
                 Fop1Action::DirectiveNotify(DirectiveNotification::Accept),
                 Fop1Action::Alert(AlertReason::Term),
@@ -626,20 +673,13 @@ pub const FOP1_TABLE: [[Fop1Cell; EVENT_COUNT]; STATE_COUNT] = [
             ],
             next_state: Some(Fop1State::Initial),
         },
-        // E30: Reject
-        DIRECTIVE_REJECT_S1,
-        // E31: Not applicable
-        NOT_APPLICABLE,
-        // E32: Not applicable
-        NOT_APPLICABLE,
-        // E33: Not applicable
-        NOT_APPLICABLE,
-        // E34: Not applicable
-        NOT_APPLICABLE,
-        // E35: Reject
-        DIRECTIVE_REJECT_S1,
-        // E36: Accept, Set K, Confirm
-        Fop1Cell {
+        E30 => DIRECTIVE_REJECT_S1,
+        E31 => NOT_APPLICABLE,
+        E32 => NOT_APPLICABLE,
+        E33 => NOT_APPLICABLE,
+        E34 => NOT_APPLICABLE,
+        E35 => DIRECTIVE_REJECT_S1,
+        E36 => Fop1Cell {
             actions: &[
                 Fop1Action::DirectiveNotify(DirectiveNotification::Accept),
                 Fop1Action::SetSlidingWindowWidth,
@@ -647,8 +687,7 @@ pub const FOP1_TABLE: [[Fop1Cell; EVENT_COUNT]; STATE_COUNT] = [
             ],
             next_state: Some(Fop1State::Active),
         },
-        // E37: Accept, Set T1_Initial, Confirm
-        Fop1Cell {
+        E37 => Fop1Cell {
             actions: &[
                 Fop1Action::DirectiveNotify(DirectiveNotification::Accept),
                 Fop1Action::SetT1Initial,
@@ -656,8 +695,7 @@ pub const FOP1_TABLE: [[Fop1Cell; EVENT_COUNT]; STATE_COUNT] = [
             ],
             next_state: Some(Fop1State::Active),
         },
-        // E38: Accept, Set Transmission_Limit, Confirm
-        Fop1Cell {
+        E38 => Fop1Cell {
             actions: &[
                 Fop1Action::DirectiveNotify(DirectiveNotification::Accept),
                 Fop1Action::SetTransmissionLimit,
@@ -665,8 +703,7 @@ pub const FOP1_TABLE: [[Fop1Cell; EVENT_COUNT]; STATE_COUNT] = [
             ],
             next_state: Some(Fop1State::Active),
         },
-        // E39: Accept, Set TT, Confirm
-        Fop1Cell {
+        E39 => Fop1Cell {
             actions: &[
                 Fop1Action::DirectiveNotify(DirectiveNotification::Accept),
                 Fop1Action::SetTimeoutType,
@@ -674,122 +711,81 @@ pub const FOP1_TABLE: [[Fop1Cell; EVENT_COUNT]; STATE_COUNT] = [
             ],
             next_state: Some(Fop1State::Active),
         },
-        // E40: Reject
-        DIRECTIVE_REJECT_S1,
-        // E41: AD_Out_Flag = Ready, Look for FDU
-        Fop1Cell {
+        E40 => DIRECTIVE_REJECT_S1,
+        E41 => Fop1Cell {
             actions: &[
                 Fop1Action::SetOutFlagReady(FrameKind::Ad),
                 Fop1Action::LookForFdu,
             ],
             next_state: Some(Fop1State::Active),
         },
-        // E42: Alert[LLIF]
-        ALERT_LLIF,
-        // E43: BC_Out_Flag = Ready
-        Fop1Cell {
+        E42 => ALERT_LLIF,
+        E43 => Fop1Cell {
             actions: &[Fop1Action::SetOutFlagReady(FrameKind::Bc)],
             next_state: Some(Fop1State::Active),
         },
-        // E44: Alert[LLIF]
-        ALERT_LLIF,
-        // E45: BD_Out_Flag = Ready, Accept
-        Fop1Cell {
+        E44 => ALERT_LLIF,
+        E45 => Fop1Cell {
             actions: &[
                 Fop1Action::SetOutFlagReady(FrameKind::Bd),
                 Fop1Action::TransferNotify(TransferNotification::Accept),
             ],
             next_state: Some(Fop1State::Active),
         },
-        // E46: Alert[LLIF]
-        ALERT_LLIF,
-        // E101: Remove acked, Alert[Limit]
-        CELL_E101,
-        // E102: Alert[Limit]
-        ALERT_LIMIT,
-        // E103: Ignore
-        IGNORE_RETR_WAIT,
-        // E104: Initiate AD Retransmission, Look for FDU
-        Fop1Cell {
+        E46 => ALERT_LLIF,
+        E101 => CELL_E101,
+        E102 => ALERT_LIMIT,
+        E103 => IGNORE_RETR_WAIT,
+        E104 => Fop1Cell {
             actions: &[Fop1Action::InitiateAdRetransmission, Fop1Action::LookForFdu],
             next_state: Some(Fop1State::Active),
         },
-    ],
-    // State: RetransmitWithoutWait (Retransmit without wait (S2))
-    [
-        // E1: Alert[synch]
-        ALERT_SYNCH,
-        // E2: Remove acked, Cancel Timer, Look for FDU
-        CELL_E2,
-        // E3: Alert[CLCW]
-        ALERT_CLCW,
-        // E4: Alert[synch]
-        ALERT_SYNCH,
-        // E5: Alert[synch]
-        ALERT_SYNCH,
-        // E6: Remove acked, Look for FDU
-        CELL_E6,
-        // E7: Alert[CLCW]
-        ALERT_CLCW,
-        // E8: Remove acked, Initiate AD Retransmission, Look for FDU
-        CELL_E8,
-        // E9: Remove acked
-        CELL_E9,
-        // E10: Ignore
-        IGNORE_RETR_NO_WAIT,
-        // E11: Ignore
-        IGNORE_RETR_WAIT,
-        // E12: Ignore
-        IGNORE_RETR_NO_WAIT,
-        // E13: Alert[NN(R)]
-        ALERT_NNR,
-        // E14: Alert[Lockout]
-        ALERT_LOCKOUT,
-        // E15: Alert[CLCW]
-        ALERT_CLCW,
-        // E16: Initiate AD Retransmission, Look for FDU
-        CELL_E10,
-        // E17: Alert[T1]
-        ALERT_T1,
-        // E18: SS:=2, Suspend
-        Fop1Cell {
+    ),
+    S2 => fop1_row!(
+        E1 => ALERT_SYNCH,
+        E2 => CELL_E2,
+        E3 => ALERT_CLCW,
+        E4 => ALERT_SYNCH,
+        E5 => ALERT_SYNCH,
+        E6 => CELL_E6,
+        E7 => ALERT_CLCW,
+        E8 => CELL_E8,
+        E9 => CELL_E9,
+        E10 => IGNORE_RETR_NO_WAIT,
+        E11 => IGNORE_RETR_WAIT,
+        E12 => IGNORE_RETR_NO_WAIT,
+        E13 => ALERT_NNR,
+        E14 => ALERT_LOCKOUT,
+        E15 => ALERT_CLCW,
+        E16 => CELL_E10,
+        E17 => ALERT_T1,
+        E18 => Fop1Cell {
             actions: &[
                 Fop1Action::SetSuspendState(SuspendState::RetransmitWithoutWait),
                 Fop1Action::Suspend,
             ],
             next_state: Some(Fop1State::Initial),
         },
-        // E19: Add to Wait_Queue, Look for FDU
-        Fop1Cell {
+        E19 => Fop1Cell {
             actions: &[Fop1Action::AddToWaitQueue, Fop1Action::LookForFdu],
             next_state: Some(Fop1State::RetransmitWithoutWait),
         },
-        // E20: Reject
-        TRANSFER_REJECT_S2,
-        // E21: Accept, Transmit BD frame
-        Fop1Cell {
+        E20 => TRANSFER_REJECT_S2,
+        E21 => Fop1Cell {
             actions: &[
                 Fop1Action::TransferNotify(TransferNotification::Accept),
                 Fop1Action::TransmitBd,
             ],
             next_state: Some(Fop1State::RetransmitWithoutWait),
         },
-        // E22: Reject
-        TRANSFER_REJECT_S2,
-        // E23: Reject
-        DIRECTIVE_REJECT_S2,
-        // E24: Reject
-        DIRECTIVE_REJECT_S2,
-        // E25: Reject
-        DIRECTIVE_REJECT_S2,
-        // E26: Reject
-        DIRECTIVE_REJECT_S2,
-        // E27: Reject
-        DIRECTIVE_REJECT_S2,
-        // E28: Reject
-        DIRECTIVE_REJECT_S2,
-        // E29: Accept, Alert[term], Confirm
-        Fop1Cell {
+        E22 => TRANSFER_REJECT_S2,
+        E23 => DIRECTIVE_REJECT_S2,
+        E24 => DIRECTIVE_REJECT_S2,
+        E25 => DIRECTIVE_REJECT_S2,
+        E26 => DIRECTIVE_REJECT_S2,
+        E27 => DIRECTIVE_REJECT_S2,
+        E28 => DIRECTIVE_REJECT_S2,
+        E29 => Fop1Cell {
             actions: &[
                 Fop1Action::DirectiveNotify(DirectiveNotification::Accept),
                 Fop1Action::Alert(AlertReason::Term),
@@ -797,20 +793,13 @@ pub const FOP1_TABLE: [[Fop1Cell; EVENT_COUNT]; STATE_COUNT] = [
             ],
             next_state: Some(Fop1State::Initial),
         },
-        // E30: Reject
-        DIRECTIVE_REJECT_S2,
-        // E31: Not applicable
-        NOT_APPLICABLE,
-        // E32: Not applicable
-        NOT_APPLICABLE,
-        // E33: Not applicable
-        NOT_APPLICABLE,
-        // E34: Not applicable
-        NOT_APPLICABLE,
-        // E35: Reject
-        DIRECTIVE_REJECT_S2,
-        // E36: Accept, Set K, Confirm
-        Fop1Cell {
+        E30 => DIRECTIVE_REJECT_S2,
+        E31 => NOT_APPLICABLE,
+        E32 => NOT_APPLICABLE,
+        E33 => NOT_APPLICABLE,
+        E34 => NOT_APPLICABLE,
+        E35 => DIRECTIVE_REJECT_S2,
+        E36 => Fop1Cell {
             actions: &[
                 Fop1Action::DirectiveNotify(DirectiveNotification::Accept),
                 Fop1Action::SetSlidingWindowWidth,
@@ -818,8 +807,7 @@ pub const FOP1_TABLE: [[Fop1Cell; EVENT_COUNT]; STATE_COUNT] = [
             ],
             next_state: Some(Fop1State::RetransmitWithoutWait),
         },
-        // E37: Accept, Set T1_Initial, Confirm
-        Fop1Cell {
+        E37 => Fop1Cell {
             actions: &[
                 Fop1Action::DirectiveNotify(DirectiveNotification::Accept),
                 Fop1Action::SetT1Initial,
@@ -827,8 +815,7 @@ pub const FOP1_TABLE: [[Fop1Cell; EVENT_COUNT]; STATE_COUNT] = [
             ],
             next_state: Some(Fop1State::RetransmitWithoutWait),
         },
-        // E38: Accept, Set Transmission_Limit, Confirm
-        Fop1Cell {
+        E38 => Fop1Cell {
             actions: &[
                 Fop1Action::DirectiveNotify(DirectiveNotification::Accept),
                 Fop1Action::SetTransmissionLimit,
@@ -836,8 +823,7 @@ pub const FOP1_TABLE: [[Fop1Cell; EVENT_COUNT]; STATE_COUNT] = [
             ],
             next_state: Some(Fop1State::RetransmitWithoutWait),
         },
-        // E39: Accept, Set TT, Confirm
-        Fop1Cell {
+        E39 => Fop1Cell {
             actions: &[
                 Fop1Action::DirectiveNotify(DirectiveNotification::Accept),
                 Fop1Action::SetTimeoutType,
@@ -845,119 +831,78 @@ pub const FOP1_TABLE: [[Fop1Cell; EVENT_COUNT]; STATE_COUNT] = [
             ],
             next_state: Some(Fop1State::RetransmitWithoutWait),
         },
-        // E40: Reject
-        DIRECTIVE_REJECT_S2,
-        // E41: AD_Out_Flag = Ready, Look for FDU
-        Fop1Cell {
+        E40 => DIRECTIVE_REJECT_S2,
+        E41 => Fop1Cell {
             actions: &[
                 Fop1Action::SetOutFlagReady(FrameKind::Ad),
                 Fop1Action::LookForFdu,
             ],
             next_state: Some(Fop1State::RetransmitWithoutWait),
         },
-        // E42: Alert[LLIF]
-        ALERT_LLIF,
-        // E43: BC_Out_Flag = Ready
-        Fop1Cell {
+        E42 => ALERT_LLIF,
+        E43 => Fop1Cell {
             actions: &[Fop1Action::SetOutFlagReady(FrameKind::Bc)],
             next_state: Some(Fop1State::RetransmitWithoutWait),
         },
-        // E44: Alert[LLIF]
-        ALERT_LLIF,
-        // E45: BD_Out_Flag = Ready, Accept
-        Fop1Cell {
+        E44 => ALERT_LLIF,
+        E45 => Fop1Cell {
             actions: &[
                 Fop1Action::SetOutFlagReady(FrameKind::Bd),
                 Fop1Action::TransferNotify(TransferNotification::Accept),
             ],
             next_state: Some(Fop1State::RetransmitWithoutWait),
         },
-        // E46: Alert[LLIF]
-        ALERT_LLIF,
-        // E101: Remove acked, Alert[Limit]
-        CELL_E101,
-        // E102: Alert[Limit]
-        ALERT_LIMIT,
-        // E103: Ignore
-        IGNORE_RETR_WAIT,
-        // E104: Initiate AD Retransmission, Look for FDU
-        CELL_E10,
-    ],
-    // State: RetransmitWithWait (Retransmit with wait (S3))
-    [
-        // E1: Alert[synch]
-        ALERT_SYNCH,
-        // E2: Remove acked, Cancel Timer, Look for FDU
-        CELL_E2,
-        // E3: Alert[CLCW]
-        ALERT_CLCW,
-        // E4: Alert[synch]
-        ALERT_SYNCH,
-        // E5: Alert[synch]
-        ALERT_SYNCH,
-        // E6: Remove acked, Look for FDU
-        CELL_E6,
-        // E7: Alert[CLCW]
-        ALERT_CLCW,
-        // E8: Remove acked, Initiate AD Retransmission, Look for FDU
-        CELL_E8,
-        // E9: Remove acked
-        CELL_E9,
-        // E10: Initiate AD Retransmission, Look for FDU
-        CELL_E10,
-        // E11: Ignore
-        IGNORE_RETR_WAIT,
-        // E12: Ignore
-        IGNORE_RETR_NO_WAIT,
-        // E13: Alert[NN(R)]
-        ALERT_NNR,
-        // E14: Alert[Lockout]
-        ALERT_LOCKOUT,
-        // E15: Alert[CLCW]
-        ALERT_CLCW,
-        // E16: Ignore
-        IGNORE_RETR_WAIT,
-        // E17: Alert[T1]
-        ALERT_T1,
-        // E18: SS:=3, Suspend
-        Fop1Cell {
+        E46 => ALERT_LLIF,
+        E101 => CELL_E101,
+        E102 => ALERT_LIMIT,
+        E103 => IGNORE_RETR_WAIT,
+        E104 => CELL_E10,
+    ),
+    S3 => fop1_row!(
+        E1 => ALERT_SYNCH,
+        E2 => CELL_E2,
+        E3 => ALERT_CLCW,
+        E4 => ALERT_SYNCH,
+        E5 => ALERT_SYNCH,
+        E6 => CELL_E6,
+        E7 => ALERT_CLCW,
+        E8 => CELL_E8,
+        E9 => CELL_E9,
+        E10 => CELL_E10,
+        E11 => IGNORE_RETR_WAIT,
+        E12 => IGNORE_RETR_NO_WAIT,
+        E13 => ALERT_NNR,
+        E14 => ALERT_LOCKOUT,
+        E15 => ALERT_CLCW,
+        E16 => IGNORE_RETR_WAIT,
+        E17 => ALERT_T1,
+        E18 => Fop1Cell {
             actions: &[
                 Fop1Action::SetSuspendState(SuspendState::RetransmitWithWait),
                 Fop1Action::Suspend,
             ],
             next_state: Some(Fop1State::Initial),
         },
-        // E19: Add to Wait_Queue
-        Fop1Cell {
+        E19 => Fop1Cell {
             actions: &[Fop1Action::AddToWaitQueue],
             next_state: Some(Fop1State::RetransmitWithWait),
         },
-        // E20: Reject
-        TRANSFER_REJECT_S3,
-        // E21: Accept, Transmit BD frame
-        Fop1Cell {
+        E20 => TRANSFER_REJECT_S3,
+        E21 => Fop1Cell {
             actions: &[
                 Fop1Action::TransferNotify(TransferNotification::Accept),
                 Fop1Action::TransmitBd,
             ],
             next_state: Some(Fop1State::RetransmitWithWait),
         },
-        // E22: Reject
-        TRANSFER_REJECT_S3,
-        // E23: Reject
-        DIRECTIVE_REJECT_S3,
-        // E24: Reject
-        DIRECTIVE_REJECT_S3,
-        // E25: Reject
-        DIRECTIVE_REJECT_S3,
-        // E26: Reject
-        DIRECTIVE_REJECT_S3,
-        // E27: Reject
-        DIRECTIVE_REJECT_S3,
-        // E28: Reject
-        DIRECTIVE_REJECT_S3,
-        // E29: Accept, Alert[term], Confirm
-        Fop1Cell {
+        E22 => TRANSFER_REJECT_S3,
+        E23 => DIRECTIVE_REJECT_S3,
+        E24 => DIRECTIVE_REJECT_S3,
+        E25 => DIRECTIVE_REJECT_S3,
+        E26 => DIRECTIVE_REJECT_S3,
+        E27 => DIRECTIVE_REJECT_S3,
+        E28 => DIRECTIVE_REJECT_S3,
+        E29 => Fop1Cell {
             actions: &[
                 Fop1Action::DirectiveNotify(DirectiveNotification::Accept),
                 Fop1Action::Alert(AlertReason::Term),
@@ -965,20 +910,13 @@ pub const FOP1_TABLE: [[Fop1Cell; EVENT_COUNT]; STATE_COUNT] = [
             ],
             next_state: Some(Fop1State::Initial),
         },
-        // E30: Reject
-        DIRECTIVE_REJECT_S3,
-        // E31: Not applicable
-        NOT_APPLICABLE,
-        // E32: Not applicable
-        NOT_APPLICABLE,
-        // E33: Not applicable
-        NOT_APPLICABLE,
-        // E34: Not applicable
-        NOT_APPLICABLE,
-        // E35: Reject
-        DIRECTIVE_REJECT_S3,
-        // E36: Accept, Set K, Confirm
-        Fop1Cell {
+        E30 => DIRECTIVE_REJECT_S3,
+        E31 => NOT_APPLICABLE,
+        E32 => NOT_APPLICABLE,
+        E33 => NOT_APPLICABLE,
+        E34 => NOT_APPLICABLE,
+        E35 => DIRECTIVE_REJECT_S3,
+        E36 => Fop1Cell {
             actions: &[
                 Fop1Action::DirectiveNotify(DirectiveNotification::Accept),
                 Fop1Action::SetSlidingWindowWidth,
@@ -986,8 +924,7 @@ pub const FOP1_TABLE: [[Fop1Cell; EVENT_COUNT]; STATE_COUNT] = [
             ],
             next_state: Some(Fop1State::RetransmitWithWait),
         },
-        // E37: Accept, Set T1_Initial, Confirm
-        Fop1Cell {
+        E37 => Fop1Cell {
             actions: &[
                 Fop1Action::DirectiveNotify(DirectiveNotification::Accept),
                 Fop1Action::SetT1Initial,
@@ -995,8 +932,7 @@ pub const FOP1_TABLE: [[Fop1Cell; EVENT_COUNT]; STATE_COUNT] = [
             ],
             next_state: Some(Fop1State::RetransmitWithWait),
         },
-        // E38: Accept, Set Transmission_Limit, Confirm
-        Fop1Cell {
+        E38 => Fop1Cell {
             actions: &[
                 Fop1Action::DirectiveNotify(DirectiveNotification::Accept),
                 Fop1Action::SetTransmissionLimit,
@@ -1004,8 +940,7 @@ pub const FOP1_TABLE: [[Fop1Cell; EVENT_COUNT]; STATE_COUNT] = [
             ],
             next_state: Some(Fop1State::RetransmitWithWait),
         },
-        // E39: Accept, Set TT, Confirm
-        Fop1Cell {
+        E39 => Fop1Cell {
             actions: &[
                 Fop1Action::DirectiveNotify(DirectiveNotification::Accept),
                 Fop1Action::SetTimeoutType,
@@ -1013,119 +948,78 @@ pub const FOP1_TABLE: [[Fop1Cell; EVENT_COUNT]; STATE_COUNT] = [
             ],
             next_state: Some(Fop1State::RetransmitWithWait),
         },
-        // E40: Reject
-        DIRECTIVE_REJECT_S3,
-        // E41: AD_Out_Flag = Ready
-        Fop1Cell {
+        E40 => DIRECTIVE_REJECT_S3,
+        E41 => Fop1Cell {
             actions: &[Fop1Action::SetOutFlagReady(FrameKind::Ad)],
             next_state: Some(Fop1State::RetransmitWithWait),
         },
-        // E42: Alert[LLIF]
-        ALERT_LLIF,
-        // E43: BC_Out_Flag = Ready
-        Fop1Cell {
+        E42 => ALERT_LLIF,
+        E43 => Fop1Cell {
             actions: &[Fop1Action::SetOutFlagReady(FrameKind::Bc)],
             next_state: Some(Fop1State::RetransmitWithWait),
         },
-        // E44: Alert[LLIF]
-        ALERT_LLIF,
-        // E45: BD_Out_Flag = Ready, Accept
-        Fop1Cell {
+        E44 => ALERT_LLIF,
+        E45 => Fop1Cell {
             actions: &[
                 Fop1Action::SetOutFlagReady(FrameKind::Bd),
                 Fop1Action::TransferNotify(TransferNotification::Accept),
             ],
             next_state: Some(Fop1State::RetransmitWithWait),
         },
-        // E46: Alert[LLIF]
-        ALERT_LLIF,
-        // E101: Remove acked, Alert[Limit]
-        CELL_E101,
-        // E102: Alert[Limit]
-        ALERT_LIMIT,
-        // E103: Ignore
-        IGNORE_RETR_WAIT,
-        // E104: Ignore
-        IGNORE_RETR_WAIT,
-    ],
-    // State: InitializingWithoutBcFrame (Initializing without BC frame (S4))
-    [
-        // E1: Confirm, Cancel Timer
-        Fop1Cell {
+        E46 => ALERT_LLIF,
+        E101 => CELL_E101,
+        E102 => ALERT_LIMIT,
+        E103 => IGNORE_RETR_WAIT,
+        E104 => IGNORE_RETR_WAIT,
+    ),
+    S4 => fop1_row!(
+        E1 => Fop1Cell {
             actions: &[
                 Fop1Action::DirectiveNotify(DirectiveNotification::PositiveConfirm),
                 Fop1Action::CancelTimer,
             ],
             next_state: Some(Fop1State::Active),
         },
-        // E2: Not applicable
-        NOT_APPLICABLE,
-        // E3: Alert[CLCW]
-        ALERT_CLCW,
-        // E4: Alert[synch]
-        ALERT_SYNCH,
-        // E5: Not applicable
-        NOT_APPLICABLE,
-        // E6: Not applicable
-        NOT_APPLICABLE,
-        // E7: Not applicable
-        NOT_APPLICABLE,
-        // E8: Not applicable
-        NOT_APPLICABLE,
-        // E9: Not applicable
-        NOT_APPLICABLE,
-        // E10: Not applicable
-        NOT_APPLICABLE,
-        // E11: Not applicable
-        NOT_APPLICABLE,
-        // E12: Not applicable
-        NOT_APPLICABLE,
-        // E13: Alert[NN(R)]
-        ALERT_NNR,
-        // E14: Alert[Lockout]
-        ALERT_LOCKOUT,
-        // E15: Alert[CLCW]
-        ALERT_CLCW,
-        // E16: Alert[T1]
-        ALERT_T1,
-        // E17: Alert[T1]
-        ALERT_T1,
-        // E18: SS:=4, Suspend
-        Fop1Cell {
+        E2 => NOT_APPLICABLE,
+        E3 => ALERT_CLCW,
+        E4 => ALERT_SYNCH,
+        E5 => NOT_APPLICABLE,
+        E6 => NOT_APPLICABLE,
+        E7 => NOT_APPLICABLE,
+        E8 => NOT_APPLICABLE,
+        E9 => NOT_APPLICABLE,
+        E10 => NOT_APPLICABLE,
+        E11 => NOT_APPLICABLE,
+        E12 => NOT_APPLICABLE,
+        E13 => ALERT_NNR,
+        E14 => ALERT_LOCKOUT,
+        E15 => ALERT_CLCW,
+        E16 => ALERT_T1,
+        E17 => ALERT_T1,
+        E18 => Fop1Cell {
             actions: &[
                 Fop1Action::SetSuspendState(SuspendState::InitializingWithoutBcFrame),
                 Fop1Action::Suspend,
             ],
             next_state: Some(Fop1State::Initial),
         },
-        // E19: Reject
-        TRANSFER_REJECT_S4,
-        // E20: Reject
-        TRANSFER_REJECT_S4,
-        // E21: Accept, Transmit BD frame
-        Fop1Cell {
+        E19 => TRANSFER_REJECT_S4,
+        E20 => TRANSFER_REJECT_S4,
+        E21 => Fop1Cell {
             actions: &[
                 Fop1Action::TransferNotify(TransferNotification::Accept),
                 Fop1Action::TransmitBd,
             ],
             next_state: Some(Fop1State::InitializingWithoutBcFrame),
         },
-        // E22: Reject
-        TRANSFER_REJECT_S4,
-        // E23: Reject
-        DIRECTIVE_REJECT_S4,
-        // E24: Reject
-        DIRECTIVE_REJECT_S4,
-        // E25: Reject
-        DIRECTIVE_REJECT_S4,
-        // E26: Reject
-        DIRECTIVE_REJECT_S4,
-        // E27: Reject
-        DIRECTIVE_REJECT_S4,
-        // E28: Reject
-        DIRECTIVE_REJECT_S4,
-        // E29: Accept, Alert[term], Confirm
-        Fop1Cell {
+        E22 => TRANSFER_REJECT_S4,
+        E23 => DIRECTIVE_REJECT_S4,
+        E24 => DIRECTIVE_REJECT_S4,
+        E25 => DIRECTIVE_REJECT_S4,
+        E26 => DIRECTIVE_REJECT_S4,
+        E27 => DIRECTIVE_REJECT_S4,
+        E28 => DIRECTIVE_REJECT_S4,
+        E29 => Fop1Cell {
             actions: &[
                 Fop1Action::DirectiveNotify(DirectiveNotification::Accept),
                 Fop1Action::Alert(AlertReason::Term),
@@ -1133,20 +1027,13 @@ pub const FOP1_TABLE: [[Fop1Cell; EVENT_COUNT]; STATE_COUNT] = [
             ],
             next_state: Some(Fop1State::Initial),
         },
-        // E30: Reject
-        DIRECTIVE_REJECT_S4,
-        // E31: Not applicable
-        NOT_APPLICABLE,
-        // E32: Not applicable
-        NOT_APPLICABLE,
-        // E33: Not applicable
-        NOT_APPLICABLE,
-        // E34: Not applicable
-        NOT_APPLICABLE,
-        // E35: Reject
-        DIRECTIVE_REJECT_S4,
-        // E36: Accept, Set K, Confirm
-        Fop1Cell {
+        E30 => DIRECTIVE_REJECT_S4,
+        E31 => NOT_APPLICABLE,
+        E32 => NOT_APPLICABLE,
+        E33 => NOT_APPLICABLE,
+        E34 => NOT_APPLICABLE,
+        E35 => DIRECTIVE_REJECT_S4,
+        E36 => Fop1Cell {
             actions: &[
                 Fop1Action::DirectiveNotify(DirectiveNotification::Accept),
                 Fop1Action::SetSlidingWindowWidth,
@@ -1154,8 +1041,7 @@ pub const FOP1_TABLE: [[Fop1Cell; EVENT_COUNT]; STATE_COUNT] = [
             ],
             next_state: Some(Fop1State::InitializingWithoutBcFrame),
         },
-        // E37: Accept, Set T1_Initial, Confirm
-        Fop1Cell {
+        E37 => Fop1Cell {
             actions: &[
                 Fop1Action::DirectiveNotify(DirectiveNotification::Accept),
                 Fop1Action::SetT1Initial,
@@ -1163,8 +1049,7 @@ pub const FOP1_TABLE: [[Fop1Cell; EVENT_COUNT]; STATE_COUNT] = [
             ],
             next_state: Some(Fop1State::InitializingWithoutBcFrame),
         },
-        // E38: Accept, Set Transmission_Limit, Confirm
-        Fop1Cell {
+        E38 => Fop1Cell {
             actions: &[
                 Fop1Action::DirectiveNotify(DirectiveNotification::Accept),
                 Fop1Action::SetTransmissionLimit,
@@ -1172,8 +1057,7 @@ pub const FOP1_TABLE: [[Fop1Cell; EVENT_COUNT]; STATE_COUNT] = [
             ],
             next_state: Some(Fop1State::InitializingWithoutBcFrame),
         },
-        // E39: Accept, Set TT, Confirm
-        Fop1Cell {
+        E39 => Fop1Cell {
             actions: &[
                 Fop1Action::DirectiveNotify(DirectiveNotification::Accept),
                 Fop1Action::SetTimeoutType,
@@ -1181,51 +1065,38 @@ pub const FOP1_TABLE: [[Fop1Cell; EVENT_COUNT]; STATE_COUNT] = [
             ],
             next_state: Some(Fop1State::InitializingWithoutBcFrame),
         },
-        // E40: Reject
-        DIRECTIVE_REJECT_S4,
-        // E41: AD_Out_Flag = Ready
-        Fop1Cell {
+        E40 => DIRECTIVE_REJECT_S4,
+        E41 => Fop1Cell {
             actions: &[Fop1Action::SetOutFlagReady(FrameKind::Ad)],
             next_state: Some(Fop1State::InitializingWithoutBcFrame),
         },
-        // E42: Alert[LLIF]
-        ALERT_LLIF,
-        // E43: BC_Out_Flag = Ready
-        Fop1Cell {
+        E42 => ALERT_LLIF,
+        E43 => Fop1Cell {
             actions: &[Fop1Action::SetOutFlagReady(FrameKind::Bc)],
             next_state: Some(Fop1State::InitializingWithoutBcFrame),
         },
-        // E44: Alert[LLIF]
-        ALERT_LLIF,
-        // E45: BD_Out_Flag = Ready, Accept
-        Fop1Cell {
+        E44 => ALERT_LLIF,
+        E45 => Fop1Cell {
             actions: &[
                 Fop1Action::SetOutFlagReady(FrameKind::Bd),
                 Fop1Action::TransferNotify(TransferNotification::Accept),
             ],
             next_state: Some(Fop1State::InitializingWithoutBcFrame),
         },
-        // E46: Alert[LLIF]
-        ALERT_LLIF,
-        // E101: Not applicable
-        NOT_APPLICABLE,
-        // E102: Not applicable
-        NOT_APPLICABLE,
-        // E103: Not applicable
-        NOT_APPLICABLE,
-        // E104: SS:=4, Suspend
-        Fop1Cell {
+        E46 => ALERT_LLIF,
+        E101 => NOT_APPLICABLE,
+        E102 => NOT_APPLICABLE,
+        E103 => NOT_APPLICABLE,
+        E104 => Fop1Cell {
             actions: &[
                 Fop1Action::SetSuspendState(SuspendState::InitializingWithoutBcFrame),
                 Fop1Action::Suspend,
             ],
             next_state: Some(Fop1State::Initial),
         },
-    ],
-    // State: InitializingWithBcFrame (Initializing with BC frame (S5))
-    [
-        // E1: Confirm, Release BC copy, Cancel Timer
-        Fop1Cell {
+    ),
+    S5 => fop1_row!(
+        E1 => Fop1Cell {
             actions: &[
                 Fop1Action::DirectiveNotify(DirectiveNotification::PositiveConfirm),
                 Fop1Action::ReleaseBcCopy,
@@ -1233,83 +1104,55 @@ pub const FOP1_TABLE: [[Fop1Cell; EVENT_COUNT]; STATE_COUNT] = [
             ],
             next_state: Some(Fop1State::Active),
         },
-        // E2: Not applicable
-        NOT_APPLICABLE,
-        // E3: Alert[CLCW]
-        ALERT_CLCW,
-        // E4: Ignore
-        Fop1Cell {
+        E2 => NOT_APPLICABLE,
+        E3 => ALERT_CLCW,
+        E4 => Fop1Cell {
             actions: &[],
             next_state: Some(Fop1State::InitializingWithBcFrame),
         },
-        // E5: Not applicable
-        NOT_APPLICABLE,
-        // E6: Not applicable
-        NOT_APPLICABLE,
-        // E7: Not applicable
-        NOT_APPLICABLE,
-        // E8: Not applicable
-        NOT_APPLICABLE,
-        // E9: Not applicable
-        NOT_APPLICABLE,
-        // E10: Not applicable
-        NOT_APPLICABLE,
-        // E11: Not applicable
-        NOT_APPLICABLE,
-        // E12: Not applicable
-        NOT_APPLICABLE,
-        // E13: Ignore
-        Fop1Cell {
+        E5 => NOT_APPLICABLE,
+        E6 => NOT_APPLICABLE,
+        E7 => NOT_APPLICABLE,
+        E8 => NOT_APPLICABLE,
+        E9 => NOT_APPLICABLE,
+        E10 => NOT_APPLICABLE,
+        E11 => NOT_APPLICABLE,
+        E12 => NOT_APPLICABLE,
+        E13 => Fop1Cell {
             actions: &[],
             next_state: Some(Fop1State::InitializingWithBcFrame),
         },
-        // E14: Ignore
-        Fop1Cell {
+        E14 => Fop1Cell {
             actions: &[],
             next_state: Some(Fop1State::InitializingWithBcFrame),
         },
-        // E15: Alert[CLCW]
-        ALERT_CLCW,
-        // E16: Initiate BC Retransmission, Look for Directive
-        Fop1Cell {
+        E15 => ALERT_CLCW,
+        E16 => Fop1Cell {
             actions: &[
                 Fop1Action::InitiateBcRetransmission,
                 Fop1Action::LookForDirective,
             ],
             next_state: Some(Fop1State::InitializingWithBcFrame),
         },
-        // E17: Alert[T1]
-        ALERT_T1,
-        // E18: Alert[T1]
-        ALERT_T1,
-        // E19: Reject
-        TRANSFER_REJECT_S5,
-        // E20: Reject
-        TRANSFER_REJECT_S5,
-        // E21: Accept, Transmit BD frame
-        Fop1Cell {
+        E17 => ALERT_T1,
+        E18 => ALERT_T1,
+        E19 => TRANSFER_REJECT_S5,
+        E20 => TRANSFER_REJECT_S5,
+        E21 => Fop1Cell {
             actions: &[
                 Fop1Action::TransferNotify(TransferNotification::Accept),
                 Fop1Action::TransmitBd,
             ],
             next_state: Some(Fop1State::InitializingWithBcFrame),
         },
-        // E22: Reject
-        TRANSFER_REJECT_S5,
-        // E23: Reject
-        DIRECTIVE_REJECT_S5,
-        // E24: Reject
-        DIRECTIVE_REJECT_S5,
-        // E25: Reject
-        DIRECTIVE_REJECT_S5,
-        // E26: Reject
-        DIRECTIVE_REJECT_S5,
-        // E27: Reject
-        DIRECTIVE_REJECT_S5,
-        // E28: Reject
-        DIRECTIVE_REJECT_S5,
-        // E29: Accept, Alert[term], Confirm
-        Fop1Cell {
+        E22 => TRANSFER_REJECT_S5,
+        E23 => DIRECTIVE_REJECT_S5,
+        E24 => DIRECTIVE_REJECT_S5,
+        E25 => DIRECTIVE_REJECT_S5,
+        E26 => DIRECTIVE_REJECT_S5,
+        E27 => DIRECTIVE_REJECT_S5,
+        E28 => DIRECTIVE_REJECT_S5,
+        E29 => Fop1Cell {
             actions: &[
                 Fop1Action::DirectiveNotify(DirectiveNotification::Accept),
                 Fop1Action::Alert(AlertReason::Term),
@@ -1317,20 +1160,13 @@ pub const FOP1_TABLE: [[Fop1Cell; EVENT_COUNT]; STATE_COUNT] = [
             ],
             next_state: Some(Fop1State::Initial),
         },
-        // E30: Reject
-        DIRECTIVE_REJECT_S5,
-        // E31: Not applicable
-        NOT_APPLICABLE,
-        // E32: Not applicable
-        NOT_APPLICABLE,
-        // E33: Not applicable
-        NOT_APPLICABLE,
-        // E34: Not applicable
-        NOT_APPLICABLE,
-        // E35: Reject
-        DIRECTIVE_REJECT_S5,
-        // E36: Accept, Set K, Confirm
-        Fop1Cell {
+        E30 => DIRECTIVE_REJECT_S5,
+        E31 => NOT_APPLICABLE,
+        E32 => NOT_APPLICABLE,
+        E33 => NOT_APPLICABLE,
+        E34 => NOT_APPLICABLE,
+        E35 => DIRECTIVE_REJECT_S5,
+        E36 => Fop1Cell {
             actions: &[
                 Fop1Action::DirectiveNotify(DirectiveNotification::Accept),
                 Fop1Action::SetSlidingWindowWidth,
@@ -1338,8 +1174,7 @@ pub const FOP1_TABLE: [[Fop1Cell; EVENT_COUNT]; STATE_COUNT] = [
             ],
             next_state: Some(Fop1State::InitializingWithBcFrame),
         },
-        // E37: Accept, Set T1_Initial, Confirm
-        Fop1Cell {
+        E37 => Fop1Cell {
             actions: &[
                 Fop1Action::DirectiveNotify(DirectiveNotification::Accept),
                 Fop1Action::SetT1Initial,
@@ -1347,8 +1182,7 @@ pub const FOP1_TABLE: [[Fop1Cell; EVENT_COUNT]; STATE_COUNT] = [
             ],
             next_state: Some(Fop1State::InitializingWithBcFrame),
         },
-        // E38: Accept, Set Transmission_Limit, Confirm
-        Fop1Cell {
+        E38 => Fop1Cell {
             actions: &[
                 Fop1Action::DirectiveNotify(DirectiveNotification::Accept),
                 Fop1Action::SetTransmissionLimit,
@@ -1356,8 +1190,7 @@ pub const FOP1_TABLE: [[Fop1Cell; EVENT_COUNT]; STATE_COUNT] = [
             ],
             next_state: Some(Fop1State::InitializingWithBcFrame),
         },
-        // E39: Accept, Set TT, Confirm
-        Fop1Cell {
+        E39 => Fop1Cell {
             actions: &[
                 Fop1Action::DirectiveNotify(DirectiveNotification::Accept),
                 Fop1Action::SetTimeoutType,
@@ -1365,104 +1198,69 @@ pub const FOP1_TABLE: [[Fop1Cell; EVENT_COUNT]; STATE_COUNT] = [
             ],
             next_state: Some(Fop1State::InitializingWithBcFrame),
         },
-        // E40: Reject
-        DIRECTIVE_REJECT_S5,
-        // E41: AD_Out_Flag = Ready
-        Fop1Cell {
+        E40 => DIRECTIVE_REJECT_S5,
+        E41 => Fop1Cell {
             actions: &[Fop1Action::SetOutFlagReady(FrameKind::Ad)],
             next_state: Some(Fop1State::InitializingWithBcFrame),
         },
-        // E42: Alert[LLIF]
-        ALERT_LLIF,
-        // E43: BC_Out_Flag = Ready, Look for Directive
-        Fop1Cell {
+        E42 => ALERT_LLIF,
+        E43 => Fop1Cell {
             actions: &[
                 Fop1Action::SetOutFlagReady(FrameKind::Bc),
                 Fop1Action::LookForDirective,
             ],
             next_state: Some(Fop1State::InitializingWithBcFrame),
         },
-        // E44: Alert[LLIF]
-        ALERT_LLIF,
-        // E45: BD_Out_Flag = Ready, Accept
-        Fop1Cell {
+        E44 => ALERT_LLIF,
+        E45 => Fop1Cell {
             actions: &[
                 Fop1Action::SetOutFlagReady(FrameKind::Bd),
                 Fop1Action::TransferNotify(TransferNotification::Accept),
             ],
             next_state: Some(Fop1State::InitializingWithBcFrame),
         },
-        // E46: Alert[LLIF]
-        ALERT_LLIF,
-        // E101: Not applicable
-        NOT_APPLICABLE,
-        // E102: Not applicable
-        NOT_APPLICABLE,
-        // E103: Not applicable
-        NOT_APPLICABLE,
-        // E104: Initiate BC Retransmission, Look for Directive
-        Fop1Cell {
+        E46 => ALERT_LLIF,
+        E101 => NOT_APPLICABLE,
+        E102 => NOT_APPLICABLE,
+        E103 => NOT_APPLICABLE,
+        E104 => Fop1Cell {
             actions: &[
                 Fop1Action::InitiateBcRetransmission,
                 Fop1Action::LookForDirective,
             ],
             next_state: Some(Fop1State::InitializingWithBcFrame),
         },
-    ],
-    // State: Initial (Initial / unconfigured / suspended (S6))
-    [
-        // E1: Ignore
-        IGNORE_INITIAL,
-        // E2: Ignore
-        IGNORE_INITIAL,
-        // E3: Ignore
-        IGNORE_INITIAL,
-        // E4: Ignore
-        IGNORE_INITIAL,
-        // E5: Ignore
-        IGNORE_INITIAL,
-        // E6: Ignore
-        IGNORE_INITIAL,
-        // E7: Ignore
-        IGNORE_INITIAL,
-        // E8: Ignore
-        IGNORE_INITIAL,
-        // E9: Ignore
-        IGNORE_INITIAL,
-        // E10: Ignore
-        IGNORE_INITIAL,
-        // E11: Ignore
-        IGNORE_INITIAL,
-        // E12: Ignore
-        IGNORE_INITIAL,
-        // E13: Ignore
-        IGNORE_INITIAL,
-        // E14: Ignore
-        IGNORE_INITIAL,
-        // E15: Ignore
-        IGNORE_INITIAL,
-        // E16: Not applicable
-        NOT_APPLICABLE,
-        // E17: Not applicable
-        NOT_APPLICABLE,
-        // E18: Not applicable
-        NOT_APPLICABLE,
-        // E19: Reject
-        TRANSFER_REJECT_S6,
-        // E20: Reject
-        TRANSFER_REJECT_S6,
-        // E21: Accept, Transmit BD frame
-        Fop1Cell {
+    ),
+    S6 => fop1_row!(
+        E1 => IGNORE_INITIAL,
+        E2 => IGNORE_INITIAL,
+        E3 => IGNORE_INITIAL,
+        E4 => IGNORE_INITIAL,
+        E5 => IGNORE_INITIAL,
+        E6 => IGNORE_INITIAL,
+        E7 => IGNORE_INITIAL,
+        E8 => IGNORE_INITIAL,
+        E9 => IGNORE_INITIAL,
+        E10 => IGNORE_INITIAL,
+        E11 => IGNORE_INITIAL,
+        E12 => IGNORE_INITIAL,
+        E13 => IGNORE_INITIAL,
+        E14 => IGNORE_INITIAL,
+        E15 => IGNORE_INITIAL,
+        E16 => NOT_APPLICABLE,
+        E17 => NOT_APPLICABLE,
+        E18 => NOT_APPLICABLE,
+        E19 => TRANSFER_REJECT_S6,
+        E20 => TRANSFER_REJECT_S6,
+        E21 => Fop1Cell {
             actions: &[
                 Fop1Action::TransferNotify(TransferNotification::Accept),
                 Fop1Action::TransmitBd,
             ],
             next_state: Some(Fop1State::Initial),
         },
-        // E22: Reject
-        TRANSFER_REJECT_S6,
-        // E23: Accept, Initialize, Confirm
-        Fop1Cell {
+        E22 => TRANSFER_REJECT_S6,
+        E23 => Fop1Cell {
             actions: &[
                 Fop1Action::DirectiveNotify(DirectiveNotification::Accept),
                 Fop1Action::Initialize,
@@ -1470,8 +1268,7 @@ pub const FOP1_TABLE: [[Fop1Cell; EVENT_COUNT]; STATE_COUNT] = [
             ],
             next_state: Some(Fop1State::Active),
         },
-        // E24: Accept, Initialize, Start Timer
-        Fop1Cell {
+        E24 => Fop1Cell {
             actions: &[
                 Fop1Action::DirectiveNotify(DirectiveNotification::Accept),
                 Fop1Action::Initialize,
@@ -1479,8 +1276,7 @@ pub const FOP1_TABLE: [[Fop1Cell; EVENT_COUNT]; STATE_COUNT] = [
             ],
             next_state: Some(Fop1State::InitializingWithoutBcFrame),
         },
-        // E25: Accept, Initialize, Transmit Unlock BC
-        Fop1Cell {
+        E25 => Fop1Cell {
             actions: &[
                 Fop1Action::DirectiveNotify(DirectiveNotification::Accept),
                 Fop1Action::Initialize,
@@ -1488,10 +1284,8 @@ pub const FOP1_TABLE: [[Fop1Cell; EVENT_COUNT]; STATE_COUNT] = [
             ],
             next_state: Some(Fop1State::InitializingWithBcFrame),
         },
-        // E26: Reject
-        DIRECTIVE_REJECT_S6,
-        // E27: Accept, Initialize, V(S):=V*(R), NN(R):=V*(R), Transmit Set V(R) BC
-        Fop1Cell {
+        E26 => DIRECTIVE_REJECT_S6,
+        E27 => Fop1Cell {
             actions: &[
                 Fop1Action::DirectiveNotify(DirectiveNotification::Accept),
                 Fop1Action::Initialize,
@@ -1500,20 +1294,16 @@ pub const FOP1_TABLE: [[Fop1Cell; EVENT_COUNT]; STATE_COUNT] = [
             ],
             next_state: Some(Fop1State::InitializingWithBcFrame),
         },
-        // E28: Reject
-        DIRECTIVE_REJECT_S6,
-        // E29: Accept, Confirm
-        Fop1Cell {
+        E28 => DIRECTIVE_REJECT_S6,
+        E29 => Fop1Cell {
             actions: &[
                 Fop1Action::DirectiveNotify(DirectiveNotification::Accept),
                 Fop1Action::DirectiveNotify(DirectiveNotification::PositiveConfirm),
             ],
             next_state: Some(Fop1State::Initial),
         },
-        // E30: Reject
-        DIRECTIVE_REJECT_S6,
-        // E31: Accept, Resume, Confirm
-        Fop1Cell {
+        E30 => DIRECTIVE_REJECT_S6,
+        E31 => Fop1Cell {
             actions: &[
                 Fop1Action::DirectiveNotify(DirectiveNotification::Accept),
                 Fop1Action::Resume,
@@ -1521,8 +1311,7 @@ pub const FOP1_TABLE: [[Fop1Cell; EVENT_COUNT]; STATE_COUNT] = [
             ],
             next_state: Some(Fop1State::Active),
         },
-        // E32: Accept, Resume, Confirm
-        Fop1Cell {
+        E32 => Fop1Cell {
             actions: &[
                 Fop1Action::DirectiveNotify(DirectiveNotification::Accept),
                 Fop1Action::Resume,
@@ -1530,8 +1319,7 @@ pub const FOP1_TABLE: [[Fop1Cell; EVENT_COUNT]; STATE_COUNT] = [
             ],
             next_state: Some(Fop1State::RetransmitWithoutWait),
         },
-        // E33: Accept, Resume, Confirm
-        Fop1Cell {
+        E33 => Fop1Cell {
             actions: &[
                 Fop1Action::DirectiveNotify(DirectiveNotification::Accept),
                 Fop1Action::Resume,
@@ -1539,8 +1327,7 @@ pub const FOP1_TABLE: [[Fop1Cell; EVENT_COUNT]; STATE_COUNT] = [
             ],
             next_state: Some(Fop1State::RetransmitWithWait),
         },
-        // E34: Accept, Resume, Confirm
-        Fop1Cell {
+        E34 => Fop1Cell {
             actions: &[
                 Fop1Action::DirectiveNotify(DirectiveNotification::Accept),
                 Fop1Action::Resume,
@@ -1548,13 +1335,11 @@ pub const FOP1_TABLE: [[Fop1Cell; EVENT_COUNT]; STATE_COUNT] = [
             ],
             next_state: Some(Fop1State::InitializingWithoutBcFrame),
         },
-        // E35: If SS=0: Accept, V(S):=V*(S), NN(R):=V*(S), Confirm; Else Reject
-        Fop1Cell {
+        E35 => Fop1Cell {
             actions: &[Fop1Action::SetVs],
             next_state: Some(Fop1State::Initial),
         },
-        // E36: Accept, Set K, Confirm
-        Fop1Cell {
+        E36 => Fop1Cell {
             actions: &[
                 Fop1Action::DirectiveNotify(DirectiveNotification::Accept),
                 Fop1Action::SetSlidingWindowWidth,
@@ -1562,8 +1347,7 @@ pub const FOP1_TABLE: [[Fop1Cell; EVENT_COUNT]; STATE_COUNT] = [
             ],
             next_state: Some(Fop1State::Initial),
         },
-        // E37: Accept, Set T1_Initial, Confirm
-        Fop1Cell {
+        E37 => Fop1Cell {
             actions: &[
                 Fop1Action::DirectiveNotify(DirectiveNotification::Accept),
                 Fop1Action::SetT1Initial,
@@ -1571,8 +1355,7 @@ pub const FOP1_TABLE: [[Fop1Cell; EVENT_COUNT]; STATE_COUNT] = [
             ],
             next_state: Some(Fop1State::Initial),
         },
-        // E38: Accept, Set Transmission_Limit, Confirm
-        Fop1Cell {
+        E38 => Fop1Cell {
             actions: &[
                 Fop1Action::DirectiveNotify(DirectiveNotification::Accept),
                 Fop1Action::SetTransmissionLimit,
@@ -1580,8 +1363,7 @@ pub const FOP1_TABLE: [[Fop1Cell; EVENT_COUNT]; STATE_COUNT] = [
             ],
             next_state: Some(Fop1State::Initial),
         },
-        // E39: Accept, Set TT, Confirm
-        Fop1Cell {
+        E39 => Fop1Cell {
             actions: &[
                 Fop1Action::DirectiveNotify(DirectiveNotification::Accept),
                 Fop1Action::SetTimeoutType,
@@ -1589,42 +1371,31 @@ pub const FOP1_TABLE: [[Fop1Cell; EVENT_COUNT]; STATE_COUNT] = [
             ],
             next_state: Some(Fop1State::Initial),
         },
-        // E40: Reject
-        DIRECTIVE_REJECT_S6,
-        // E41: AD_Out_Flag = Ready
-        Fop1Cell {
+        E40 => DIRECTIVE_REJECT_S6,
+        E41 => Fop1Cell {
             actions: &[Fop1Action::SetOutFlagReady(FrameKind::Ad)],
             next_state: Some(Fop1State::Initial),
         },
-        // E42: Alert[LLIF]
-        ALERT_LLIF,
-        // E43: BC_Out_Flag = Ready
-        Fop1Cell {
+        E42 => ALERT_LLIF,
+        E43 => Fop1Cell {
             actions: &[Fop1Action::SetOutFlagReady(FrameKind::Bc)],
             next_state: Some(Fop1State::Initial),
         },
-        // E44: Alert[LLIF]
-        ALERT_LLIF,
-        // E45: BD_Out_Flag = Ready, Accept
-        Fop1Cell {
+        E44 => ALERT_LLIF,
+        E45 => Fop1Cell {
             actions: &[
                 Fop1Action::SetOutFlagReady(FrameKind::Bd),
                 Fop1Action::TransferNotify(TransferNotification::Accept),
             ],
             next_state: Some(Fop1State::Initial),
         },
-        // E46: Alert[LLIF]
-        ALERT_LLIF,
-        // E101: Ignore
-        IGNORE_INITIAL,
-        // E102: Ignore
-        IGNORE_INITIAL,
-        // E103: Ignore
-        IGNORE_INITIAL,
-        // E104: Not applicable
-        NOT_APPLICABLE,
-    ],
-];
+        E46 => ALERT_LLIF,
+        E101 => IGNORE_INITIAL,
+        E102 => IGNORE_INITIAL,
+        E103 => IGNORE_INITIAL,
+        E104 => NOT_APPLICABLE,
+    ),
+);
 
 #[cfg(test)]
 #[cfg_attr(coverage_nightly, coverage(off))]

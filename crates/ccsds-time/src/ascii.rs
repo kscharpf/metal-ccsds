@@ -285,31 +285,32 @@ fn parse_tail(tail: &[u8], max: u8) -> Result<(Fraction, bool)> {
     }
 }
 
+/// Converts a decimal digit (`0..=9`) to its ASCII byte (`b'0'..=b'9'`).
+const fn ascii_digit(d: u8) -> u8 {
+    // wrap: cannot overflow, caller passes a decimal digit `0..=9` so `b'0' + d <= b'9'` (57)
+    b'0'.wrapping_add(d)
+}
+
 /// Two decimal digits.
 const fn dec2(n: u8) -> [u8; 2] {
-    // wrap: cannot overflow, each decimal digit is `0..=9` so `b'0' + d <= b'9'` (57)
-    [b'0'.wrapping_add(n / 10 % 10), b'0'.wrapping_add(n % 10)]
+    [ascii_digit(n / 10 % 10), ascii_digit(n % 10)]
 }
 
 /// Three decimal digits.
 fn dec3(n: u16) -> [u8; 3] {
-    // wrap: cannot overflow, `rem10(...)` is `0..=9` so `+ b'0' <= b'9'` (57)
-    let [h, t, o] = [n / 100, n / 10, n].map(|d| rem10(wide16(d)).wrapping_add(b'0'));
-    [h, t, o]
+    [n / 100, n / 10, n].map(|d| ascii_digit(rem10(wide16(d))))
 }
 
 /// Four decimal digits.
 fn dec4(n: u16) -> [u8; 4] {
-    // wrap: cannot overflow, `rem10(...)` is `0..=9` so `+ b'0' <= b'9'` (57)
-    [n / 1000, n / 100, n / 10, n].map(|d| rem10(wide16(d)).wrapping_add(b'0'))
+    [n / 1000, n / 100, n / 10, n].map(|d| ascii_digit(rem10(wide16(d))))
 }
 
 /// Twelve decimal digits, zero-padded.
 fn dec12(mut n: u64) -> [u8; 12] {
     let mut out = [b'0'; 12];
     for slot in out.iter_mut().rev() {
-        // wrap: cannot overflow, `rem10(n)` is `0..=9` so `+ b'0' <= b'9'` (57)
-        *slot = rem10(n).wrapping_add(b'0');
+        *slot = ascii_digit(rem10(n));
         n /= 10;
     }
     out
