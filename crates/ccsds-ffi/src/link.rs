@@ -94,15 +94,8 @@ pub mod receiver;
 pub mod segmenter;
 
 /// The frame protocol of a link engine (LNK-001).
-///
-/// cbindgen:prefix-with-name=false
-/// cbindgen:rename-all=None
 #[repr(u32)]
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-#[expect(
-    non_camel_case_types,
-    reason = "the variants are the C constants (OI-57 convention 2)"
-)]
 pub enum ccsds_link_protocol {
     /// TM Space Data Link Protocol (132.0-B-3).
     CCSDS_LINK_PROTOCOL_TM = 0,
@@ -121,15 +114,8 @@ mirror!(pub ccsds_link_protocol: u32 {
 });
 
 /// The quality of service of a USLP MAP (732.1 §4.1.2.8; LNK-043).
-///
-/// cbindgen:prefix-with-name=false
-/// cbindgen:rename-all=None
 #[repr(u32)]
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-#[expect(
-    non_camel_case_types,
-    reason = "the variants are the C constants (OI-57 convention 2)"
-)]
 pub enum ccsds_link_qos {
     CCSDS_LINK_QOS_SEQUENCE_CONTROLLED = 0,
     CCSDS_LINK_QOS_EXPEDITED = 1,
@@ -140,15 +126,8 @@ mirror!(pub ccsds_link_qos: u32 {
 });
 
 /// What a generator does when it has nothing to release (LNK-014).
-///
-/// cbindgen:prefix-with-name=false
-/// cbindgen:rename-all=None
 #[repr(u32)]
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-#[expect(
-    non_camel_case_types,
-    reason = "the variants are the C constants (OI-57 convention 2)"
-)]
 pub enum ccsds_link_idle_policy {
     /// The caller sends an Only Idle Data frame (OID); the generator releases nothing.
     CCSDS_LINK_IDLE_POLICY_OID = 0,
@@ -160,15 +139,8 @@ mirror!(pub ccsds_link_idle_policy: u32 {
 });
 
 /// The kind of idle packet that completes a field (LNK-013).
-///
-/// cbindgen:prefix-with-name=false
-/// cbindgen:rename-all=None
 #[repr(u32)]
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-#[expect(
-    non_camel_case_types,
-    reason = "the variants are the C constants (OI-57 convention 2)"
-)]
 pub enum ccsds_link_idle_packet {
     /// A Space Packet Idle Packet (133.0 §4.1.3.3.4.4).
     CCSDS_LINK_IDLE_PACKET_SPACE_PACKET = 0,

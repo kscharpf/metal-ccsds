@@ -85,15 +85,8 @@ type UslpEngine = Fop1<
 >;
 
 /// The frame protocol of a FOP-1 instance (232.1 §5; COP-010, USLP-013).
-///
-/// cbindgen:prefix-with-name=false
-/// cbindgen:rename-all=None
 #[repr(u32)]
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-#[expect(
-    non_camel_case_types,
-    reason = "the variants are the C constants (OI-57 convention 2)"
-)]
 pub enum ccsds_fop1_protocol {
     /// TC Transfer Frames (CCSDS 232.0-B-4); the default for zero-initialized configs.
     CCSDS_FOP1_PROTOCOL_TC = 0,
@@ -156,15 +149,8 @@ unsafe impl<P: Fop1Format> InPlace
 }
 
 /// The kind of an `ccsds_fop1_input_t` (232.1 §5.3.2, Table 5-1; API-057).
-///
-/// cbindgen:prefix-with-name=false
-/// cbindgen:rename-all=None
 #[repr(u32)]
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-#[expect(
-    non_camel_case_types,
-    reason = "the variants are the C constants (OI-57 convention 2)"
-)]
 pub enum ccsds_fop1_input {
     /// A CLCW arrives (`clcw`): E1 to E15, E101 to E103. A word whose Control Word Type is 1 is
     /// E15 (232.1 §5.3.2.1).
@@ -194,15 +180,8 @@ mirror!(pub ccsds_fop1_input: u32 {
 });
 
 /// The directive of an `CCSDS_FOP1_INPUT_DIRECTIVE` (232.1 §4.2, Table 4-1; COP-015).
-///
-/// cbindgen:prefix-with-name=false
-/// cbindgen:rename-all=None
 #[repr(u32)]
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-#[expect(
-    non_camel_case_types,
-    reason = "the variants are the C constants (OI-57 convention 2)"
-)]
 pub enum ccsds_fop1_directive {
     CCSDS_FOP1_DIRECTIVE_INITIATE_AD_WITHOUT_CLCW_CHECK = 0,
     CCSDS_FOP1_DIRECTIVE_INITIATE_AD_WITH_CLCW_CHECK = 1,
@@ -237,15 +216,8 @@ mirror!(pub ccsds_fop1_directive: u32 {
 });
 
 /// The kind of frame a transmit request or response names (232.1 §5.1.6).
-///
-/// cbindgen:prefix-with-name=false
-/// cbindgen:rename-all=None
 #[repr(u32)]
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-#[expect(
-    non_camel_case_types,
-    reason = "the variants are the C constants (OI-57 convention 2)"
-)]
 pub enum ccsds_fop1_frame {
     CCSDS_FOP1_FRAME_AD = 0,
     CCSDS_FOP1_FRAME_BC = 1,
@@ -258,15 +230,8 @@ mirror!(pub ccsds_fop1_frame: u32 {
 });
 
 /// The `Timeout_Type` parameter (232.1 §5.1.10.3, Table 7-1).
-///
-/// cbindgen:prefix-with-name=false
-/// cbindgen:rename-all=None
 #[repr(u32)]
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-#[expect(
-    non_camel_case_types,
-    reason = "the variants are the C constants (OI-57 convention 2)"
-)]
 pub enum ccsds_fop1_timeout {
     /// TT0: an Alert when the transmission limit is reached.
     CCSDS_FOP1_TIMEOUT_TT0 = 0,
@@ -276,15 +241,8 @@ pub enum ccsds_fop1_timeout {
 mirror!(pub ccsds_fop1_timeout: u32 { CCSDS_FOP1_TIMEOUT_TT0, CCSDS_FOP1_TIMEOUT_TT1 });
 
 /// The kind of an `ccsds_fop1_action_t` (232.1 §4, §5.2; API-057, API-083).
-///
-/// cbindgen:prefix-with-name=false
-/// cbindgen:rename-all=None
 #[repr(u32)]
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-#[expect(
-    non_camel_case_types,
-    reason = "the variants are the C constants (OI-57 convention 2)"
-)]
 pub enum ccsds_fop1_action {
     /// A Transmit Request for Frame: the frame is at `frame` in `out` (`frame_kind`,
     /// `sequence_number`, `retransmission`, `repetitions`).
@@ -309,15 +267,8 @@ mirror!(pub ccsds_fop1_action: u32 {
 });
 
 /// The status of a transfer or directive notification (232.1 §4.2 Table 4-2, §4.4 Table 4-5).
-///
-/// cbindgen:prefix-with-name=false
-/// cbindgen:rename-all=None
 #[repr(u32)]
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-#[expect(
-    non_camel_case_types,
-    reason = "the variants are the C constants (OI-57 convention 2)"
-)]
 pub enum ccsds_fop1_notice {
     CCSDS_FOP1_NOTICE_ACCEPT = 0,
     CCSDS_FOP1_NOTICE_REJECT = 1,
@@ -332,15 +283,8 @@ mirror!(pub ccsds_fop1_notice: u32 {
 });
 
 /// The reason of an Alert (232.1 §4.3, Table 4-4; COP-004).
-///
-/// cbindgen:prefix-with-name=false
-/// cbindgen:rename-all=None
 #[repr(u32)]
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-#[expect(
-    non_camel_case_types,
-    reason = "the variants are the C constants (OI-57 convention 2)"
-)]
 pub enum ccsds_fop1_alert {
     /// The transmission limit is reached for a Type-AD or Type-BC frame.
     CCSDS_FOP1_ALERT_LIMIT = 0,

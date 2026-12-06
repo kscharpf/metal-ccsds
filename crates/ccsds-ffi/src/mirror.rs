@@ -77,7 +77,6 @@ mod tests {
     /// Two values, `repr(u8)`.
     #[repr(u8)]
     #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-    #[expect(non_camel_case_types, reason = "the variants are the C constants")]
     enum Pair {
         TEST_ONE = 3,
         TEST_TWO = 9,

@@ -55,15 +55,8 @@ const _: () =
 pub(crate) type CltuPackerState = CltuPacker<U>;
 
 /// The kind of an `ccsds_cltu_packer_input_t` (LNK-044, LNK-003; API-057).
-///
-/// cbindgen:prefix-with-name=false
-/// cbindgen:rename-all=None
 #[repr(u32)]
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-#[expect(
-    non_camel_case_types,
-    reason = "the variants are the C constants (OI-57 convention 2)"
-)]
 pub enum ccsds_cltu_packer_input {
     /// The next frame (`data`, `qos`, `repetitions`, `truncated`), in the order of transmission
     /// (LNK-044).
@@ -81,15 +74,8 @@ mirror!(pub ccsds_cltu_packer_input: u32 {
 });
 
 /// The kind of an `ccsds_cltu_packer_action_t` (API-057).
-///
-/// cbindgen:prefix-with-name=false
-/// cbindgen:rename-all=None
 #[repr(u32)]
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-#[expect(
-    non_camel_case_types,
-    reason = "the variants are the C constants (OI-57 convention 2)"
-)]
 pub enum ccsds_cltu_packer_action {
     /// A data unit for the coding sublayer, in `out` (LNK-044).
     CCSDS_CLTU_PACKER_ACTION_DATA_UNIT = 0,

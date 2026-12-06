@@ -43,15 +43,8 @@ pub(super) fn fill_actions<T: Copy, C, const N: usize>(
 
 /// Where the OCF or the Secondary Header of a frame is delivered (132.0 §3.5–3.9, 732.1
 /// §3.11.2.4; LNK-053).
-///
-/// cbindgen:prefix-with-name=false
-/// cbindgen:rename-all=None
 #[repr(u32)]
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-#[expect(
-    non_camel_case_types,
-    reason = "the variants are the C constants (OI-57 convention 2)"
-)]
 pub enum ccsds_link_service {
     CCSDS_LINK_SERVICE_NONE = 0,
     /// The part is delivered for the virtual channel of the frame (`VC_OCF`, `VC_FSH`).
@@ -66,15 +59,8 @@ mirror!(pub ccsds_link_service: u32 {
 });
 
 /// What a virtual channel of a `FrameReceiver` carries (LNK-050, LNK-077).
-///
-/// cbindgen:prefix-with-name=false
-/// cbindgen:rename-all=None
 #[repr(u32)]
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-#[expect(
-    non_camel_case_types,
-    reason = "the variants are the C constants (OI-57 convention 2)"
-)]
 pub enum ccsds_link_content {
     /// Packets (TM, AOS): the data field goes to a `PacketExtractor`.
     CCSDS_LINK_CONTENT_PACKETS = 0,
@@ -93,15 +79,8 @@ mirror!(pub ccsds_link_content: u32 {
 });
 
 /// Why a frame was discarded (LNK-050, LNK-080; docs/04-engines.md §5).
-///
-/// cbindgen:prefix-with-name=false
-/// cbindgen:rename-all=None
 #[repr(u32)]
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-#[expect(
-    non_camel_case_types,
-    reason = "the variants are the C constants (OI-57 convention 2)"
-)]
 pub enum ccsds_link_discard {
     /// The VC (or, for USLP, the MAP) is not configured.
     CCSDS_LINK_DISCARD_UNKNOWN_CHANNEL = 0,
@@ -121,15 +100,8 @@ mirror!(pub ccsds_link_discard: u32 {
 });
 
 /// The channel an action of a `FrameReceiver` is about (LNK-051, LNK-053).
-///
-/// cbindgen:prefix-with-name=false
-/// cbindgen:rename-all=None
 #[repr(u32)]
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-#[expect(
-    non_camel_case_types,
-    reason = "the variants are the C constants (OI-57 convention 2)"
-)]
 pub enum ccsds_link_scope {
     CCSDS_LINK_SCOPE_MASTER_CHANNEL = 0,
     CCSDS_LINK_SCOPE_VIRTUAL_CHANNEL = 1,
@@ -140,15 +112,8 @@ mirror!(pub ccsds_link_scope: u32 {
 });
 
 /// What a MAP carries (232.0 §5.3 Table 5-3; 732.1 §5.4 Table 5-4; LNK-040, LNK-042, LNK-070).
-///
-/// cbindgen:prefix-with-name=false
-/// cbindgen:rename-all=None
 #[repr(u32)]
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-#[expect(
-    non_camel_case_types,
-    reason = "the variants are the C constants (OI-57 convention 2)"
-)]
 pub enum ccsds_map_service {
     /// Packets and SDUs alike: a MAP of a TC VC (the segmenter only; the reassembler has none).
     CCSDS_MAP_SERVICE_ANY = 0,
@@ -166,15 +131,8 @@ mirror!(pub ccsds_map_service: u32 {
 
 /// How an FDU or TFDF relates to the SDU it carries (232.0 Table 4-2; 732.1 Table 4-3;
 /// LNK-041).
-///
-/// cbindgen:prefix-with-name=false
-/// cbindgen:rename-all=None
 #[repr(u32)]
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-#[expect(
-    non_camel_case_types,
-    reason = "the variants are the C constants (OI-57 convention 2)"
-)]
 pub enum ccsds_map_framing {
     /// A whole SDU, or several whole packets: flags `11` (TC), rule `111` (USLP).
     CCSDS_MAP_FRAMING_WHOLE = 0,

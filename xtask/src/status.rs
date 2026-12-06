@@ -151,12 +151,8 @@ fn module(entries: &[Entry]) -> String {
          ///\n\
          /// A function returns a `uint32_t`; the type itself is not a field or return type of the\n\
          /// header (OI-57 convention 2; CABI-010).\n\
-         ///\n\
-         /// cbindgen:prefix-with-name=false\n\
-         /// cbindgen:rename-all=None\n\
          #[repr(u32)]\n\
          #[derive(Debug, Clone, Copy, PartialEq, Eq)]\n\
-         #[expect(\n    non_camel_case_types,\n    reason = \"the variants are the C constants (OI-57 convention 2)\"\n)]\n\
          pub enum ccsds_status {\n\
          \x20   /// Success (CABI-020).\n\
          \x20   CCSDS_OK = 0,\n",

@@ -68,15 +68,8 @@ pub const CCSDS_SYNC_SEARCH_WORDS: usize = 8201;
 const _: () = assert!(size_of::<handle::Slot<Engine>>() <= CCSDS_SYNC_SEARCH_WORDS * 8);
 
 /// The kind of an `ccsds_sync_search_input_t` (SYNC-015; API-057).
-///
-/// cbindgen:prefix-with-name=false
-/// cbindgen:rename-all=None
 #[repr(u32)]
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-#[expect(
-    non_camel_case_types,
-    reason = "the variants are the C constants (OI-57 convention 2)"
-)]
 pub enum ccsds_sync_search_input {
     /// The next octets of the stream (`data`, at most `CCSDS_SYNC_MAX_CHUNK_OCTETS`), read most
     /// significant bit first (SYNC-007, SYNC-010).
@@ -94,15 +87,8 @@ mirror!(pub ccsds_sync_search_input: u32 {
 });
 
 /// The kind of an `ccsds_sync_search_action_t` (API-057, API-080).
-///
-/// cbindgen:prefix-with-name=false
-/// cbindgen:rename-all=None
 #[repr(u32)]
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-#[expect(
-    non_camel_case_types,
-    reason = "the variants are the C constants (OI-57 convention 2)"
-)]
 pub enum ccsds_sync_search_action {
     /// A unit found after an ASM, in `out` (SYNC-011).
     CCSDS_SYNC_SEARCH_ACTION_UNIT = 0,
@@ -112,15 +98,8 @@ mirror!(pub ccsds_sync_search_action: u32 {
 });
 
 /// The state of the search engine, `state` of an `ccsds_sync_search_status_t` (SYNC-012).
-///
-/// cbindgen:prefix-with-name=false
-/// cbindgen:rename-all=None
 #[repr(u32)]
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-#[expect(
-    non_camel_case_types,
-    reason = "the variants are the C constants (OI-57 convention 2)"
-)]
 pub enum ccsds_sync_search_state {
     /// Looking for the ASM (SYNC-007).
     CCSDS_SYNC_SEARCH_STATE_SEARCHING = 0,

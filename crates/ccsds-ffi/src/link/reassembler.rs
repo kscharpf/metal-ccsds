@@ -61,15 +61,8 @@ const _: () = assert!(
 pub(crate) type MapReassemblerState = MapReassembler<M, S>;
 
 /// The kind of an `ccsds_map_reassembler_input_t` (LNK-070, LNK-003; API-057).
-///
-/// cbindgen:prefix-with-name=false
-/// cbindgen:rename-all=None
 #[repr(u32)]
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-#[expect(
-    non_camel_case_types,
-    reason = "the variants are the C constants (OI-57 convention 2)"
-)]
 pub enum ccsds_map_reassembler_input {
     /// An FDU (TC) or TFDF (USLP) of a VC (`vc_id`, `map_id`, `gap`, `data`): LNK-070.
     CCSDS_MAP_REASSEMBLER_INPUT_FDU = 0,
@@ -83,15 +76,8 @@ mirror!(pub ccsds_map_reassembler_input: u32 {
 });
 
 /// The kind of an `ccsds_map_reassembler_action_t` (API-057).
-///
-/// cbindgen:prefix-with-name=false
-/// cbindgen:rename-all=None
 #[repr(u32)]
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-#[expect(
-    non_camel_case_types,
-    reason = "the variants are the C constants (OI-57 convention 2)"
-)]
 pub enum ccsds_map_reassembler_action {
     /// A reassembly event (`event`, `vc_id`, `map_id`): LNK-070, LNK-073.
     CCSDS_MAP_REASSEMBLER_ACTION_EVENT = 0,
@@ -113,15 +99,8 @@ mirror!(pub ccsds_map_reassembler_action: u32 {
 });
 
 /// A reassembly event (LNK-070, LNK-073; docs/04-engines.md §5).
-///
-/// cbindgen:prefix-with-name=false
-/// cbindgen:rename-all=None
 #[repr(u32)]
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-#[expect(
-    non_camel_case_types,
-    reason = "the variants are the C constants (OI-57 convention 2)"
-)]
 pub enum ccsds_map_reassembly_event {
     /// The SDUs in progress were discarded because of a gap in the VCF Count.
     CCSDS_MAP_REASSEMBLY_EVENT_GAP_DISCARD = 0,

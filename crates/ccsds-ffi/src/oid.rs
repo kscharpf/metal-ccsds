@@ -20,15 +20,8 @@ use crate::handle::{self, Storage};
 use crate::mirror::{mirror, parse};
 
 /// The form of an Only Idle Data generator (CMN-020).
-///
-/// cbindgen:prefix-with-name=false
-/// cbindgen:rename-all=None
 #[repr(u32)]
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-#[expect(
-    non_camel_case_types,
-    reason = "the variants are the C constants (OI-57 convention 2)"
-)]
 pub enum ccsds_oid_form {
     /// [`ccsds_oid_generator_init`] `form`: the Fibonacci form, the reference implementation
     /// (132.0 Annex D; CMN-020).

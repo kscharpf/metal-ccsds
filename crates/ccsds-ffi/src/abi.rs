@@ -21,15 +21,8 @@ use crate::error::{CCSDS_ERR_INVALID_FIELD, CCSDS_OK, ccsds_error_detail_t, stat
 
 /// The decode mode argument (API-030; OI-57 convention 2). The argument is a `uint32_t`: an
 /// enumerator of this type, which no field of the header uses (CABI-010).
-///
-/// cbindgen:prefix-with-name=false
-/// cbindgen:rename-all=None
 #[repr(u32)]
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-#[expect(
-    non_camel_case_types,
-    reason = "the variants are the C constants (OI-57 convention 2)"
-)]
 pub enum ccsds_mode {
     /// Strict decoding, the default (API-030, API-031).
     CCSDS_MODE_STRICT = 0,

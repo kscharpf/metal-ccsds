@@ -45,15 +45,8 @@ const _: () = assert!(
 pub(crate) type BitstreamGeneratorState = BitstreamGenerator<Q>;
 
 /// The kind of an `ccsds_bitstream_generator_input_t` (LNK-021, LNK-003; API-057).
-///
-/// cbindgen:prefix-with-name=false
-/// cbindgen:rename-all=None
 #[repr(u32)]
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-#[expect(
-    non_camel_case_types,
-    reason = "the variants are the C constants (OI-57 convention 2)"
-)]
 pub enum ccsds_bitstream_generator_input {
     /// Bits for the stream (`data`, `bit_len`): LNK-021.
     CCSDS_BITSTREAM_GENERATOR_INPUT_SUBMIT_BITS = 0,
@@ -70,15 +63,8 @@ mirror!(pub ccsds_bitstream_generator_input: u32 {
 });
 
 /// The kind of an `ccsds_bitstream_generator_action_t` (API-057).
-///
-/// cbindgen:prefix-with-name=false
-/// cbindgen:rename-all=None
 #[repr(u32)]
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-#[expect(
-    non_camel_case_types,
-    reason = "the variants are the C constants (OI-57 convention 2)"
-)]
 pub enum ccsds_bitstream_generator_action {
     /// A `B_PDU`, in `out` (LNK-021).
     CCSDS_BITSTREAM_GENERATOR_ACTION_DATA_FIELD = 0,

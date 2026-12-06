@@ -97,15 +97,8 @@ const _: () =
 pub(crate) type ChannelMuxState = ChannelMux<V, F>;
 
 /// The multiplexing policy of a `ChannelMux` (LNK-031).
-///
-/// cbindgen:prefix-with-name=false
-/// cbindgen:rename-all=None
 #[repr(u32)]
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-#[expect(
-    non_camel_case_types,
-    reason = "the variants are the C constants (OI-57 convention 2)"
-)]
 pub enum ccsds_link_mux_policy {
     /// The offered VC with the highest priority; priorities are unique.
     CCSDS_LINK_MUX_POLICY_FIXED_PRIORITY = 0,
@@ -121,15 +114,8 @@ mirror!(pub ccsds_link_mux_policy: u32 {
 });
 
 /// Whether a frame carries the data of a VC or only idle data (LNK-030).
-///
-/// cbindgen:prefix-with-name=false
-/// cbindgen:rename-all=None
 #[repr(u32)]
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-#[expect(
-    non_camel_case_types,
-    reason = "the variants are the C constants (OI-57 convention 2)"
-)]
 pub enum ccsds_link_frame_class {
     CCSDS_LINK_FRAME_CLASS_DATA = 0,
     /// An Only Idle Data frame (LNK-030).
@@ -142,15 +128,8 @@ mirror!(pub ccsds_link_frame_class: u32 {
 
 /// The kind of an `ccsds_channel_mux_input_t` (LNK-030, LNK-033, LNK-034, LNK-076, LNK-003;
 /// API-057).
-///
-/// cbindgen:prefix-with-name=false
-/// cbindgen:rename-all=None
 #[repr(u32)]
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-#[expect(
-    non_camel_case_types,
-    reason = "the variants are the C constants (OI-57 convention 2)"
-)]
 pub enum ccsds_channel_mux_input {
     /// A data field for the VC `vc_id` (`data`; LNK-076).
     CCSDS_CHANNEL_MUX_INPUT_OFFER = 0,
@@ -176,15 +155,8 @@ mirror!(pub ccsds_channel_mux_input: u32 {
 });
 
 /// The kind of an `ccsds_channel_mux_action_t` (API-057).
-///
-/// cbindgen:prefix-with-name=false
-/// cbindgen:rename-all=None
 #[repr(u32)]
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-#[expect(
-    non_camel_case_types,
-    reason = "the variants are the C constants (OI-57 convention 2)"
-)]
 pub enum ccsds_channel_mux_action {
     /// The next frame, in `out` (LNK-030).
     CCSDS_CHANNEL_MUX_ACTION_TRANSMIT = 0,

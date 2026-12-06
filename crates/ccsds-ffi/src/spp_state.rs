@@ -36,15 +36,8 @@ pub const CCSDS_SPP_SEGMENTER_WORDS: usize = 12;
 pub const CCSDS_SPP_REASSEMBLER_WORDS: usize = 8;
 
 /// The sequence-count result of a tracker.
-///
-/// cbindgen:prefix-with-name=false
-/// cbindgen:rename-all=None
 #[repr(u32)]
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-#[expect(
-    non_camel_case_types,
-    reason = "the variants are the C constants (OI-57 convention 2)"
-)]
 pub enum ccsds_spp_track {
     /// [`ccsds_spp_tracked_t::continuity`]: the first count of an APID (SPP-011).
     CCSDS_SPP_TRACK_FIRST = 0,
@@ -61,15 +54,8 @@ pub enum ccsds_spp_track {
 mirror!(pub ccsds_spp_track: u32 { CCSDS_SPP_TRACK_FIRST, CCSDS_SPP_TRACK_IN_SEQUENCE, CCSDS_SPP_TRACK_GAP, CCSDS_SPP_TRACK_REPEAT, CCSDS_SPP_TRACK_BACKWARDS });
 
 /// Why a reassembler discarded a packet.
-///
-/// cbindgen:prefix-with-name=false
-/// cbindgen:rename-all=None
 #[repr(u32)]
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-#[expect(
-    non_camel_case_types,
-    reason = "the variants are the C constants (OI-57 convention 2)"
-)]
 pub enum ccsds_spp_discard {
     /// [`ccsds_spp_reassembly_t::discarded`] and `reason`: nothing (SPP-013).
     CCSDS_SPP_DISCARD_NONE = 0,
@@ -88,15 +74,8 @@ pub enum ccsds_spp_discard {
 }
 mirror!(pub ccsds_spp_discard: u32 { CCSDS_SPP_DISCARD_NONE, CCSDS_SPP_DISCARD_GAP, CCSDS_SPP_DISCARD_RESTARTED, CCSDS_SPP_DISCARD_INTERRUPTED, CCSDS_SPP_DISCARD_ORPHAN, CCSDS_SPP_DISCARD_OVERFLOW, CCSDS_SPP_DISCARD_OTHER });
 /// The state a reassembler reports after a segment.
-///
-/// cbindgen:prefix-with-name=false
-/// cbindgen:rename-all=None
 #[repr(u32)]
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-#[expect(
-    non_camel_case_types,
-    reason = "the variants are the C constants (OI-57 convention 2)"
-)]
 pub enum ccsds_spp_reassembly {
     /// [`ccsds_spp_reassembly_t::status`]: the segment was stored (SPP-013).
     CCSDS_SPP_REASSEMBLY_IN_PROGRESS = 0,

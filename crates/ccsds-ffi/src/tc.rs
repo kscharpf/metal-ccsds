@@ -73,15 +73,8 @@ pub const CCSDS_TC_MAX_FRAME_LEN: u32 = 1024;
 pub const CCSDS_TC_MAX_VCS: usize = 64;
 
 /// The TC frame type (232.0 §4.1.2.3).
-///
-/// cbindgen:prefix-with-name=false
-/// cbindgen:rename-all=None
 #[repr(u8)]
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-#[expect(
-    non_camel_case_types,
-    reason = "the variants are the C constants (OI-57 convention 2)"
-)]
 pub enum ccsds_tc_frame {
     /// Frame type AD: Bypass Flag `0`, Control Command Flag `0` (232.0 §4.1.2, Table 4-1).
     CCSDS_TC_FRAME_AD = 0,
@@ -93,15 +86,8 @@ pub enum ccsds_tc_frame {
 mirror!(pub ccsds_tc_frame: u8 { CCSDS_TC_FRAME_AD, CCSDS_TC_FRAME_BD, CCSDS_TC_FRAME_BC });
 
 /// The TC Sequence Flags (232.0 §4.1.4.2.2).
-///
-/// cbindgen:prefix-with-name=false
-/// cbindgen:rename-all=None
 #[repr(u8)]
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-#[expect(
-    non_camel_case_types,
-    reason = "the variants are the C constants (OI-57 convention 2)"
-)]
 pub enum ccsds_tc_sequence_flags {
     /// Sequence Flags `00`: a continuing segment (232.0 §4.1.3.2.2).
     CCSDS_TC_SEQ_CONTINUING = 0b00,
@@ -115,15 +101,8 @@ pub enum ccsds_tc_sequence_flags {
 mirror!(pub ccsds_tc_sequence_flags: u8 { CCSDS_TC_SEQ_CONTINUING, CCSDS_TC_SEQ_FIRST, CCSDS_TC_SEQ_LAST, CCSDS_TC_SEQ_UNSEGMENTED });
 
 /// The Control Command of a BC frame (232.1 §4.1.3).
-///
-/// cbindgen:prefix-with-name=false
-/// cbindgen:rename-all=None
 #[repr(u8)]
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-#[expect(
-    non_camel_case_types,
-    reason = "the variants are the C constants (OI-57 convention 2)"
-)]
 pub enum ccsds_tc_control {
     /// No Control Command: the data field of a Type-D frame, or, in lenient mode, a Type-C data
     /// field that is neither command (232.0 §4.1.3.3.4; TC-005).
@@ -146,15 +125,8 @@ pub const CCSDS_TC_ANOMALY_UNKNOWN_CONTROL_COMMAND: u32 = 1 << 1;
 pub const CCSDS_TC_ANOMALY_CLCW_SPARE_SET: u32 = 1 << 2;
 
 /// The result of one step of a TC frame stream.
-///
-/// cbindgen:prefix-with-name=false
-/// cbindgen:rename-all=None
 #[repr(u8)]
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-#[expect(
-    non_camel_case_types,
-    reason = "the variants are the C constants (OI-57 convention 2)"
-)]
 pub enum ccsds_tc_stream {
     /// Stream item: no octets of the unit remain (232.0 §4.4.9.2; TC-020).
     CCSDS_TC_STREAM_END = 0,
@@ -166,15 +138,8 @@ pub enum ccsds_tc_stream {
 mirror!(pub ccsds_tc_stream: u8 { CCSDS_TC_STREAM_END, CCSDS_TC_STREAM_ACCEPTED, CCSDS_TC_STREAM_DISCARDED });
 
 /// Why a TC frame was discarded.
-///
-/// cbindgen:prefix-with-name=false
-/// cbindgen:rename-all=None
 #[repr(u32)]
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-#[expect(
-    non_camel_case_types,
-    reason = "the variants are the C constants (OI-57 convention 2)"
-)]
 pub enum ccsds_tc_discard {
     CCSDS_TC_DISCARD_NONE = 0,
     /// Discard reason: check (b), Spacecraft ID is not that of the master channel (232.0 §4.4.9.3.3; TC-021).
