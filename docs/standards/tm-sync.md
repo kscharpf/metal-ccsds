@@ -73,11 +73,3 @@ This reproduces the 40 bits of note 2 and has period 131071 (checked during spec
 ## 6. Field codes
 
 The configuration parameters that an error names are in the field catalogue ([03](../03-api-model.md) §9.1), block 250–299 (owner `sync`): `asm_errors` (250), `sync_protocol` (251), `chunk_len` (252), `randomizer_sequence` (253). The frame length is the existing `frame_len` (68), which `sync` now names too. `sync_protocol` is named by the C ABI when it is given a value that is none of TM, AOS, USLP; the Rust type cannot hold one.
-
-## 7. Test-vector categories
-
-The case groups are the directories of `test-vectors/sync/`; see [test vectors](../07-test-vectors.md). They are planned for WP-2: CADUs per protocol (TM, AOS, USLP) at the lengths of the table in §1; the randomizer sequence over a full period and across the wrap inside a 65536-octet unit; the ASM search at every bit offset, with errors up to and past the tolerance; an ASM and a unit split across chunks at every bit; error cases (`BufferTooSmall`, `LengthMismatch`, `OutOfRange`, `InvalidConfig`).
-
-## 8. Readings left to the maintainer
-
-[OI-80](../09-open-issues.md), [OI-81](../09-open-issues.md), and [OI-82](../09-open-issues.md) listed what 131.0 leaves to the implementation, or what the scope of v1 had not decided; the maintainer decided all three on 2026-11-05 and the requirements that name them (SYNC-007, SYNC-008, SYNC-016, SYNC-019, SYNC-020) record the decisions.

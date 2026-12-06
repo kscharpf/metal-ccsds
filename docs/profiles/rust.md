@@ -21,7 +21,8 @@ This profile binds the language-neutral specification to Rust. The Rust crates a
 | `ccsds-epp`, `ccsds-tm`, `ccsds-tc`, `ccsds-aos`, `ccsds-uslp` | — | — |
 | `ccsds-link` | — | `tm`, `tc`, `aos`, `uslp`, `spp`, `epp`; the packet engines need `spp` or `epp`, USLP packet generation and extraction `epp` |
 | `ccsds-cop1` | — | `uslp` |
-| `ccsds-framework` (planned) | — | `alloc`, `std`, `std-udp`, `std-tcp`, `embedded-nal`, `trace`, `async` |
+| `ccsds-sync` | — | — |
+| `ccsds-sdls` | — | `aes-gcm` |
 | `metal-ccsds` (facade) | — | one feature per crate, `spp-time` (`spp` and `time` with `ccsds-spp/time`, for the time secondary header of SPP-008), `full`; the codec features `spp`, `epp`, `tm`, `tc`, `aos`, `uslp` also enable the same feature of `ccsds-link` and (`uslp`) `ccsds-cop1` when those are enabled (weak dependencies) |
 | `ccsds-ffi` | `std`, `full` | `std`, `panic-handler`; features as the facade (`core`, `time`, `spp`, `spp-time`, `epp`, `tm`, `tc`, `aos`, `uslp`, `sync`, `link`, `cop1`, `full`), subsetting the library and not the header (GEN-009, [C ABI](c-abi.md#8-versioning)); capacities via build-time config ([C ABI §5](c-abi.md#5-memory-model)) |
 

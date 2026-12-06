@@ -72,24 +72,7 @@ The FECF is checked before the Segment Header is read, so a bit error in the MAP
 
 ## 5. CLCW
 
-32-bit word carried in the OCF (§4.2):
-
-| Bits | Field | Size | Value / meaning |
-|---|---|---|---|
-| 0 | Control Word Type | 1 | `0` |
-| 1–2 | CLCW Version Number | 2 | `00` |
-| 3–5 | Status Field | 3 | mission-specific |
-| 6–7 | COP in Effect | 2 | `01` = COP-1 |
-| 8–13 | Virtual Channel ID | 6 | |
-| 14–15 | Reserved Spare | 2 | `00` |
-| 16 | No RF Available | 1 | |
-| 17 | No Bit Lock | 1 | `0` if unused |
-| 18 | Lockout | 1 | |
-| 19 | Wait | 1 | |
-| 20 | Retransmit | 1 | |
-| 21–22 | FARM-B Counter | 2 | |
-| 23 | Reserved Spare | 1 | `0` |
-| 24–31 | Report Value N(R) | 8 | = V(R) |
+32-bit word carried in the OCF (§4.2); field bit layout is generated in [header-layouts.md](../reference/header-layouts.md#communications-link-control-word).
 
 | ID | Requirement | Source | Verif. |
 |---|---|---|---|

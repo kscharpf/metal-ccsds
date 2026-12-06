@@ -32,9 +32,9 @@ graph TD
 
 ## AC-1 metal-ccsds decodes and encodes per the cited Blue Books
 
-**Claim.** For every requirement of the frame standards and of the codec contract in the M2 exit criteria (M2 plan §4), the decoders accept exactly the data units the requirement allows and report them field by field, and the encoders produce exactly the octets the Blue Book specifies (API-020).
+**Claim.** For every requirement of the frame standards, engines, sync, SDLS, and the codec contract, the decoders accept exactly the data units the requirement allows and report them field by field, and the encoders produce exactly the octets the Blue Book specifies (API-020).
 
-**Strategy.** By standard. Each requirement table cites its clauses; each requirement is traced to the tests and vectors of its Verif. column (VER-020); the vectors come from Blue Book material where it exists, and otherwise are hand-derived with a derivation, checked by an independent model written blind (TV-023), and reviewed a second time ([m2-vectors.md](reviews/m2-vectors.md)); every vector passes through the Rust API and the C ABI (for the COP-1 files see AC-1.8, `df:DF-19`, and `df:DF-20`). The M1 codecs are carried by the M1 exit. The independent cross-check of the frames is still missing (`df:DF-9`). The COP-1 engines (AC-1.8) use the same method with the tables as data (COP-003) and a closed-loop test of the two engines (COP-040), with all eight FOP-1 and FARM-1 scenario files running through both the Rust API and the C ABI except for the 52 `table_event` scenarios that only the Rust runner executes (`df:DF-20`).
+**Strategy.** By standard. Each requirement table cites its clauses; each requirement is traced to the tests and vectors of its Verif. column (VER-020); the vectors come from Blue Book material where it exists, and otherwise are hand-derived with a derivation, checked by an independent model written blind (TV-023), and reviewed a second time; every vector passes through the Rust API and the C ABI (for the COP-1 files see AC-1.8, `df:DF-19`, and `df:DF-20`). The M1 codecs are carried by the M1 exit. The independent cross-check of the frames is still missing (`df:DF-9`). The COP-1 engines (AC-1.8) use the same method with the tables as data (COP-003) and a closed-loop test of the two engines (COP-040), with all eight FOP-1 and FARM-1 scenario files running through both the Rust API and the C ABI except for the 52 `table_event` scenarios that only the Rust runner executes (`df:DF-20`).
 
 ### AC-1.1 TM frames conform to 132.0-B-3
 
@@ -514,7 +514,6 @@ graph TD
 | Evidence | Shows | Requirements |
 |---|---|---|
 | `file:AGENTS.md`; `file:docs/process/decision-rights.md` | The review rules (what a reviewer reads, the citation rule, every suppression read) and who decides each finding | VER-062 |
-| `file:docs/verification/reviews/m2-vectors.md` | The second review of the M2 frame vectors, hand-derived with worked notes, and its findings resolved | TV-020 |
 
 ### AC-7.3 Vectors and models are independent of the code they check
 
@@ -540,8 +539,8 @@ graph TD
 
 | Evidence | Shows | Requirements |
 |---|---|---|
-| `check:spec`; `ci:trace --scope m2 --strict` | The trace of the M2 scope, strict at the exit | VER-020 |
-| `check:coverage`; `check:coverage` | 100 % regions, functions, lines, and branches of Layers 0–2 with the reviewed waivers of `file:coverage-waivers.toml`, each an error return no input reaches; MC/DC is not measured (`df:DF-14`) | VER-024 |
+| `check:spec` | Strict requirement traceability across the workspace | VER-020 |
+| `check:coverage` | 100 % regions, functions, lines, and branches of Layers 0–2 with the reviewed waivers of `file:coverage-waivers.toml`, each an error return no input reaches; MC/DC is not measured (`df:DF-14`) | VER-024 |
 | `record:VER-025`; `job:mutants`; `file:docs/verification/mutants-triage.md` | Mutation testing every night and its triage | VER-025 |
 
 ### AC-7.6 An independent run repeats every check each night
@@ -556,7 +555,7 @@ graph TD
 
 | ID | Assumption | Basis | Integrator obligation |
 |---|---|---|---|
-| CTX-1 | The case covers Milestones 2 to 5: the library crates of AC-0 and their C ABI, including the FOP-1 and FARM-1 handles, the handles of the link engines, the ASM search handle, and the C++ wrapper `ccsds.hpp` of the engine handles. It does not cover what the plans leave out (CMN-024; API-074 and the engines' security hooks; USLP-011; the USLP form of FOP-1 in the C ABI; CABI-041, CABI-050, CABI-060, CABI-070, CABI-071; VER-050's full matrix; the channel coding of the synchronization and channel coding sublayer (Reed-Solomon, Turbo, LDPC, the convolutional code, slicing, CLTUs, and the TC randomizer); the authentication of COP-1 control commands) | M2 plan §4, "Not in M2"; M3 plan; M4 plan | — |
+| CTX-1 | The case covers the library crates of AC-0 (`ccsds-core` through `ccsds-sdls` and `ccsds-sync`) and their C ABI, including the FOP-1, FARM-1, link, and sync handles and the C++ wrapper `ccsds.hpp`. It does not cover deferred or withdrawn items (CMN-024; USLP-011; CABI-041, CABI-070, CABI-071; VER-050's full matrix; Turbo and LDPC channel coding; authentication of COP-1 control commands) | Roadmap | — |
 | CTX-2 | metal-ccsds is a library. The mission's hazard analysis owns mission effects; this case argues the library's contract | [hazards.md](hazards.md) §1.1 | Take [hazards.md](hazards.md) into the mission's own analysis |
 | ASM-1 | Memory that holds metal-ccsds state between calls is protected against single-event upsets, or does not change at run time | GEN-015, [hardware assumptions](../hardware-assumptions.md) §1 | EDAC with scrubbing; configurations in `const` context and read-only memory (RS-012); an uncorrectable error as a reset ([hardware assumptions](../hardware-assumptions.md) §3). The state of a FOP-1 or FARM-1 changes on every call and lasts the mission: place it in protected memory, and restart an engine from its initial state (Initiate AD, Unlock) after a reset (`hz:HZ-COP1-15`) |
 | ASM-2 | A receiver runs the receiving checks the codec provides | TC-020, TC-021, TM-011, USLP-014, USLP-015, API-011 | TC and USLP over TC Synchronization and Channel Coding: delimit each clean data unit with `FrameDelimiter` and pass every frame to `check_frame`, given exactly the frame's octets where its boundary is known independently of the Frame Length field (`hz:HZ-TC-01`). TM: call `validate`, or decode with `decode_with` (`hz:HZ-TM-01`) |
@@ -601,8 +600,8 @@ What weakens the case now. A defeater is `open` until what it names is done; `ca
 | DF-14 | MC/DC is not measured | `ac:AC-7.5` | `oi:OI-09`; `check:coverage` | `open` |
 | DF-15 | The hazard analysis has no TODO category in any codec file (`cargo xtask assurance --strict`), and the independent M2 exit review (VER-065) confirmed that all identified failure modes map into the 12 categories of hazards.md §1.2 with no unrepresented categories found | `ac:AC-0` | `file:docs/verification/hazards.md` | `closed` |
 | DF-16 | The review of AC-7.2 is weaker than independent human review: reviews are written by agents posting under the maintainer's account, the same model as the author; branch protection requires no approval, so the review is not enforced; of the 60 pull requests merged up to #190, 29 had no review, most of them process pull requests, among them product pull requests #174, #189, and #190 | `ac:AC-7.2` | `file:docs/process/review.md`; `gh:#174` | `open` |
-| DF-17 | The fuzz target `cop1_events` of the COP-1 engines is written and not registered in the fuzz workspace (process freeze of M3), and the targets of VER-022 for the engines (`fop1_events`, `farm1_events`, `cop1_closed_loop`, `fop1_clcw`) are not yet written; no night run drives the engines with arbitrary input, only the random-sequence tests of every run do | `ac:AC-2.3` | `file:fuzz/fuzz_targets/cop1_events.rs` | `open` |
-| DF-18 | The mutation testing of `ccsds-cop1` and the triage of its survivors (VER-025) are not recorded yet; the coverage waivers of the crate are justified in the waiver file and read at review | `ac:AC-7.5` | `file:docs/verification/mutants-triage.md`; `file:coverage-waivers.toml` | `open` |
+| DF-17 | `fuzz:cop1_events` is registered in `file:fuzz/Cargo.toml` and runs nightly, but the split engine targets (`fop1_events`, `farm1_events`, `cop1_closed_loop`, `fop1_clcw`) have not been separated out | `ac:AC-2.3` | `fuzz:cop1_events`; `file:fuzz/Cargo.toml` | `open` |
+| DF-18 | Mutation testing of `ccsds-cop1` and triage of its 4 equivalent survivors (VER-025) are recorded in `file:docs/verification/mutants-triage.md` (2026-10-31 and 2026-11-05); the coverage waivers of the crate are justified in `file:coverage-waivers.toml` and read at review | `ac:AC-7.5` | `file:docs/verification/mutants-triage.md`; `file:coverage-waivers.toml` | `closed` |
 | DF-19 | The USLP form of FOP-1 has no peer reading of the counts (OI-66, resolved as the narrowest reading): it is tested in both the Rust crate and the C ABI against the project's own reading | `ac:AC-1.8` | `file:docs/standards/cop1.md`; `test:crates/ccsds-cop1/tests/fop1_uslp.rs::the_frames_are_the_octets_worked_by_hand`; `test:crates/ccsds-ffi/tests/engines.rs::fop1_uslp_c_abi_multi_map_and_validation` | `open` |
 | DF-20 | The C COP-1 vector runner skips every `table_event` scenario, 52 cases of `fop1_table.json` that exercise a Rust-only conformance hook (`CABI-040`); both runners execute all live FARM-1 scenarios and all other FOP-1 scenarios, and skip superseded scenarios (TV-021) | `ac:AC-1.8`; `ac:AC-6.1` | `file:crates/ccsds-ffi/tests/engine/mod.rs`; `file:crates/ccsds-cop1/tests/fop1_vectors.rs`; `file:crates/ccsds-cop1/tests/farm1_vectors.rs` | `open` |
 | DF-21 | The link engines were fuzzed for a minute each in the work package and for 600 s a night since; the one CPU-hour per target of VER-022 for the five link targets has not run yet | `ac:AC-2.3`; `ac:AC-1.9` | `record:VER-022`; `job:fuzz` | `open` |

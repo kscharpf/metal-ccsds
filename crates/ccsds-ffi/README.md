@@ -73,7 +73,7 @@ if (metal_ccsds::ok(fop1.init(config))) {
 }
 ```
 
-On a merge conflict in the header, merge the sources and regenerate ([M2 plan §3).
+On a merge conflict in the header, merge the sources and regenerate (`cargo xtask header --write`).
 
 ## Features
 

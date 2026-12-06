@@ -708,26 +708,6 @@ const C_HEADER: &str = "include/ccsds/ccsds.h";
 /// Names the documents mention that the header does not declare, each with the reason.
 const NOT_IN_HEADER: &[(&str, &str)] = &[
     (
-        "ccsds_limits",
-        "removed by OI-57 convention 5; recalled by the history rows",
-    ),
-    (
-        "ccsds_limits_t",
-        "removed by OI-57 convention 5; recalled by the history rows",
-    ),
-    (
-        "CCSDS_ERROR_DETAIL_MIN_SIZE",
-        "removed by OI-57 convention 5; recalled by the history rows",
-    ),
-    ("ccsds_x", "illustrative storage struct of convention 4"),
-    (
-        "ccsds_x_t",
-        "illustrative storage struct of convention 4 and spike 2a",
-    ),
-    ("ccsds_kind_t", "scratch enum of spike 1"),
-    ("CCSDS_KIND_T_ALPHA", "scratch enum of spike 1"),
-    ("ccsds_action_t", "scratch type of spike 2b"),
-    (
         "ccsds_instant_t",
         "illustrative type of the engine call of CABI-040",
     ),
