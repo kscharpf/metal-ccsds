@@ -94,7 +94,6 @@ mirror!(pub ccsds_access_generator_action: u32 {
 /// pointer to it is the handle (LNK-020, CABI-031, CABI-032). The words are the library's.
 #[repr(C)]
 pub struct ccsds_access_generator_t {
-    /// The slot of [`handle`]: the tag, then the state.
     pub words: [u64; CCSDS_ACCESS_GENERATOR_WORDS],
 }
 
@@ -110,7 +109,6 @@ impl Storage for ccsds_access_generator_t {
 #[repr(C)]
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct ccsds_access_generator_config_t {
-    /// The protocol and the channel (TM, AOS, or USLP).
     pub channel: ccsds_link_channel_t,
     /// The octets of the data field, header included (TM data field, AOS `VCA_SDU`, USLP
     /// TFDF), whose zone holds 1 to 65 535 octets, and which fits `CCSDS_LINK_PACKET_QUEUE_OCTETS`
@@ -127,14 +125,12 @@ pub struct ccsds_access_generator_config_t {
 #[repr(C)]
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct ccsds_access_generator_input_t {
-    /// `CCSDS_ACCESS_GENERATOR_INPUT_*`.
     pub kind: u32,
     /// For `SUBMIT_SDU`: the SDU, read once and copied (API-060). `data` is checked on every kind and must not overlap
     /// the storage or `out`: `NULL` only with `data_len` 0.
     pub data: *const u8,
     /// The octets at `data`.
     pub data_len: usize,
-    /// For `RECONFIGURE`: the new configuration.
     pub config: ccsds_access_generator_config_t,
 }
 
@@ -143,11 +139,8 @@ pub struct ccsds_access_generator_input_t {
 #[repr(C)]
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct ccsds_access_generator_action_t {
-    /// `CCSDS_ACCESS_GENERATOR_ACTION_*`.
     pub kind: u32,
-    /// For `DATA_FIELD`: the VCID.
     pub vc_id: u8,
-    /// For `DATA_FIELD`: where the field is in `out`.
     pub field: ccsds_range_t,
     /// For `DATA_FIELD`: 1 when the field has a Last Valid Octet Pointer (USLP), else 0.
     pub pointer_present: u8,
@@ -155,9 +148,7 @@ pub struct ccsds_access_generator_action_t {
     pub pointer: u16,
     /// For `DATA_FIELD`: 1 when the field has a MAP and `QoS` (USLP), else 0.
     pub route_present: u8,
-    /// For `DATA_FIELD` with a route: the MAP ID.
     pub map_id: u8,
-    /// For `DATA_FIELD` with a route: `CCSDS_LINK_QOS_*`.
     pub qos: u32,
     /// For `DISCARDED`: the octets discarded.
     pub octets: usize,
@@ -177,17 +168,13 @@ pub struct ccsds_access_generator_actions_t {
 #[repr(C)]
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct ccsds_access_generator_status_t {
-    /// SDUs taken.
     pub sdus_in: u64,
-    /// Data fields given out.
     pub fields_out: u64,
     /// SDUs refused as invalid (LNK-020).
     pub refused: u64,
-    /// SDUs refused with `CCSDS_ERR_WOULD_BLOCK`.
     pub would_block: u64,
     /// Octets discarded by a reconfiguration (LNK-003).
     pub discarded_octets: u64,
-    /// The SDU queue.
     pub queue: ccsds_link_occupancy_t,
 }
 

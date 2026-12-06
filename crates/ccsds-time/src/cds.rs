@@ -46,11 +46,8 @@ reduced!(Picos, u32, 999_999_999);
 /// (301.0 §3.3.1, TIME-020).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum SubMillis {
-    /// No submillisecond segment.
     None,
-    /// Microseconds of the millisecond.
     Micros(Micros),
-    /// Picoseconds of the millisecond.
     Picos(Picos),
 }
 

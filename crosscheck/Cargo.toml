@@ -36,7 +36,6 @@ cc = "1.9.0"
 [lints.rust]
 # Denied, not forbidden: the cFE bindings (src/cfe_msg.rs) relax it for that module only.
 unsafe_code = "deny"
-missing_docs = "deny"
 
 [lints.clippy]
 all = { level = "deny", priority = -1 }

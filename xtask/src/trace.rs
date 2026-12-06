@@ -65,7 +65,7 @@ pub const CHECK_REQUIREMENTS: [(&str, &str); 17] = [
     ("fmt", "VER-004"),
     (
         "spec",
-        "API-033, APP-076, APP-108, GEN-081, TV-023, TV-024, VER-020, VER-024, VER-066, VER-072",
+        "API-033, APP-076, APP-108, GEN-081, RS-015, TV-023, TV-024, VER-020, VER-024, VER-066, VER-072",
     ),
     ("coverage", "VER-024"),
     ("big-endian", "VER-030, GEN-007"),

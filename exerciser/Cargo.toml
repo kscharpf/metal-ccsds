@@ -56,7 +56,6 @@ panic = "abort"
 # `#[unsafe(no_mangle)]`, the vector table section, and the semihosting `bkpt` need unsafe;
 # each use carries #[expect] and a SAFETY comment.
 unsafe_code = "deny"
-missing_docs = "deny"
 
 [lints.clippy]
 all = { level = "deny", priority = -1 }

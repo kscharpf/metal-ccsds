@@ -225,13 +225,10 @@ pub(crate) const fn as_u64(n: usize) -> u64 {
 pub enum Discard {
     /// A sequence gap (any continuity but in-sequence) while assembling.
     Gap,
-    /// A first segment (`01`) arrived while assembling.
     Restarted,
-    /// An unsegmented packet (`11`) arrived while assembling.
     Interrupted,
     /// A continuation or last segment (`00`, `10`) with nothing in progress.
     Orphan,
-    /// The SDU would exceed the buffer.
     Overflow,
 }
 
@@ -239,7 +236,6 @@ pub enum Discard {
 /// SPP-013, OI-30).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct Discarded {
-    /// Why: `Gap`, `Restarted`, `Interrupted`, or `Overflow`.
     pub reason: Discard,
     /// The octets of user data the partial SDU held before the push; the user data of the packet
     /// just pushed is not counted.

@@ -29,7 +29,6 @@ pub const CLTU_FILL_OCTET: u8 = 0x55;
 /// (231.0-B-4 §6.3, Table 8-2; SYNC-025, SYNC-026, SYNC-027).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum CltuRandomize {
-    /// Randomizer not used (Table 8-2).
     Disabled,
     /// TC 255-bit pseudo-randomizer applied before BCH encoding and removed after BCH decoding
     /// (231.0-B-4 §6.3.1, §6.3.3.2, Table 8-2).

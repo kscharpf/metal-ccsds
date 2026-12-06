@@ -131,9 +131,7 @@ mirror!(pub ccsds_link_protocol: u32 {
     reason = "the variants are the C constants (OI-57 convention 2)"
 )]
 pub enum ccsds_link_qos {
-    /// Sequence-Controlled Service (Type-AD).
     CCSDS_LINK_QOS_SEQUENCE_CONTROLLED = 0,
-    /// Expedited Service (Type-BD).
     CCSDS_LINK_QOS_EXPEDITED = 1,
 }
 mirror!(pub ccsds_link_qos: u32 {
@@ -154,7 +152,6 @@ mirror!(pub ccsds_link_qos: u32 {
 pub enum ccsds_link_idle_policy {
     /// The caller sends an Only Idle Data frame (OID); the generator releases nothing.
     CCSDS_LINK_IDLE_POLICY_OID = 0,
-    /// The generator releases a field of idle data.
     CCSDS_LINK_IDLE_POLICY_IDLE_FIELD = 1,
 }
 mirror!(pub ccsds_link_idle_policy: u32 {
@@ -192,7 +189,6 @@ mirror!(pub ccsds_link_idle_packet: u32 {
 #[repr(C)]
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct ccsds_link_channel_t {
-    /// `CCSDS_LINK_PROTOCOL_*`.
     pub protocol: u32,
     /// The Virtual Channel Identifier: 0 to 7 for TM, 0 to 63 for TC, AOS, and USLP.
     pub vc_id: u8,
@@ -202,7 +198,6 @@ pub struct ccsds_link_channel_t {
     pub uslp_upid: u8,
     /// USLP: the MAP ID, 0 to 15 (732.1 §4.1.2.7).
     pub uslp_map: u8,
-    /// USLP: `CCSDS_LINK_QOS_*`.
     pub uslp_qos: u32,
 }
 

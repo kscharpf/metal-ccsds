@@ -108,7 +108,6 @@ mirror!(pub ccsds_packet_generator_action: u32 {
 /// pointer to it is the handle (LNK-010, CABI-031, CABI-032). The words are the library's.
 #[repr(C)]
 pub struct ccsds_packet_generator_t {
-    /// The slot of [`handle`]: the tag, then the state.
     pub words: [u64; CCSDS_PACKET_GENERATOR_WORDS],
 }
 
@@ -125,7 +124,6 @@ impl Storage for ccsds_packet_generator_t {
 #[repr(C)]
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct ccsds_packet_generator_config_t {
-    /// The protocol and the channel (TM, AOS, or USLP).
     pub channel: ccsds_link_channel_t,
     /// The octets of the data field, header included (TM data field, AOS `M_PDU`, USLP TFDF),
     /// at most `CCSDS_LINK_MAX_FRAME_OCTETS` and what the pointer of the protocol addresses.
@@ -152,14 +150,12 @@ pub struct ccsds_packet_generator_config_t {
 #[repr(C)]
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct ccsds_packet_generator_input_t {
-    /// `CCSDS_PACKET_GENERATOR_INPUT_*`.
     pub kind: u32,
     /// For `SUBMIT_PACKET`: the packet, read once and copied (API-060). `data` is checked on
     /// every kind and must not overlap the storage or `out`: `NULL` only with `data_len` 0.
     pub data: *const u8,
     /// The octets at `data`.
     pub data_len: usize,
-    /// For `RECONFIGURE`: the new configuration.
     pub config: ccsds_packet_generator_config_t,
 }
 
@@ -168,19 +164,14 @@ pub struct ccsds_packet_generator_input_t {
 #[repr(C)]
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct ccsds_packet_generator_action_t {
-    /// `CCSDS_PACKET_GENERATOR_ACTION_*`.
     pub kind: u32,
-    /// For `DATA_FIELD`: the VCID.
     pub vc_id: u8,
-    /// For `DATA_FIELD`: where the field is in `out`.
     pub field: ccsds_range_t,
     /// For `DATA_FIELD`: the raw First Header Pointer of the field.
     pub pointer: u16,
     /// For `DATA_FIELD`: 1 when the field has a MAP and `QoS` (USLP), else 0.
     pub route_present: u8,
-    /// For `DATA_FIELD` with a route: the MAP ID.
     pub map_id: u8,
-    /// For `DATA_FIELD` with a route: `CCSDS_LINK_QOS_*`.
     pub qos: u32,
     /// For `DISCARDED`: the octets discarded.
     pub octets: usize,
@@ -200,9 +191,7 @@ pub struct ccsds_packet_generator_actions_t {
 #[repr(C)]
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct ccsds_packet_generator_status_t {
-    /// Packets taken.
     pub packets_in: u64,
-    /// Data fields given out, idle fields included.
     pub fields_out: u64,
     /// Idle packets generated to complete a field (LNK-013).
     pub idle_packets: u64,
@@ -214,9 +203,7 @@ pub struct ccsds_packet_generator_status_t {
     pub would_block: u64,
     /// Octets discarded by a reconfiguration (LNK-003).
     pub discarded_octets: u64,
-    /// The packet queue.
     pub queue: ccsds_link_occupancy_t,
-    /// The field being assembled.
     pub field: ccsds_link_occupancy_t,
 }
 

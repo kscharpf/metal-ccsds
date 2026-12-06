@@ -122,7 +122,6 @@ impl<const BITS: u32> MapId<BITS> {
 pub struct Apid(u16);
 
 impl Apid {
-    /// Largest APID.
     pub const MAX: u16 = 0x07FF;
     /// APID reserved for Idle Packets: all ones (133.0 §4.1.3.3.4.4).
     pub const IDLE: Self = Self(Self::MAX);
@@ -191,7 +190,6 @@ impl From<Apid> for u16 {
 pub struct SeqCount(u16);
 
 impl SeqCount {
-    /// Largest value.
     pub const MAX: u16 = 0x3FFF;
 
     /// The count, or `None` if `value` exceeds 14 bits.
@@ -276,7 +274,6 @@ impl From<SeqCount> for ModCounter {
 pub struct FrameSeqNum(u8);
 
 impl FrameSeqNum {
-    /// Largest value.
     pub const MAX: u8 = u8::MAX;
 
     /// The sequence number (`0..=255` all fit in 8 bits).
@@ -329,7 +326,6 @@ impl From<FrameSeqNum> for ModCounter {
 pub struct PacketVersion(u8);
 
 impl PacketVersion {
-    /// Largest value.
     pub const MAX: u8 = 7;
     /// Version-1 CCSDS Packet (Space Packet), binary `000`.
     pub const SPACE_PACKET: Self = Self(0);

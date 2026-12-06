@@ -138,7 +138,6 @@ impl From<TfdzOffset> for u16 {
 pub enum FirstHeaderPointer {
     /// The first packet header that starts in the TFDZ starts at this offset (RS-020).
     PacketStartsAt(TfdzOffset),
-    /// `0xFFFF`: no packet starts or ends in the TFDZ.
     NoPacketStartOrEnd,
 }
 
@@ -147,7 +146,6 @@ pub enum FirstHeaderPointer {
 pub enum LastValidOctet {
     /// The SDU ends at this offset; idle data follows (RS-020).
     At(TfdzOffset),
-    /// `0xFFFF`: the SDU does not end in this TFDZ.
     SduContinues,
 }
 
@@ -195,21 +193,15 @@ impl LastValidOctet {
 /// §4.1.4.2.4; USLP-005, USLP-006).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum TfdzRule {
-    /// `000`, with its First Header Pointer.
     PacketsSpanningFrames(FirstHeaderPointer),
     /// `001`, with its Last Valid Octet Pointer.
     SduStart(LastValidOctet),
     /// `010`, with its Last Valid Octet Pointer.
     SduContinuation(LastValidOctet),
-    /// `011`.
     OctetStream,
-    /// `100`.
     StartingSegment,
-    /// `101`.
     ContinuingSegment,
-    /// `110`.
     LastSegment,
-    /// `111`.
     NoSegmentation,
 }
 

@@ -122,7 +122,6 @@ pub(crate) struct TrackerState {
 /// The words are the library's: a C caller never reads or writes them.
 #[repr(C)]
 pub struct ccsds_spp_tracker_t {
-    /// The slot of [`handle`]: the tag, then the state.
     pub words: [u64; CCSDS_SPP_TRACKER_WORDS],
 }
 
@@ -137,7 +136,6 @@ impl Storage for ccsds_spp_tracker_t {
 /// The words are the library's: a C caller never reads or writes them.
 #[repr(C)]
 pub struct ccsds_spp_segmenter_t {
-    /// The slot of [`handle`]: the tag, then the state.
     pub words: [u64; CCSDS_SPP_SEGMENTER_WORDS],
 }
 
@@ -152,7 +150,6 @@ impl Storage for ccsds_spp_segmenter_t {
 /// The words are the library's: a C caller never reads or writes them.
 #[repr(C)]
 pub struct ccsds_spp_reassembler_t {
-    /// The slot of [`handle`]: the tag, then the state.
     pub words: [u64; CCSDS_SPP_REASSEMBLER_WORDS],
 }
 
@@ -173,9 +170,7 @@ pub struct ccsds_spp_tracker_config_t {
 #[repr(C)]
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct ccsds_spp_tracked_t {
-    /// `CCSDS_SPP_TRACK_*`.
     pub continuity: u32,
-    /// For `CCSDS_SPP_TRACK_GAP`: counts skipped.
     pub missing: u64,
 }
 
@@ -183,9 +178,7 @@ pub struct ccsds_spp_tracked_t {
 #[repr(C)]
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct ccsds_spp_segmenter_config_t {
-    /// `CCSDS_SPP_TELEMETRY` or `CCSDS_SPP_TELECOMMAND`.
     pub packet_type: u8,
-    /// APID of every segment; not 2047.
     pub apid: u16,
     /// Largest User Data Field of one segment, at least 1.
     pub max_user_len: usize,
@@ -199,7 +192,6 @@ pub struct ccsds_spp_reassembly_t {
     pub discarded: u32,
     /// For a `discarded` that is not `_NONE`: the octets of user data the partial SDU held.
     pub discarded_octets: usize,
-    /// `CCSDS_SPP_REASSEMBLY_*`.
     pub status: u32,
     /// For `CCSDS_SPP_REASSEMBLY_DROPPED`: `CCSDS_SPP_DISCARD_ORPHAN` or `_OVERFLOW`.
     pub reason: u32,

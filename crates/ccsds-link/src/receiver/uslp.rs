@@ -118,7 +118,6 @@ pub enum CopInEffect {
 pub enum VcService {
     /// The receiver does not provide this VC's service (`NotServed`).
     Unserved,
-    /// The receiver serves this VC.
     Served,
 }
 

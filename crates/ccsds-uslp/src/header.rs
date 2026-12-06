@@ -68,9 +68,7 @@ impl SourceOrDestination {
 /// The combination `01` is reserved and has no variant: the decoder rejects it in both modes.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum FrameKind {
-    /// `00`: user data, Sequence-Controlled service.
     SequenceControlled,
-    /// `10`: user data, Expedited service.
     Expedited,
     /// `11`: Protocol Control Commands, with the Frame Acceptance Checks bypassed.
     ProtocolControl,
@@ -141,7 +139,6 @@ impl From<FrameKind> for CopFrameKind {
 pub struct VcfCountLen(u8);
 
 impl VcfCountLen {
-    /// No VCF Count field.
     pub const NONE: Self = Self(0);
 
     /// A length of `octets`, at most 7 (732.1 Table 4-2).

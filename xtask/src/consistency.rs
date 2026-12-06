@@ -1298,6 +1298,96 @@ fn non_exhaustive_problems(error_rs: &str, security_rs: &str, anomaly_rs: &str) 
     out
 }
 
+/// Checks that every `pub fn`, `pub struct`, `pub enum`, and `pub trait` in library code
+/// carries a `///` doc comment, and every `lib.rs` starts with `//!` (RS-015). Paired with
+/// `unreachable_pub = "deny"`, this replaces workspace-wide `missing_docs` without forcing
+/// tautological docs on struct fields, enum variants, constants, or `pub(crate)` helpers.
+fn public_item_doc_problems(rel: &str, src: &str) -> Vec<String> {
+    let mut out = Vec::new();
+    if rel.ends_with("/src/lib.rs") && !src.lines().any(|l| l.trim_start().starts_with("//!")) {
+        out.push(format!(
+            "{rel}: crate root is missing `//!` module docs (RS-015)"
+        ));
+    }
+    let lines: Vec<&str> = src.lines().collect();
+    let mut in_macro = false;
+    let mut macro_depth: i32 = 0;
+    let mut in_attr = false;
+    let mut has_doc = false;
+    for (i, raw) in lines.iter().enumerate() {
+        let s = raw.trim();
+        if s == "#[cfg(test)]" {
+            break;
+        }
+        if in_macro {
+            for ch in s.chars() {
+                if ch == '{' {
+                    macro_depth += 1;
+                } else if ch == '}' {
+                    macro_depth -= 1;
+                }
+            }
+            if macro_depth <= 0 {
+                in_macro = false;
+            }
+            has_doc = false;
+            continue;
+        }
+        if s.starts_with("macro_rules!") || s.starts_with("pub macro ") {
+            in_macro = true;
+            macro_depth = s.chars().fold(0, |d, c| match c {
+                '{' => d + 1,
+                '}' => d - 1,
+                _ => d,
+            });
+            if macro_depth <= 0 && s.contains('}') {
+                in_macro = false;
+            }
+            has_doc = false;
+            continue;
+        }
+        if s.is_empty() || s.starts_with("//!") {
+            continue;
+        }
+        if s.starts_with("///") || s.starts_with("#[doc") {
+            has_doc = true;
+            continue;
+        }
+        if in_attr {
+            if s.ends_with(']') {
+                in_attr = false;
+            }
+            continue;
+        }
+        if s.starts_with("#[") {
+            if !s.ends_with(']') {
+                in_attr = true;
+            }
+            continue;
+        }
+        if s.starts_with("//") {
+            continue;
+        }
+        let is_pub_item = s.starts_with("pub fn ")
+            || s.starts_with("pub const fn ")
+            || s.starts_with("pub unsafe fn ")
+            || s.starts_with("pub extern \"C\" fn ")
+            || s.starts_with("pub unsafe extern \"C\" fn ")
+            || s.starts_with("pub struct ")
+            || s.starts_with("pub enum ")
+            || s.starts_with("pub trait ")
+            || s.starts_with("pub unsafe trait ");
+        if is_pub_item && !has_doc {
+            out.push(format!(
+                "{rel}:{}: public item is missing `///` doc comment (RS-015): {s}",
+                i + 1
+            ));
+        }
+        has_doc = false;
+    }
+    out
+}
+
 /// Runs every check; returns the number of problems.
 pub fn check() -> Result<usize, String> {
     let c = crates()?;
@@ -1373,6 +1463,13 @@ pub fn check() -> Result<usize, String> {
         &read("crates/ccsds-core/src/security.rs")?,
         &read("crates/ccsds-core/src/anomaly.rs")?,
     ));
+    for path in repo::files("crates", &["rs"]) {
+        let rel = repo::rel(&path);
+        if rel.starts_with("crates/ccsds-testkit/") || !rel.contains("/src/") {
+            continue;
+        }
+        problems.extend(public_item_doc_problems(&rel, &repo::read(&path)?));
+    }
 
     for p in &problems {
         println!("error: {p}");
@@ -2097,6 +2194,21 @@ uint32_t ccsds_tc_encode(void);
                 anom
             )
             .len(),
+            1
+        );
+    }
+
+    #[test]
+    fn public_item_docs_checked() {
+        // req: RS-015
+        let ok = "//! Crate.\n/// Type.\npub struct Foo { pub x: u8 }\npub const MAX: u8 = 1;\n/// Fn.\n#[must_use]\npub const fn bar() -> u8 { 0 }\npub(crate) fn helper() {}\n";
+        assert_eq!(
+            super::public_item_doc_problems("crates/x/src/lib.rs", ok),
+            Vec::<String>::new()
+        );
+        let bad = "//! Crate.\npub fn undoc() {}\n";
+        assert_eq!(
+            super::public_item_doc_problems("crates/x/src/lib.rs", bad).len(),
             1
         );
     }

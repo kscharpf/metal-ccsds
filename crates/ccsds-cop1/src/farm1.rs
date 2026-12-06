@@ -277,7 +277,6 @@ pub(crate) enum FrameBody<'a> {
         /// The user data (TC) or TFDF (USLP), delivered when the frame is accepted.
         data: &'a [u8],
     },
-    /// A valid Type-BD frame with its Frame Data Unit.
     Bd {
         /// Segment Header of a TC frame on a VC that uses one (232.0 §4.1.3.2.2); `None` when
         /// absent or for USLP.

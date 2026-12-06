@@ -744,16 +744,13 @@ impl From<HeldKind> for FrameKind {
 /// What a frame on the `Sent_Queue` is (232.1 §5.1.7).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 enum SentKind {
-    /// A Type-AD frame and the handle of its transfer request.
     Ad(Handle),
-    /// The Type-BC frame of an Initiate AD directive.
     Bc,
 }
 
 /// Where the FDU of a Type-AD frame that a decision builds is.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 enum FduSource {
-    /// The FDU of the input.
     Input,
     /// The first octets of the engine's `Wait_Queue` entry.
     Wait(usize),
@@ -762,12 +759,10 @@ enum FduSource {
 /// Where the octets of a master copy are.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 enum Origin<M> {
-    /// Position `i` of the engine's `frames`.
     Base(usize),
     /// A Type-AD frame that a decision builds, and that [`Fop1Decision::commit`] encodes into its
     /// place.
     FreshAd(FduSource, M),
-    /// A Type-BC frame that a decision builds.
     FreshBc(ControlCommand),
 }
 

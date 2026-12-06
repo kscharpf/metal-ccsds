@@ -58,9 +58,7 @@ pub enum ccsds_farm1_input {
     /// Validation Checks (232.0 §4.4.9.3.3; TC-021, TC-023) before FARM-1 runs: E1 to E8, or E9
     /// for a valid Type-BC frame with an unrecognised Control Command.
     CCSDS_FARM1_INPUT_FRAME = 0,
-    /// A frame that failed the Frame Validation Checks: E9.
     CCSDS_FARM1_INPUT_INVALID_FRAME = 1,
-    /// The Buffer Release Signal: E10.
     CCSDS_FARM1_INPUT_BUFFER_RELEASED = 2,
     /// Sets the No RF Available and No Bit Lock Flags of the CLCW (`no_rf_available`,
     /// `no_bit_lock`); not a COP-1 event (232.0 §4.2.1.8).
@@ -132,7 +130,6 @@ pub struct Farm1Handle {
 /// The words are the library's: a C caller never reads or writes them.
 #[repr(C)]
 pub struct ccsds_farm1_t {
-    /// The slot of [`handle`]: the tag, then the state.
     pub words: [u64; CCSDS_FARM1_WORDS],
 }
 
@@ -174,7 +171,6 @@ pub struct ccsds_farm1_config_t {
 #[repr(C)]
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct ccsds_farm1_input_t {
-    /// `CCSDS_FARM1_INPUT_*`.
     pub kind: u32,
     /// 1 when the caller has a buffer for the FDU of a Type-AD frame, 0 when not; it selects E1
     /// or E2 for N(S) = V(R) (232.1 §6.3.2.3; COP-033).
@@ -196,13 +192,10 @@ pub struct ccsds_farm1_input_t {
 #[repr(C)]
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct ccsds_farm1_action_t {
-    /// `CCSDS_FARM1_ACTION_*`.
     pub kind: u32,
-    /// For `DELIVER`: `CCSDS_FARM1_FDU_*`.
     pub fdu_kind: u32,
     /// For `DELIVER`: N(S) of the frame, 0 for a Type-BD frame.
     pub sequence_number: u8,
-    /// For `DELIVER`: where the FDU is in `out`.
     pub data: ccsds_range_t,
     /// For `FRAME_DISCARDED` and `STATE_CHANGED`: the number of the event, 1 to 11 (Table 6-1).
     pub event: u8,
@@ -230,7 +223,6 @@ pub struct ccsds_farm1_actions_t {
 pub struct ccsds_farm1_status_t {
     /// The State variable, 1 to 3 for S1 to S3.
     pub state: u8,
-    /// V(R).
     pub v_r: u8,
     /// The Lockout Flag, 0 or 1.
     pub lockout: u8,

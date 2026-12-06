@@ -136,7 +136,6 @@ mirror!(pub ccsds_sync_search_state: u32 {
 /// pointer to it is the handle (SYNC-007, CABI-031, CABI-032). The words are the library's.
 #[repr(C)]
 pub struct ccsds_sync_search_t {
-    /// The slot of [`handle`]: the tag, then the state.
     pub words: [u64; CCSDS_SYNC_SEARCH_WORDS],
 }
 
@@ -168,14 +167,12 @@ pub struct ccsds_sync_search_config_t {
 #[repr(C)]
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct ccsds_sync_search_input_t {
-    /// `CCSDS_SYNC_SEARCH_INPUT_*`.
     pub kind: u32,
     /// For `CHUNK`: the octets of the stream, read once (API-060). `data` is checked on every
     /// kind and must not overlap the storage or `out`: `NULL` only with `data_len` 0.
     pub data: *const u8,
     /// The octets at `data`, at most `CCSDS_SYNC_MAX_CHUNK_OCTETS`.
     pub data_len: usize,
-    /// For `RECONFIGURE`: the new configuration.
     pub config: ccsds_sync_search_config_t,
 }
 
@@ -184,7 +181,6 @@ pub struct ccsds_sync_search_input_t {
 #[repr(C)]
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct ccsds_sync_search_action_t {
-    /// `CCSDS_SYNC_SEARCH_ACTION_*`.
     pub kind: u32,
     /// For `UNIT`: the ASM bits that differed, 0 up to the tolerance.
     pub errors: u32,
@@ -210,11 +206,9 @@ pub struct ccsds_sync_search_actions_t {
 #[repr(C)]
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct ccsds_sync_search_status_t {
-    /// Units returned.
     pub units_returned: u64,
     /// The sum of the `skipped_bits` of the units returned, saturating.
     pub skipped_bits_total: u64,
-    /// `CCSDS_SYNC_SEARCH_STATE_*`.
     pub state: u32,
     /// The complete octets of the unit being collected; 0 while searching.
     pub partial_octets: usize,

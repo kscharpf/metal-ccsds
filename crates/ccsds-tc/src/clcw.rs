@@ -20,7 +20,6 @@ macro_rules! clcw_field {
         pub struct $name(u8);
 
         impl $name {
-            /// Largest value.
             pub const MAX: u8 = $max;
 
             /// The value, or `None` if it does not fit the field (API-001).

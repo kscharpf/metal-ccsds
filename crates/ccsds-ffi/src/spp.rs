@@ -113,9 +113,7 @@ pub struct ccsds_spp_config_t {
 #[repr(C)]
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct ccsds_spp_fields_t {
-    /// `CCSDS_SPP_TELEMETRY` or `CCSDS_SPP_TELECOMMAND`.
     pub packet_type: u8,
-    /// Sequence Flags, `CCSDS_SPP_SEQ_*`.
     pub sequence_flags: u8,
     /// APID, 0 to 2047.
     pub apid: u16,
@@ -128,11 +126,8 @@ pub struct ccsds_spp_fields_t {
 #[repr(C)]
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct ccsds_spp_packet_t {
-    /// The Primary Header fields.
     pub fields: ccsds_spp_fields_t,
-    /// Secondary Header Flag.
     pub secondary_header_flag: bool,
-    /// APID 2047: an Idle Packet.
     pub idle: bool,
     /// Lenient-mode anomaly flags, `CCSDS_SPP_ANOMALY_*`; 0 in strict mode (API-032).
     pub anomalies: u32,
@@ -146,7 +141,6 @@ pub struct ccsds_spp_packet_t {
 #[repr(C)]
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct ccsds_spp_secondary_layout_t {
-    /// `CCSDS_SPP_SECONDARY_ABSENT`, `_OPAQUE`, or `_TIME`.
     pub kind: u32,
     /// `_OPAQUE`: the secondary header length, at least 1.
     pub opaque_len: usize,
@@ -165,7 +159,6 @@ pub struct ccsds_spp_secondary_layout_t {
 pub struct ccsds_spp_split_t {
     /// The range of the Packet Secondary Header: always 6; length 0 when absent.
     pub secondary_header: ccsds_range_t,
-    /// The range of the User Data Field.
     pub user_data: ccsds_range_t,
     /// The range of the Ancillary Data Field: the secondary header after the time code; its length is without a time code, the whole secondary header.
     pub ancillary: ccsds_range_t,

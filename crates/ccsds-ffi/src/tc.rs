@@ -176,7 +176,6 @@ mirror!(pub ccsds_tc_stream: u8 { CCSDS_TC_STREAM_END, CCSDS_TC_STREAM_ACCEPTED,
     reason = "the variants are the C constants (OI-57 convention 2)"
 )]
 pub enum ccsds_tc_discard {
-    /// Discard reason: accepted frame (not discarded).
     CCSDS_TC_DISCARD_NONE = 0,
     /// Discard reason: check (b), Spacecraft ID is not that of the master channel (232.0 §4.4.9.3.3; TC-021).
     CCSDS_TC_DISCARD_UNEXPECTED_SPACECRAFT = 2,
@@ -234,7 +233,6 @@ pub struct ccsds_tc_config_t {
 pub struct ccsds_tc_mc_config_t {
     /// Spacecraft ID, 0 to 1023 (232.0 §4.1.2, Table 5-2).
     pub scid: u16,
-    /// The physical channel.
     pub pc: ccsds_tc_config_t,
 }
 
@@ -304,7 +302,6 @@ pub struct ccsds_tc_fields_t {
 #[repr(C)]
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct ccsds_tc_control_t {
-    /// `CCSDS_TC_CONTROL_*`.
     pub command: u8,
     /// The new V(R) of a Set V(R) command (232.0 §4.1.3.3.3).
     pub set_vr_value: u8,
@@ -322,7 +319,6 @@ pub struct ccsds_tc_control_t {
 pub struct ccsds_tc_content_t {
     /// The User Data of a Type-D frame (232.0 §4.1.3.2); may be `NULL` with length 0.
     pub user_data: *const u8,
-    /// Length of `user_data`.
     pub user_data_len: usize,
     /// The Control Command of a Type-C frame, or `CCSDS_TC_CONTROL_NONE` (232.0 §4.1.3.3).
     pub control: ccsds_tc_control_t,
@@ -401,7 +397,6 @@ pub struct ccsds_tc_frame_t {
     pub fecf: u16,
     /// Lenient-mode anomaly flags, `CCSDS_TC_ANOMALY_*`; 0 in strict mode (API-032).
     pub anomalies: u32,
-    /// Where each field lies in the input.
     pub layout: ccsds_tc_layout_t,
 }
 

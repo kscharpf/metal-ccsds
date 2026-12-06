@@ -49,9 +49,7 @@ pub enum DiscardReason {
     ReservedFlags,
     /// 4, test (c), strict mode only: Reserve Spares are not `00` (§4.1.2.9.2).
     ReservedSpare,
-    /// 5, test (c): VCID is not valid on the Master Channel.
     InvalidVcid,
-    /// 6, test (c): MAP ID is not valid on the VC.
     InvalidMapId,
     /// 7, test (c): a truncated frame on a VC without a truncated frame length (Annex D1.2.1; USLP-002).
     TruncatedFrameNotAllowed,

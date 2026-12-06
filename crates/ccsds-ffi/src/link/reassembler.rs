@@ -143,7 +143,6 @@ mirror!(pub ccsds_map_reassembly_event: u32 {
 /// pointer to it is the handle (LNK-070, CABI-031, CABI-032). The words are the library's.
 #[repr(C)]
 pub struct ccsds_map_reassembler_t {
-    /// The slot of [`handle`]: the tag, then the state.
     pub words: [u64; CCSDS_MAP_REASSEMBLER_WORDS],
 }
 
@@ -161,7 +160,6 @@ pub struct ccsds_map_reassembler_map_t {
     pub vc_id: u8,
     /// The MAP ID: 0 to 63 on TC, 0 to 15 on USLP.
     pub map_id: u8,
-    /// `CCSDS_MAP_SERVICE_PACKETS`, `SDU`, or `OCTET_STREAM`.
     pub service: u32,
     /// The longest SDU or packet of the MAP in octets (LNK-073), from 1 to
     /// `CCSDS_LINK_MAX_FRAME_OCTETS`; ignored for an octet stream.
@@ -183,7 +181,6 @@ pub struct ccsds_map_reassembler_config_t {
     pub tc_segment_header: u8,
     /// The entries of `maps` in use, 1 to `CCSDS_LINK_MAX_MAP_CHANNELS`.
     pub map_count: usize,
-    /// The MAPs; the first `map_count` are read.
     pub maps: [ccsds_map_reassembler_map_t; CCSDS_LINK_MAX_MAP_CHANNELS],
 }
 
@@ -192,7 +189,6 @@ pub struct ccsds_map_reassembler_config_t {
 #[repr(C)]
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct ccsds_map_reassembler_input_t {
-    /// `CCSDS_MAP_REASSEMBLER_INPUT_*`.
     pub kind: u32,
     /// For `FDU`: the Frame Data Field with its Segment Header (TC) or the TFDF (USLP), read
     /// once and copied (API-060). `data` is checked on every kind and must not overlap the
@@ -200,13 +196,10 @@ pub struct ccsds_map_reassembler_input_t {
     pub data: *const u8,
     /// The octets at `data`.
     pub data_len: usize,
-    /// For `FDU`: the VCID of the frame.
     pub vc_id: u8,
-    /// For `FDU`, USLP: the MAP ID of the frame.
     pub map_id: u8,
     /// For `FDU`, USLP: 1 when a frame gap was flagged on the field (LNK-051), else 0.
     pub gap: u8,
-    /// For `RECONFIGURE`: the new configuration.
     pub config: ccsds_map_reassembler_config_t,
 }
 
@@ -214,9 +207,7 @@ pub struct ccsds_map_reassembler_input_t {
 #[repr(C)]
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct ccsds_map_reassembler_action_t {
-    /// `CCSDS_MAP_REASSEMBLER_ACTION_*`.
     pub kind: u32,
-    /// For `EVENT`: `CCSDS_MAP_REASSEMBLY_EVENT_*`.
     pub event: u32,
     /// For every kind but `DISCARDED`: the VCID.
     pub vc_id: u8,
@@ -225,7 +216,6 @@ pub struct ccsds_map_reassembler_action_t {
     /// For `SDU`, `PACKETS`, `STREAM_DATA`: where the delivery is in `out`; for `PACKETS`, each
     /// packet is as long as its own length field says.
     pub data: ccsds_range_t,
-    /// For `PACKETS`: how many packets the run holds.
     pub count: usize,
     /// For `STREAM_DATA`: 1 when a gap was flagged on the field that carried the octets.
     pub after_gap: u8,
@@ -247,19 +237,12 @@ pub struct ccsds_map_reassembler_actions_t {
 #[repr(C)]
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct ccsds_map_reassembler_status_t {
-    /// FDUs taken.
     pub fdus_in: u64,
-    /// SDUs and packets delivered (a run counts each packet).
     pub delivered: u64,
-    /// FDUs refused as unreadable.
     pub refused: u64,
-    /// Events `GAP_DISCARD`.
     pub gap_discards: u64,
-    /// Events `SEQUENCE_VIOLATION`.
     pub sequence_violations: u64,
-    /// Events `UNKNOWN_MAP`.
     pub unknown_maps: u64,
-    /// Events `SDU_TOO_LONG`.
     pub sdus_too_long: u64,
     /// Octets of partial SDUs discarded by an event or `RECONFIGURE` (LNK-003).
     pub discarded_octets: u64,

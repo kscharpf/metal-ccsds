@@ -42,7 +42,6 @@ pub struct ccsds_error_detail_t {
     pub needed: u64,
     /// The value or limit the standard or configuration requires, for `CCSDS_DETAIL_EXPECTED`.
     pub expected: u64,
-    /// The value found, for `CCSDS_DETAIL_EXPECTED`.
     pub found: u64,
 }
 

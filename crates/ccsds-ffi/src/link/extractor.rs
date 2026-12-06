@@ -120,7 +120,6 @@ mirror!(pub ccsds_packet_extractor_action: u32 {
 pub enum ccsds_packet_extractor_error {
     /// A packet is longer than the Maximum Packet Length.
     CCSDS_PACKET_EXTRACTOR_ERROR_PACKET_TOO_LONG = 0,
-    /// A packet's PVN is not in the valid set.
     CCSDS_PACKET_EXTRACTOR_ERROR_INVALID_PVN = 1,
     /// The length fields disagree with the First Header Pointer, or a length field is invalid.
     CCSDS_PACKET_EXTRACTOR_ERROR_LENGTH_INCONSISTENT = 2,
@@ -135,7 +134,6 @@ mirror!(pub ccsds_packet_extractor_error: u32 {
 /// pointer to it is the handle (LNK-060, CABI-031, CABI-032). The words are the library's.
 #[repr(C)]
 pub struct ccsds_packet_extractor_t {
-    /// The slot of [`handle`]: the tag, then the state.
     pub words: [u64; CCSDS_PACKET_EXTRACTOR_WORDS],
 }
 
@@ -171,7 +169,6 @@ pub struct ccsds_packet_extractor_config_t {
 #[repr(C)]
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct ccsds_packet_extractor_input_t {
-    /// `CCSDS_PACKET_EXTRACTOR_INPUT_*`.
     pub kind: u32,
     /// For `DATA_FIELD`: the data field as the `FrameReceiver` delivers it, read once and copied
     /// (API-060). `data` is checked on every kind and must not overlap the storage or `out`:
@@ -186,7 +183,6 @@ pub struct ccsds_packet_extractor_input_t {
     pub header_pointer: u16,
     /// For `DATA_FIELD`: 1 when a frame gap was flagged on this field (LNK-051, LNK-061).
     pub gap: u8,
-    /// For `RECONFIGURE`: the new configuration.
     pub config: ccsds_packet_extractor_config_t,
 }
 
@@ -195,18 +191,15 @@ pub struct ccsds_packet_extractor_input_t {
 #[repr(C)]
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct ccsds_packet_extractor_action_t {
-    /// `CCSDS_PACKET_EXTRACTOR_ACTION_*`.
     pub kind: u32,
     /// For `PACKETS`: where the run of complete packets is in `out`, each as long as its own
     /// length field says; for `INCOMPLETE_PACKET`: where the packet is.
     pub packets: ccsds_range_t,
-    /// For `PACKETS`: how many packets the run holds.
     pub count: usize,
     /// For `INCOMPLETE_PACKET`: the Packet Version Number in the header.
     pub pvn: u8,
     /// For `DISCARDED`: the octets of the partial packet.
     pub octets: usize,
-    /// For `ERROR`: `CCSDS_PACKET_EXTRACTOR_ERROR_*`.
     pub error: u32,
 }
 
@@ -224,11 +217,8 @@ pub struct ccsds_packet_extractor_actions_t {
 #[repr(C)]
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct ccsds_packet_extractor_status_t {
-    /// Data fields taken.
     pub fields_in: u64,
-    /// Packets returned, incomplete ones included.
     pub packets_out: u64,
-    /// Packets returned flagged incomplete.
     pub incomplete_out: u64,
     /// Idle packets seen, whether delivered or dropped (LNK-063).
     pub idle_packets: u64,

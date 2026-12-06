@@ -32,9 +32,7 @@ pub struct LayoutSpec {
     pub secondary_len: usize,
     /// Security Header and Trailer lengths (API-070).
     pub security: SecurityLayout,
-    /// Whether the OCF is present.
     pub ocf: bool,
-    /// Whether the FECF is present.
     pub fecf: bool,
 }
 

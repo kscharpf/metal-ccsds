@@ -94,7 +94,6 @@ mirror!(pub ccsds_bitstream_generator_action: u32 {
 /// pointer to it is the handle (LNK-021, CABI-031, CABI-032). The words are the library's.
 #[repr(C)]
 pub struct ccsds_bitstream_generator_t {
-    /// The slot of [`handle`]: the tag, then the state.
     pub words: [u64; CCSDS_BITSTREAM_GENERATOR_WORDS],
 }
 
@@ -110,7 +109,6 @@ impl Storage for ccsds_bitstream_generator_t {
 #[repr(C)]
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct ccsds_bitstream_generator_config_t {
-    /// The protocol (AOS) and the channel.
     pub channel: ccsds_link_channel_t,
     /// The octets of the `B_PDU`, header included; its zone holds 1 to 2 047 octets.
     pub field_len: usize,
@@ -123,7 +121,6 @@ pub struct ccsds_bitstream_generator_config_t {
 #[repr(C)]
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct ccsds_bitstream_generator_input_t {
-    /// `CCSDS_BITSTREAM_GENERATOR_INPUT_*`.
     pub kind: u32,
     /// For `SUBMIT_BITS`: the bits, most significant first and left-aligned, read once and
     /// copied (API-060). `data` is checked on every kind and must not overlap the storage or
@@ -133,7 +130,6 @@ pub struct ccsds_bitstream_generator_input_t {
     pub data_len: usize,
     /// For `SUBMIT_BITS`: how many bits of `data` to take, at least 1.
     pub bit_len: usize,
-    /// For `RECONFIGURE`: the new configuration.
     pub config: ccsds_bitstream_generator_config_t,
 }
 
@@ -142,13 +138,9 @@ pub struct ccsds_bitstream_generator_input_t {
 #[repr(C)]
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct ccsds_bitstream_generator_action_t {
-    /// `CCSDS_BITSTREAM_GENERATOR_ACTION_*`.
     pub kind: u32,
-    /// For `DATA_FIELD`: the VCID.
     pub vc_id: u8,
-    /// For `DATA_FIELD`: where the `B_PDU` is in `out`.
     pub field: ccsds_range_t,
-    /// For `DATA_FIELD`: the raw Bitstream Data Pointer.
     pub pointer: u16,
     /// For `DISCARDED`: the octets discarded.
     pub octets: usize,
@@ -168,15 +160,11 @@ pub struct ccsds_bitstream_generator_actions_t {
 #[repr(C)]
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct ccsds_bitstream_generator_status_t {
-    /// Submissions taken.
     pub submissions: u64,
-    /// `B_PDUs` given out, idle ones included.
     pub fields_out: u64,
     /// Idle `B_PDUs` given out: no bit was queued.
     pub idle_fields: u64,
-    /// Submissions refused as invalid.
     pub refused: u64,
-    /// Submissions refused with `CCSDS_ERR_WOULD_BLOCK`.
     pub would_block: u64,
     /// Octets discarded by a reconfiguration (LNK-003).
     pub discarded_octets: u64,

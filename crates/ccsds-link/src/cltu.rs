@@ -81,7 +81,6 @@ impl CltuProtocol {
 pub struct Repetitions(NonZeroU16);
 
 impl Repetitions {
-    /// One transfer: no systematic retransmission.
     pub const ONE: Self = Self(NonZeroU16::MIN);
 
     /// `n` transfers, or `None` for 0.
@@ -162,7 +161,6 @@ impl CltuPackerConfig {
 /// A frame for the packer (LNK-044).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct FrameIn<'a> {
-    /// The whole frame, FECF included.
     pub frame: &'a [u8],
     /// The service: the expedited service (Type-BD) is transferred once whatever
     /// `repetitions` says (LNK-044).
@@ -189,11 +187,9 @@ pub enum CltuInput<'a> {
 pub struct DataUnit {
     /// Where the frames are in the output area, one after the other.
     pub unit: OutRange,
-    /// How many frames it holds.
     pub frames: usize,
     /// The Repetitions parameter to request: 1 for a unit of the expedited service.
     pub repetitions: Repetitions,
-    /// Whether the frames are truncated USLP frames.
     pub truncated: bool,
 }
 
@@ -215,9 +211,7 @@ pub type CltuActions = Actions<CltuOutput, CLTU_PACKER_MAX_ACTIONS>;
 /// The read-only status of a `CltuPacker`, for housekeeping telemetry (API-056, LNK-002).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub struct CltuStatus {
-    /// Frames taken.
     pub frames_in: Counter,
-    /// Data units returned.
     pub units_out: Counter,
     /// Frames refused as invalid (LNK-044).
     pub refused: Counter,
@@ -241,7 +235,6 @@ impl CltuStatus {
 /// enum).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Unit {
-    /// No frame is held.
     Empty,
     /// `frames` frames are held, of one repetition value and one truncation class.
     Open {

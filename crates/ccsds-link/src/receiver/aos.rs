@@ -53,9 +53,7 @@ impl AosChannel {
 /// LNK-077).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum AosContent {
-    /// `M_PDU`s: the data field goes to a `PacketExtractor`.
     Packets,
-    /// `VCA_SDU`s: each data field is one SDU.
     Vca,
     /// `B_PDU`s: the valid bits of each are delivered, the idle bits dropped.
     Bitstream,

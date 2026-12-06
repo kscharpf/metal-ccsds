@@ -130,7 +130,6 @@ mirror!(pub ccsds_map_segmenter_action: u32 {
 /// pointer to it is the handle (LNK-040, CABI-031, CABI-032). The words are the library's.
 #[repr(C)]
 pub struct ccsds_map_segmenter_t {
-    /// The slot of [`handle`]: the tag, then the state.
     pub words: [u64; CCSDS_MAP_SEGMENTER_WORDS],
 }
 
@@ -190,7 +189,6 @@ pub struct ccsds_map_segmenter_config_t {
     /// The entries of `maps` in use: none for a TC VC without a Segment Header, else 1 to
     /// `CCSDS_LINK_MAX_MAP_CHANNELS`.
     pub map_count: usize,
-    /// The MAPs; the first `map_count` are read.
     pub maps: [ccsds_map_segmenter_map_t; CCSDS_LINK_MAX_MAP_CHANNELS],
 }
 
@@ -199,7 +197,6 @@ pub struct ccsds_map_segmenter_config_t {
 #[repr(C)]
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct ccsds_map_segmenter_input_t {
-    /// `CCSDS_MAP_SEGMENTER_INPUT_*`.
     pub kind: u32,
     /// For `SUBMIT_*`: the packet, SDU, or octets, read once and copied (API-060). `data` is
     /// checked on every kind and must not overlap the storage or `out`: `NULL` only with
@@ -214,7 +211,6 @@ pub struct ccsds_map_segmenter_input_t {
     /// For `NEXT_FDU`: `CCSDS_LINK_QOS_*`; sequence-controlled for FOP-1 `RequestAd`, expedited
     /// for `RequestBd`.
     pub qos: u32,
-    /// For `RECONFIGURE`: the new configuration.
     pub config: ccsds_map_segmenter_config_t,
 }
 
@@ -222,19 +218,13 @@ pub struct ccsds_map_segmenter_input_t {
 #[repr(C)]
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct ccsds_map_segmenter_action_t {
-    /// `CCSDS_MAP_SEGMENTER_ACTION_*`.
     pub kind: u32,
-    /// For `FDU`: the handle of the request.
     pub handle: u32,
-    /// For `FDU`: the VCID of the segmenter.
     pub vc_id: u8,
     /// For `FDU`: 1 when the FDU has a MAP ID, 0 on a TC VC without a Segment Header.
     pub map_present: u8,
-    /// For `FDU`: the MAP ID.
     pub map_id: u8,
-    /// For `FDU`: `CCSDS_LINK_QOS_*` of the request.
     pub qos: u32,
-    /// For `FDU`: `CCSDS_MAP_FRAMING_*`.
     pub framing: u32,
     /// For `FDU`: where the FDU or TFDF is in `out`, its header included.
     pub fdu: ccsds_range_t,
@@ -258,9 +248,7 @@ pub struct ccsds_map_segmenter_actions_t {
 pub struct ccsds_map_segmenter_status_t {
     /// Packets, SDUs, and runs of stream octets taken.
     pub submitted: u64,
-    /// FDUs and TFDFs handed out.
     pub fdus_out: u64,
-    /// Inputs refused as invalid.
     pub refused: u64,
     /// Inputs refused with `WouldBlock` (LNK-015).
     pub would_block: u64,

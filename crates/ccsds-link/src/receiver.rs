@@ -95,7 +95,6 @@ pub type ReceiverActions = Actions<ReceiverOutput, FRAME_RECEIVER_MAX_ACTIONS>;
 /// §3.11.2.4).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum DeliveryService {
-    /// The part is not delivered.
     None,
     /// The part is delivered for the virtual channel of the frame (`VC_OCF`, `VC_FSH`).
     Vc,
@@ -139,22 +138,17 @@ pub enum DiscardReason {
     UnknownChannel,
     /// The VC is configured, but this engine does not provide its service.
     NotServed,
-    /// The FECF did not match (reported by the caller).
     CrcMismatch,
     /// The AOS FHEC could not be corrected (reported by the caller).
     HeaderUncorrectable,
-    /// SDLS verification failed (reported by the caller).
     Security,
 }
 
 /// The reason a caller discarded a frame before the engine (LNK-080).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum CallerDiscardReason {
-    /// The FECF did not match.
     CrcMismatch,
-    /// The AOS FHEC could not be corrected.
     HeaderUncorrectable,
-    /// SDLS verification failed.
     Security,
 }
 
@@ -353,7 +347,6 @@ pub enum ReceiverInput<'a, const V: usize> {
 /// The counters persist across `Reconfigure`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub struct ReceiverStatus {
-    /// Frames taken and processed, discarded ones included.
     pub frames_in: Counter,
     /// Raw frames taken (LNK-079).
     pub raw_frames_in: Counter,
@@ -797,11 +790,8 @@ impl<const V: usize> FrameReceiverConfig<V> {
 /// What a count showed.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Track {
-    /// The next count, or the first one.
     InSequence,
-    /// This many frames are missing.
     Gap(u64),
-    /// The count repeats or goes backwards.
     Discontinuity,
 }
 

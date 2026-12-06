@@ -25,7 +25,6 @@ pub struct SecurityLayout {
 }
 
 impl SecurityLayout {
-    /// No Security Header or Trailer.
     pub const NONE: Self = Self {
         header_len: 0,
         trailer_len: 0,

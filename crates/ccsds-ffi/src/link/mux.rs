@@ -131,7 +131,6 @@ mirror!(pub ccsds_link_mux_policy: u32 {
     reason = "the variants are the C constants (OI-57 convention 2)"
 )]
 pub enum ccsds_link_frame_class {
-    /// A frame of the field a VC offered.
     CCSDS_LINK_FRAME_CLASS_DATA = 0,
     /// An Only Idle Data frame (LNK-030).
     CCSDS_LINK_FRAME_CLASS_OID = 1,
@@ -204,7 +203,6 @@ mirror!(pub ccsds_channel_mux_action: u32 {
 /// to it is the handle (LNK-030, CABI-031, CABI-032). The words are the library's.
 #[repr(C)]
 pub struct ccsds_channel_mux_t {
-    /// The slot of [`handle`]: the tag, then the state.
     pub words: [u64; CCSDS_CHANNEL_MUX_WORDS],
 }
 
@@ -289,7 +287,6 @@ impl Default for ccsds_channel_mux_vc_t {
 #[repr(C)]
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct ccsds_channel_mux_config_t {
-    /// `CCSDS_LINK_PROTOCOL_*`: TM, AOS, or USLP.
     pub protocol: u32,
     /// The Spacecraft Identifier: 10 bits for TM and AOS (8 bits in the AOS Issue 4 edition), 16
     /// bits for USLP.
@@ -364,7 +361,6 @@ impl Default for ccsds_channel_mux_config_t {
 #[repr(C)]
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct ccsds_channel_mux_input_t {
-    /// `CCSDS_CHANNEL_MUX_INPUT_*`.
     pub kind: u32,
     /// For `OFFER`, `SET_FSH`, and `SET_INSERT`: the octets, read once and copied (API-060).
     /// `data` is checked on every kind and must not overlap the storage or `out`: `NULL` only
@@ -375,20 +371,17 @@ pub struct ccsds_channel_mux_input_t {
     /// For `OFFER`: the VCID of the field. For `SET_OCF` and `SET_FSH` with the scope
     /// `CCSDS_LINK_SCOPE_VIRTUAL_CHANNEL`: the VCID of the slot.
     pub vc_id: u8,
-    /// For `SET_OCF` and `SET_FSH`: `CCSDS_LINK_SCOPE_*`.
     pub scope: u32,
     /// For `SET_OCF`: the new OCF as a big-endian word.
     pub ocf: u32,
     /// For `OFFER`: 1 when `pointer` is the First Header Pointer of a TM frame header, else 0
     /// (required on a TM VC of Packets, refused on a VC of `VCA_SDU`s, ignored by AOS and USLP).
     pub pointer_present: u8,
-    /// For `OFFER`: the raw First Header Pointer (TM).
     pub pointer: u16,
     /// For `OFFER`: 1 when the field names its MAP and `QoS` (USLP), else 0.
     pub route_present: u8,
     /// For `OFFER` with a route: the MAP ID, which must be the VC's.
     pub map_id: u8,
-    /// For `OFFER` with a route: `CCSDS_LINK_QOS_*`.
     pub qos: u32,
     /// For `OFFER`: 1 when the field carries a COP-1 block (a USLP VC with COP-1 in effect;
     /// LNK-076), else 0.
@@ -401,7 +394,6 @@ pub struct ccsds_channel_mux_input_t {
     /// For `OFFER` with a COP block: the Protocol Control Command Flag, 0 or 1 (1 needs
     /// `cop_bypass` 1: 732.1 Table 4-1).
     pub cop_protocol_control: u8,
-    /// For `RECONFIGURE`: the new configuration.
     pub config: ccsds_channel_mux_config_t,
 }
 
@@ -409,11 +401,8 @@ pub struct ccsds_channel_mux_input_t {
 #[repr(C)]
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct ccsds_channel_mux_action_t {
-    /// `CCSDS_CHANNEL_MUX_ACTION_*`.
     pub kind: u32,
-    /// For `TRANSMIT`: `CCSDS_LINK_FRAME_CLASS_*`.
     pub class: u32,
-    /// For `TRANSMIT`: the VCID of the frame.
     pub vc_id: u8,
     /// For `TRANSMIT`: the whole frame in `out`; the Security Header and Trailer, the FHEC, and
     /// the FECF are zero octets for the caller to fill (LNK-035).
@@ -422,7 +411,6 @@ pub struct ccsds_channel_mux_action_t {
     pub security_header: ccsds_range_t,
     /// For `TRANSMIT`: the data field, which the SDLS hook protects.
     pub data: ccsds_range_t,
-    /// For `TRANSMIT`: the Security Trailer.
     pub security_trailer: ccsds_range_t,
     /// For `DISCARDED`: the octets discarded.
     pub octets: usize,
@@ -442,13 +430,9 @@ pub struct ccsds_channel_mux_actions_t {
 #[repr(C)]
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct ccsds_channel_mux_status_t {
-    /// Frames built, OID frames included.
     pub frames_out: u64,
-    /// OID frames built.
     pub oid_frames: u64,
-    /// Fields accepted.
     pub offers: u64,
-    /// Fields refused as invalid.
     pub refused: u64,
     /// Fields refused with `CCSDS_ERR_WOULD_BLOCK` (LNK-076).
     pub would_block: u64,
@@ -456,7 +440,6 @@ pub struct ccsds_channel_mux_status_t {
     pub insert_repeated: u64,
     /// Octets discarded by a reconfiguration (LNK-003).
     pub discarded_octets: u64,
-    /// The offered fields.
     pub slots: ccsds_link_occupancy_t,
 }
 

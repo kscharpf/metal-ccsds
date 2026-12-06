@@ -2308,13 +2308,7 @@ enum ccsds_farm1_input
    * for a valid Type-BC frame with an unrecognised Control Command.
    */
   CCSDS_FARM1_INPUT_FRAME = 0,
-  /**
-   * A frame that failed the Frame Validation Checks: E9.
-   */
   CCSDS_FARM1_INPUT_INVALID_FRAME = 1,
-  /**
-   * The Buffer Release Signal: E10.
-   */
   CCSDS_FARM1_INPUT_BUFFER_RELEASED = 2,
   /**
    * Sets the No RF Available and No Bit Lock Flags of the CLCW (`no_rf_available`,
@@ -2352,9 +2346,6 @@ enum ccsds_fop1_action
    * A notification of a transfer request (`handle`, `status`).
    */
   CCSDS_FOP1_ACTION_TRANSFER_NOTIFY = 2,
-  /**
-   * A notification of a directive (`handle`, `status`).
-   */
   CCSDS_FOP1_ACTION_DIRECTIVE_NOTIFY = 3,
   /**
    * An Alert (`reason`, `event`, `state`, the state before the event).
@@ -2390,25 +2381,10 @@ enum ccsds_fop1_alert
    * Timer T1 expired with the transmission limit reached, or in S4 or S5.
    */
   CCSDS_FOP1_ALERT_T1 = 1,
-  /**
-   * The Lockout Flag is set in the CLCW.
-   */
   CCSDS_FOP1_ALERT_LOCKOUT = 2,
-  /**
-   * Synchronization lost between transmitter and receiver.
-   */
   CCSDS_FOP1_ALERT_SYNCH = 3,
-  /**
-   * An invalid N(R) in the CLCW.
-   */
   CCSDS_FOP1_ALERT_NN_R = 4,
-  /**
-   * An invalid CLCW.
-   */
   CCSDS_FOP1_ALERT_CLCW = 5,
-  /**
-   * A Lower-Layer Interface failure.
-   */
   CCSDS_FOP1_ALERT_LLIF = 6,
   /**
    * The AD Service was terminated by the Terminate AD directive.
@@ -2432,29 +2408,14 @@ enum ccsds_fop1_directive
   : uint32_t
 #endif // defined(__cplusplus) || __STDC_VERSION__ >= 202311L
  {
-  /**
-   * Initiate AD Service without CLCW Check: E23.
-   */
   CCSDS_FOP1_DIRECTIVE_INITIATE_AD_WITHOUT_CLCW_CHECK = 0,
-  /**
-   * Initiate AD Service with CLCW Check: E24.
-   */
   CCSDS_FOP1_DIRECTIVE_INITIATE_AD_WITH_CLCW_CHECK = 1,
-  /**
-   * Initiate AD Service with Unlock: E25, E26.
-   */
   CCSDS_FOP1_DIRECTIVE_INITIATE_AD_WITH_UNLOCK = 2,
   /**
    * Initiate AD Service with Set V(R) (`value` is V*(R), 0 to 255): E27, E28.
    */
   CCSDS_FOP1_DIRECTIVE_INITIATE_AD_WITH_SET_VR = 3,
-  /**
-   * Terminate AD Service: E29.
-   */
   CCSDS_FOP1_DIRECTIVE_TERMINATE_AD = 4,
-  /**
-   * Resume AD Service: E30 to E34.
-   */
   CCSDS_FOP1_DIRECTIVE_RESUME_AD = 5,
   /**
    * Set V(S) (`value` is V*(S), 0 to 255): E35.
@@ -2494,17 +2455,8 @@ enum ccsds_fop1_frame
   : uint32_t
 #endif // defined(__cplusplus) || __STDC_VERSION__ >= 202311L
  {
-  /**
-   * A Type-AD frame (Sequence-Controlled Service).
-   */
   CCSDS_FOP1_FRAME_AD = 0,
-  /**
-   * A Type-BC frame (Control Command).
-   */
   CCSDS_FOP1_FRAME_BC = 1,
-  /**
-   * A Type-BD frame (Expedited Service).
-   */
   CCSDS_FOP1_FRAME_BD = 2,
 };
 #ifndef __cplusplus
@@ -2546,9 +2498,6 @@ enum ccsds_fop1_input
    * A directive (`handle`, `directive`, `value`): E23 to E40.
    */
   CCSDS_FOP1_INPUT_DIRECTIVE = 4,
-  /**
-   * A directive the caller could not parse (`handle`): E40.
-   */
   CCSDS_FOP1_INPUT_INVALID_DIRECTIVE = 5,
   /**
    * The response of the Lower Procedures to the outstanding Transmit Request (`frame_kind`,
@@ -2573,21 +2522,9 @@ enum ccsds_fop1_notice
   : uint32_t
 #endif // defined(__cplusplus) || __STDC_VERSION__ >= 202311L
  {
-  /**
-   * The request or directive is accepted.
-   */
   CCSDS_FOP1_NOTICE_ACCEPT = 0,
-  /**
-   * The request or directive is rejected.
-   */
   CCSDS_FOP1_NOTICE_REJECT = 1,
-  /**
-   * Positive confirmation.
-   */
   CCSDS_FOP1_NOTICE_POSITIVE_CONFIRM = 2,
-  /**
-   * Negative confirmation.
-   */
   CCSDS_FOP1_NOTICE_NEGATIVE_CONFIRM = 3,
 };
 #ifndef __cplusplus
@@ -2803,17 +2740,11 @@ enum ccsds_link_discard
    * The VC is configured, but the receiver does not provide its service.
    */
   CCSDS_LINK_DISCARD_NOT_SERVED = 1,
-  /**
-   * The FECF did not match (a reason a caller reports).
-   */
   CCSDS_LINK_DISCARD_CRC_MISMATCH = 2,
   /**
    * The AOS FHEC could not be corrected (a reason a caller reports).
    */
   CCSDS_LINK_DISCARD_HEADER_UNCORRECTABLE = 3,
-  /**
-   * SDLS verification failed (a reason a caller reports).
-   */
   CCSDS_LINK_DISCARD_SECURITY = 4,
 };
 #ifndef __cplusplus
@@ -2833,9 +2764,6 @@ enum ccsds_link_frame_class
   : uint32_t
 #endif // defined(__cplusplus) || __STDC_VERSION__ >= 202311L
  {
-  /**
-   * A frame of the field a VC offered.
-   */
   CCSDS_LINK_FRAME_CLASS_DATA = 0,
   /**
    * An Only Idle Data frame (LNK-030).
@@ -2889,9 +2817,6 @@ enum ccsds_link_idle_policy
    * The caller sends an Only Idle Data frame (OID); the generator releases nothing.
    */
   CCSDS_LINK_IDLE_POLICY_OID = 0,
-  /**
-   * The generator releases a field of idle data.
-   */
   CCSDS_LINK_IDLE_POLICY_IDLE_FIELD = 1,
 };
 #ifndef __cplusplus
@@ -2975,13 +2900,7 @@ enum ccsds_link_qos
   : uint32_t
 #endif // defined(__cplusplus) || __STDC_VERSION__ >= 202311L
  {
-  /**
-   * Sequence-Controlled Service (Type-AD).
-   */
   CCSDS_LINK_QOS_SEQUENCE_CONTROLLED = 0,
-  /**
-   * Expedited Service (Type-BD).
-   */
   CCSDS_LINK_QOS_EXPEDITED = 1,
 };
 #ifndef __cplusplus
@@ -3001,13 +2920,7 @@ enum ccsds_link_scope
   : uint32_t
 #endif // defined(__cplusplus) || __STDC_VERSION__ >= 202311L
  {
-  /**
-   * The master channel.
-   */
   CCSDS_LINK_SCOPE_MASTER_CHANNEL = 0,
-  /**
-   * A virtual channel (`vc_id`).
-   */
   CCSDS_LINK_SCOPE_VIRTUAL_CHANNEL = 1,
 };
 #ifndef __cplusplus
@@ -3028,9 +2941,6 @@ enum ccsds_link_service
   : uint32_t
 #endif // defined(__cplusplus) || __STDC_VERSION__ >= 202311L
  {
-  /**
-   * The part is not delivered.
-   */
   CCSDS_LINK_SERVICE_NONE = 0,
   /**
    * The part is delivered for the virtual channel of the frame (`VC_OCF`, `VC_FSH`).
@@ -3063,17 +2973,8 @@ enum ccsds_map_framing
    * A whole SDU, or several whole packets: flags `11` (TC), rule `111` (USLP).
    */
   CCSDS_MAP_FRAMING_WHOLE = 0,
-  /**
-   * The first portion of an SDU: flags `01`, rule `100`.
-   */
   CCSDS_MAP_FRAMING_FIRST = 1,
-  /**
-   * A continuing portion: flags `00`, rule `101`.
-   */
   CCSDS_MAP_FRAMING_CONTINUING = 2,
-  /**
-   * The last portion: flags `10`, rule `110`.
-   */
   CCSDS_MAP_FRAMING_LAST = 3,
   /**
    * A TFDZ of an octet stream: rule `011` (USLP).
@@ -3270,13 +3171,7 @@ enum ccsds_map_service
    * Packets and SDUs alike: a MAP of a TC VC (the segmenter only; the reassembler has none).
    */
   CCSDS_MAP_SERVICE_ANY = 0,
-  /**
-   * Packets (USLP; the reassembler also on TC).
-   */
   CCSDS_MAP_SERVICE_PACKETS = 1,
-  /**
-   * `MAP_SDUs` or `MAPA_SDUs`.
-   */
   CCSDS_MAP_SERVICE_SDU = 2,
   /**
    * An octet stream (USLP rule `011`).
@@ -3426,9 +3321,6 @@ enum ccsds_packet_extractor_error
    * A packet is longer than the Maximum Packet Length.
    */
   CCSDS_PACKET_EXTRACTOR_ERROR_PACKET_TOO_LONG = 0,
-  /**
-   * A packet's PVN is not in the valid set.
-   */
   CCSDS_PACKET_EXTRACTOR_ERROR_INVALID_PVN = 1,
   /**
    * The length fields disagree with the First Header Pointer, or a length field is invalid.
@@ -3962,9 +3854,6 @@ enum ccsds_tc_discard
   : uint32_t
 #endif // defined(__cplusplus) || __STDC_VERSION__ >= 202311L
  {
-  /**
-   * Discard reason: accepted frame (not discarded).
-   */
   CCSDS_TC_DISCARD_NONE = 0,
   /**
    * Discard reason: check (b), Spacecraft ID is not that of the master channel (232.0 §4.4.9.3.3; TC-021).
@@ -4344,9 +4233,6 @@ enum ccsds_uslp_discard
   : uint32_t
 #endif // defined(__cplusplus) || __STDC_VERSION__ >= 202311L
  {
-  /**
-   * Discard reason: accepted frame (not discarded).
-   */
   CCSDS_USLP_DISCARD_NONE = 0,
   /**
    * Discard reason: test (b), Spacecraft ID names no Master Channel of the Physical Channel (732.1 §4.3.11.3; USLP-014).
@@ -4670,9 +4556,6 @@ typedef struct {
    * The value or limit the standard or configuration requires, for `CCSDS_DETAIL_EXPECTED`.
    */
   uint64_t expected;
-  /**
-   * The value found, for `CCSDS_DETAIL_EXPECTED`.
-   */
   uint64_t found;
 } ccsds_error_detail_t;
 
@@ -4748,9 +4631,6 @@ typedef struct {
    * §4.1.2.2.3; AOS-002).
    */
   uint16_t scid;
-  /**
-   * The physical channel.
-   */
   ccsds_aos_config_t pc;
 } ccsds_aos_mc_config_t;
 
@@ -4960,9 +4840,6 @@ typedef struct {
    * strict mode (API-032).
    */
   uint32_t anomalies;
-  /**
-   * Where each field lies in the input.
-   */
   ccsds_aos_layout_t layout;
 } ccsds_aos_frame_t;
 
@@ -5024,34 +4901,22 @@ typedef struct {
    * The Insert Zone, an `IN_SDU`; empty without one (732.0 §4.1.3).
    */
   const uint8_t *insert_zone;
-  /**
-   * Length of `insert_zone`.
-   */
   size_t insert_zone_len;
   /**
    * The Security Header, as a security hook filled it; empty without SDLS (732.0 §6.3.4).
    */
   const uint8_t *security_header;
-  /**
-   * Length of `security_header`.
-   */
   size_t security_header_len;
   /**
    * The octets after the `M_PDU` or `B_PDU` Header, or the whole data field of a `VCA_SDU`
    * or Idle Data, filling it exactly (732.0 §4.1.4).
    */
   const uint8_t *zone;
-  /**
-   * Length of `zone`.
-   */
   size_t zone_len;
   /**
    * The Security Trailer; empty without SDLS (732.0 §6.3.6).
    */
   const uint8_t *security_trailer;
-  /**
-   * Length of `security_trailer`.
-   */
   size_t security_trailer_len;
   /**
    * The Operational Control Field: `CCSDS_OCF_LEN` octets when the VC has one, else empty
@@ -5071,9 +4936,6 @@ typedef struct {
  * The words are the library's: a C caller never reads or writes them.
  */
 typedef struct {
-  /**
-   * The slot of [`handle`]: the tag, then the state.
-   */
   uint64_t words[CCSDS_OID_GENERATOR_WORDS];
 } ccsds_oid_generator_t;
 
@@ -5082,9 +4944,6 @@ typedef struct {
  * (133.1 §4.1; EPP-001…007, API-010, API-014, CABI-012).
  */
 typedef struct {
-  /**
-   * Encapsulation Protocol ID.
-   */
   uint8_t epi;
   /**
    * Header length in octets: 1, 2, 4, or 8.
@@ -5172,9 +5031,6 @@ typedef struct {
  * The words are the library's: a C caller never reads or writes them.
  */
 typedef struct {
-  /**
-   * The slot of [`handle`]: the tag, then the state.
-   */
   uint64_t words[CCSDS_FARM1_WORDS];
 } ccsds_farm1_t;
 
@@ -5229,9 +5085,6 @@ typedef struct {
  * kind does not use is ignored.
  */
 typedef struct {
-  /**
-   * `CCSDS_FARM1_INPUT_*`.
-   */
   uint32_t kind;
   /**
    * 1 when the caller has a buffer for the FDU of a Type-AD frame, 0 when not; it selects E1
@@ -5263,21 +5116,12 @@ typedef struct {
  * that the kind does not use is 0.
  */
 typedef struct {
-  /**
-   * `CCSDS_FARM1_ACTION_*`.
-   */
   uint32_t kind;
-  /**
-   * For `DELIVER`: `CCSDS_FARM1_FDU_*`.
-   */
   uint32_t fdu_kind;
   /**
    * For `DELIVER`: N(S) of the frame, 0 for a Type-BD frame.
    */
   uint8_t sequence_number;
-  /**
-   * For `DELIVER`: where the FDU is in `out`.
-   */
   ccsds_range_t data;
   /**
    * For `FRAME_DISCARDED` and `STATE_CHANGED`: the number of the event, 1 to 11 (Table 6-1).
@@ -5317,9 +5161,6 @@ typedef struct {
    * The State variable, 1 to 3 for S1 to S3.
    */
   uint8_t state;
-  /**
-   * V(R).
-   */
   uint8_t v_r;
   /**
    * The Lockout Flag, 0 or 1.
@@ -5350,9 +5191,6 @@ typedef struct {
  * The words are the library's: a C caller never reads or writes them.
  */
 typedef struct {
-  /**
-   * The slot of [`handle`]: the tag, then the state.
-   */
   uint64_t words[CCSDS_FOP1_WORDS];
 } ccsds_fop1_t;
 
@@ -5430,9 +5268,6 @@ typedef struct {
  * kind or protocol does not use is ignored.
  */
 typedef struct {
-  /**
-   * `CCSDS_FOP1_INPUT_*`.
-   */
   uint32_t kind;
   /**
    * The handle of a request or directive, chosen by the caller and returned in its
@@ -5443,9 +5278,6 @@ typedef struct {
    * For `CLCW`: the 32-bit CLCW as received (232.0 §4.2), the most significant octet first.
    */
   uint32_t clcw;
-  /**
-   * For `DIRECTIVE`: `CCSDS_FOP1_DIRECTIVE_*`.
-   */
   uint32_t directive;
   /**
    * For `DIRECTIVE`: the qualifier of the directive. A value outside the range of the
@@ -5491,13 +5323,7 @@ typedef struct {
  * that the kind does not use is 0.
  */
 typedef struct {
-  /**
-   * `CCSDS_FOP1_ACTION_*`.
-   */
   uint32_t kind;
-  /**
-   * For `TRANSMIT`: `CCSDS_FOP1_FRAME_*`.
-   */
   uint32_t frame_kind;
   /**
    * For `TRANSMIT`: N(S), V(S) for a Type-AD frame and 0 for the others.
@@ -5512,9 +5338,6 @@ typedef struct {
    * (232.0 §2.4.2; 231.0 Annex A3).
    */
   uint8_t repetitions;
-  /**
-   * For `TRANSMIT`: where the frame is in `out`.
-   */
   ccsds_range_t frame;
   /**
    * For `TRANSFER_NOTIFY` and `DIRECTIVE_NOTIFY`: the handle of the request or directive.
@@ -5524,9 +5347,6 @@ typedef struct {
    * For `TRANSFER_NOTIFY` and `DIRECTIVE_NOTIFY`: `CCSDS_FOP1_NOTICE_*`.
    */
   uint32_t status;
-  /**
-   * For `ALERT`: `CCSDS_FOP1_ALERT_*`.
-   */
   uint32_t reason;
   /**
    * For `ALERT`: the number of the event that caused it, 1 to 46 or 101 to 104.
@@ -5561,25 +5381,10 @@ typedef struct {
    * The State variable, 1 to 6 for S1 to S6.
    */
   uint8_t state;
-  /**
-   * V(S).
-   */
   uint8_t v_s;
-  /**
-   * NN(R).
-   */
   uint8_t nn_r;
-  /**
-   * The FOP Sliding Window Width K.
-   */
   uint8_t sliding_window_k;
-  /**
-   * `Transmission_Limit`.
-   */
   uint8_t transmission_limit;
-  /**
-   * `Transmission_Count`.
-   */
   uint8_t transmission_count;
   /**
    * `Suspend_State` SS, 0 to 4.
@@ -5601,17 +5406,8 @@ typedef struct {
    * 1 when the `Wait_Queue` holds a request, else 0.
    */
   uint8_t wait_queue_occupied;
-  /**
-   * `CCSDS_FOP1_TIMEOUT_*`.
-   */
   uint32_t timeout_type;
-  /**
-   * The number of frames on the `Sent_Queue`.
-   */
   size_t sent_queue_len;
-  /**
-   * `T1_Initial` in microseconds.
-   */
   uint64_t t1_initial_us;
 } ccsds_fop1_status_t;
 
@@ -5620,9 +5416,6 @@ typedef struct {
  * pointer to it is the handle (LNK-020, CABI-031, CABI-032). The words are the library's.
  */
 typedef struct {
-  /**
-   * The slot of [`handle`]: the tag, then the state.
-   */
   uint64_t words[CCSDS_ACCESS_GENERATOR_WORDS];
 } ccsds_access_generator_t;
 
@@ -5635,9 +5428,6 @@ typedef struct {
  * hold any value (CABI-040; OI-92).
  */
 typedef struct {
-  /**
-   * `CCSDS_LINK_PROTOCOL_*`.
-   */
   uint32_t protocol;
   /**
    * The Virtual Channel Identifier: 0 to 7 for TM, 0 to 63 for TC, AOS, and USLP.
@@ -5655,9 +5445,6 @@ typedef struct {
    * USLP: the MAP ID, 0 to 15 (732.1 §4.1.2.7).
    */
   uint8_t uslp_map;
-  /**
-   * USLP: `CCSDS_LINK_QOS_*`.
-   */
   uint32_t uslp_qos;
 } ccsds_link_channel_t;
 
@@ -5668,9 +5455,6 @@ typedef struct {
  * read is ignored (OI-92).
  */
 typedef struct {
-  /**
-   * The protocol and the channel (TM, AOS, or USLP).
-   */
   ccsds_link_channel_t channel;
   /**
    * The octets of the data field, header included (TM data field, AOS `VCA_SDU`, USLP
@@ -5693,9 +5477,6 @@ typedef struct {
  * ignored.
  */
 typedef struct {
-  /**
-   * `CCSDS_ACCESS_GENERATOR_INPUT_*`.
-   */
   uint32_t kind;
   /**
    * For `SUBMIT_SDU`: the SDU, read once and copied (API-060). `data` is checked on every kind and must not overlap
@@ -5706,9 +5487,6 @@ typedef struct {
    * The octets at `data`.
    */
   size_t data_len;
-  /**
-   * For `RECONFIGURE`: the new configuration.
-   */
   ccsds_access_generator_config_t config;
 } ccsds_access_generator_input_t;
 
@@ -5717,17 +5495,8 @@ typedef struct {
  * 0.
  */
 typedef struct {
-  /**
-   * `CCSDS_ACCESS_GENERATOR_ACTION_*`.
-   */
   uint32_t kind;
-  /**
-   * For `DATA_FIELD`: the VCID.
-   */
   uint8_t vc_id;
-  /**
-   * For `DATA_FIELD`: where the field is in `out`.
-   */
   ccsds_range_t field;
   /**
    * For `DATA_FIELD`: 1 when the field has a Last Valid Octet Pointer (USLP), else 0.
@@ -5741,13 +5510,7 @@ typedef struct {
    * For `DATA_FIELD`: 1 when the field has a MAP and `QoS` (USLP), else 0.
    */
   uint8_t route_present;
-  /**
-   * For `DATA_FIELD` with a route: the MAP ID.
-   */
   uint8_t map_id;
-  /**
-   * For `DATA_FIELD` with a route: `CCSDS_LINK_QOS_*`.
-   */
   uint32_t qos;
   /**
    * For `DISCARDED`: the octets discarded.
@@ -5788,29 +5551,17 @@ typedef struct {
  * A read-only snapshot of an `AccessGenerator` (API-056, LNK-002).
  */
 typedef struct {
-  /**
-   * SDUs taken.
-   */
   uint64_t sdus_in;
-  /**
-   * Data fields given out.
-   */
   uint64_t fields_out;
   /**
    * SDUs refused as invalid (LNK-020).
    */
   uint64_t refused;
-  /**
-   * SDUs refused with `CCSDS_ERR_WOULD_BLOCK`.
-   */
   uint64_t would_block;
   /**
    * Octets discarded by a reconfiguration (LNK-003).
    */
   uint64_t discarded_octets;
-  /**
-   * The SDU queue.
-   */
   ccsds_link_occupancy_t queue;
 } ccsds_access_generator_status_t;
 
@@ -5819,9 +5570,6 @@ typedef struct {
  * pointer to it is the handle (LNK-021, CABI-031, CABI-032). The words are the library's.
  */
 typedef struct {
-  /**
-   * The slot of [`handle`]: the tag, then the state.
-   */
   uint64_t words[CCSDS_BITSTREAM_GENERATOR_WORDS];
 } ccsds_bitstream_generator_t;
 
@@ -5832,9 +5580,6 @@ typedef struct {
  * read is ignored (OI-92).
  */
 typedef struct {
-  /**
-   * The protocol (AOS) and the channel.
-   */
   ccsds_link_channel_t channel;
   /**
    * The octets of the `B_PDU`, header included; its zone holds 1 to 2 047 octets.
@@ -5851,9 +5596,6 @@ typedef struct {
  * is ignored.
  */
 typedef struct {
-  /**
-   * `CCSDS_BITSTREAM_GENERATOR_INPUT_*`.
-   */
   uint32_t kind;
   /**
    * For `SUBMIT_BITS`: the bits, most significant first and left-aligned, read once and
@@ -5869,9 +5611,6 @@ typedef struct {
    * For `SUBMIT_BITS`: how many bits of `data` to take, at least 1.
    */
   size_t bit_len;
-  /**
-   * For `RECONFIGURE`: the new configuration.
-   */
   ccsds_bitstream_generator_config_t config;
 } ccsds_bitstream_generator_input_t;
 
@@ -5880,21 +5619,9 @@ typedef struct {
  * is 0.
  */
 typedef struct {
-  /**
-   * `CCSDS_BITSTREAM_GENERATOR_ACTION_*`.
-   */
   uint32_t kind;
-  /**
-   * For `DATA_FIELD`: the VCID.
-   */
   uint8_t vc_id;
-  /**
-   * For `DATA_FIELD`: where the `B_PDU` is in `out`.
-   */
   ccsds_range_t field;
-  /**
-   * For `DATA_FIELD`: the raw Bitstream Data Pointer.
-   */
   uint16_t pointer;
   /**
    * For `DISCARDED`: the octets discarded.
@@ -5920,25 +5647,13 @@ typedef struct {
  * A read-only snapshot of a `BitstreamGenerator` (API-056, LNK-002).
  */
 typedef struct {
-  /**
-   * Submissions taken.
-   */
   uint64_t submissions;
-  /**
-   * `B_PDUs` given out, idle ones included.
-   */
   uint64_t fields_out;
   /**
    * Idle `B_PDUs` given out: no bit was queued.
    */
   uint64_t idle_fields;
-  /**
-   * Submissions refused as invalid.
-   */
   uint64_t refused;
-  /**
-   * Submissions refused with `CCSDS_ERR_WOULD_BLOCK`.
-   */
   uint64_t would_block;
   /**
    * Octets discarded by a reconfiguration (LNK-003).
@@ -5955,9 +5670,6 @@ typedef struct {
  * to it is the handle (LNK-044, CABI-031, CABI-032). The words are the library's.
  */
 typedef struct {
-  /**
-   * The slot of [`handle`]: the tag, then the state.
-   */
   uint64_t words[CCSDS_CLTU_PACKER_WORDS];
 } ccsds_cltu_packer_t;
 
@@ -5990,9 +5702,6 @@ typedef struct {
  * ignored.
  */
 typedef struct {
-  /**
-   * `CCSDS_CLTU_PACKER_INPUT_*`.
-   */
   uint32_t kind;
   /**
    * For `ADD_FRAME`: the whole frame, FECF included, read once and copied (API-060). `data`
@@ -6018,9 +5727,6 @@ typedef struct {
    * For `ADD_FRAME`: 1 for a truncated USLP frame (732.1 Annex D), else 0.
    */
   uint8_t truncated;
-  /**
-   * For `RECONFIGURE`: the new configuration.
-   */
   ccsds_cltu_packer_config_t config;
 } ccsds_cltu_packer_input_t;
 
@@ -6028,17 +5734,11 @@ typedef struct {
  * One action of a `CltuPacker` (API-057, API-061). A field that the kind does not use is 0.
  */
 typedef struct {
-  /**
-   * `CCSDS_CLTU_PACKER_ACTION_*`.
-   */
   uint32_t kind;
   /**
    * For `DATA_UNIT`: where the frames are in `out`, one after the other.
    */
   ccsds_range_t unit;
-  /**
-   * For `DATA_UNIT`: how many frames the unit holds.
-   */
   size_t frames;
   /**
    * For `DATA_UNIT`: the Repetitions parameter to request, 1 for the expedited service.
@@ -6072,17 +5772,8 @@ typedef struct {
  * A read-only snapshot of a `CltuPacker` (API-056, LNK-002).
  */
 typedef struct {
-  /**
-   * Frames taken.
-   */
   uint64_t frames_in;
-  /**
-   * Data units returned.
-   */
   uint64_t units_out;
-  /**
-   * Frames refused as invalid.
-   */
   uint64_t refused;
   /**
    * Octets discarded by `RECONFIGURE` (LNK-003).
@@ -6099,9 +5790,6 @@ typedef struct {
  * pointer to it is the handle (LNK-060, CABI-031, CABI-032). The words are the library's.
  */
 typedef struct {
-  /**
-   * The slot of [`handle`]: the tag, then the state.
-   */
   uint64_t words[CCSDS_PACKET_EXTRACTOR_WORDS];
 } ccsds_packet_extractor_t;
 
@@ -6144,9 +5832,6 @@ typedef struct {
  * ignored.
  */
 typedef struct {
-  /**
-   * `CCSDS_PACKET_EXTRACTOR_INPUT_*`.
-   */
   uint32_t kind;
   /**
    * For `DATA_FIELD`: the data field as the `FrameReceiver` delivers it, read once and copied
@@ -6171,9 +5856,6 @@ typedef struct {
    * For `DATA_FIELD`: 1 when a frame gap was flagged on this field (LNK-051, LNK-061).
    */
   uint8_t gap;
-  /**
-   * For `RECONFIGURE`: the new configuration.
-   */
   ccsds_packet_extractor_config_t config;
 } ccsds_packet_extractor_input_t;
 
@@ -6182,18 +5864,12 @@ typedef struct {
  * 0.
  */
 typedef struct {
-  /**
-   * `CCSDS_PACKET_EXTRACTOR_ACTION_*`.
-   */
   uint32_t kind;
   /**
    * For `PACKETS`: where the run of complete packets is in `out`, each as long as its own
    * length field says; for `INCOMPLETE_PACKET`: where the packet is.
    */
   ccsds_range_t packets;
-  /**
-   * For `PACKETS`: how many packets the run holds.
-   */
   size_t count;
   /**
    * For `INCOMPLETE_PACKET`: the Packet Version Number in the header.
@@ -6203,9 +5879,6 @@ typedef struct {
    * For `DISCARDED`: the octets of the partial packet.
    */
   size_t octets;
-  /**
-   * For `ERROR`: `CCSDS_PACKET_EXTRACTOR_ERROR_*`.
-   */
   uint32_t error;
 } ccsds_packet_extractor_action_t;
 
@@ -6227,17 +5900,8 @@ typedef struct {
  * A read-only snapshot of a `PacketExtractor` (API-056, LNK-002).
  */
 typedef struct {
-  /**
-   * Data fields taken.
-   */
   uint64_t fields_in;
-  /**
-   * Packets returned, incomplete ones included.
-   */
   uint64_t packets_out;
-  /**
-   * Packets returned flagged incomplete.
-   */
   uint64_t incomplete_out;
   /**
    * Idle packets seen, whether delivered or dropped (LNK-063).
@@ -6274,9 +5938,6 @@ typedef struct {
  * pointer to it is the handle (LNK-010, CABI-031, CABI-032). The words are the library's.
  */
 typedef struct {
-  /**
-   * The slot of [`handle`]: the tag, then the state.
-   */
   uint64_t words[CCSDS_PACKET_GENERATOR_WORDS];
 } ccsds_packet_generator_t;
 
@@ -6288,9 +5949,6 @@ typedef struct {
  * read is ignored (OI-92).
  */
 typedef struct {
-  /**
-   * The protocol and the channel (TM, AOS, or USLP).
-   */
   ccsds_link_channel_t channel;
   /**
    * The octets of the data field, header included (TM data field, AOS `M_PDU`, USLP TFDF),
@@ -6333,9 +5991,6 @@ typedef struct {
  * ignored.
  */
 typedef struct {
-  /**
-   * `CCSDS_PACKET_GENERATOR_INPUT_*`.
-   */
   uint32_t kind;
   /**
    * For `SUBMIT_PACKET`: the packet, read once and copied (API-060). `data` is checked on
@@ -6346,9 +6001,6 @@ typedef struct {
    * The octets at `data`.
    */
   size_t data_len;
-  /**
-   * For `RECONFIGURE`: the new configuration.
-   */
   ccsds_packet_generator_config_t config;
 } ccsds_packet_generator_input_t;
 
@@ -6357,17 +6009,8 @@ typedef struct {
  * 0.
  */
 typedef struct {
-  /**
-   * `CCSDS_PACKET_GENERATOR_ACTION_*`.
-   */
   uint32_t kind;
-  /**
-   * For `DATA_FIELD`: the VCID.
-   */
   uint8_t vc_id;
-  /**
-   * For `DATA_FIELD`: where the field is in `out`.
-   */
   ccsds_range_t field;
   /**
    * For `DATA_FIELD`: the raw First Header Pointer of the field.
@@ -6377,13 +6020,7 @@ typedef struct {
    * For `DATA_FIELD`: 1 when the field has a MAP and `QoS` (USLP), else 0.
    */
   uint8_t route_present;
-  /**
-   * For `DATA_FIELD` with a route: the MAP ID.
-   */
   uint8_t map_id;
-  /**
-   * For `DATA_FIELD` with a route: `CCSDS_LINK_QOS_*`.
-   */
   uint32_t qos;
   /**
    * For `DISCARDED`: the octets discarded.
@@ -6409,13 +6046,7 @@ typedef struct {
  * A read-only snapshot of a `PacketGenerator` (API-056, LNK-002).
  */
 typedef struct {
-  /**
-   * Packets taken.
-   */
   uint64_t packets_in;
-  /**
-   * Data fields given out, idle fields included.
-   */
   uint64_t fields_out;
   /**
    * Idle packets generated to complete a field (LNK-013).
@@ -6437,13 +6068,7 @@ typedef struct {
    * Octets discarded by a reconfiguration (LNK-003).
    */
   uint64_t discarded_octets;
-  /**
-   * The packet queue.
-   */
   ccsds_link_occupancy_t queue;
-  /**
-   * The field being assembled.
-   */
   ccsds_link_occupancy_t field;
 } ccsds_packet_generator_status_t;
 
@@ -6452,9 +6077,6 @@ typedef struct {
  * to it is the handle (LNK-030, CABI-031, CABI-032). The words are the library's.
  */
 typedef struct {
-  /**
-   * The slot of [`handle`]: the tag, then the state.
-   */
   uint64_t words[CCSDS_CHANNEL_MUX_WORDS];
 } ccsds_channel_mux_t;
 
@@ -6537,9 +6159,6 @@ typedef struct {
  * read is ignored (OI-92).
  */
 typedef struct {
-  /**
-   * `CCSDS_LINK_PROTOCOL_*`: TM, AOS, or USLP.
-   */
   uint32_t protocol;
   /**
    * The Spacecraft Identifier: 10 bits for TM and AOS (8 bits in the AOS Issue 4 edition), 16
@@ -6624,9 +6243,6 @@ typedef struct {
  * ignored.
  */
 typedef struct {
-  /**
-   * `CCSDS_CHANNEL_MUX_INPUT_*`.
-   */
   uint32_t kind;
   /**
    * For `OFFER`, `SET_FSH`, and `SET_INSERT`: the octets, read once and copied (API-060).
@@ -6643,9 +6259,6 @@ typedef struct {
    * `CCSDS_LINK_SCOPE_VIRTUAL_CHANNEL`: the VCID of the slot.
    */
   uint8_t vc_id;
-  /**
-   * For `SET_OCF` and `SET_FSH`: `CCSDS_LINK_SCOPE_*`.
-   */
   uint32_t scope;
   /**
    * For `SET_OCF`: the new OCF as a big-endian word.
@@ -6656,9 +6269,6 @@ typedef struct {
    * (required on a TM VC of Packets, refused on a VC of `VCA_SDU`s, ignored by AOS and USLP).
    */
   uint8_t pointer_present;
-  /**
-   * For `OFFER`: the raw First Header Pointer (TM).
-   */
   uint16_t pointer;
   /**
    * For `OFFER`: 1 when the field names its MAP and `QoS` (USLP), else 0.
@@ -6668,9 +6278,6 @@ typedef struct {
    * For `OFFER` with a route: the MAP ID, which must be the VC's.
    */
   uint8_t map_id;
-  /**
-   * For `OFFER` with a route: `CCSDS_LINK_QOS_*`.
-   */
   uint32_t qos;
   /**
    * For `OFFER`: 1 when the field carries a COP-1 block (a USLP VC with COP-1 in effect;
@@ -6691,9 +6298,6 @@ typedef struct {
    * `cop_bypass` 1: 732.1 Table 4-1).
    */
   uint8_t cop_protocol_control;
-  /**
-   * For `RECONFIGURE`: the new configuration.
-   */
   ccsds_channel_mux_config_t config;
 } ccsds_channel_mux_input_t;
 
@@ -6701,17 +6305,8 @@ typedef struct {
  * One action of a `ChannelMux` (API-057, API-061). A field that the kind does not use is 0.
  */
 typedef struct {
-  /**
-   * `CCSDS_CHANNEL_MUX_ACTION_*`.
-   */
   uint32_t kind;
-  /**
-   * For `TRANSMIT`: `CCSDS_LINK_FRAME_CLASS_*`.
-   */
   uint32_t class_;
-  /**
-   * For `TRANSMIT`: the VCID of the frame.
-   */
   uint8_t vc_id;
   /**
    * For `TRANSMIT`: the whole frame in `out`; the Security Header and Trailer, the FHEC, and
@@ -6726,9 +6321,6 @@ typedef struct {
    * For `TRANSMIT`: the data field, which the SDLS hook protects.
    */
   ccsds_range_t data;
-  /**
-   * For `TRANSMIT`: the Security Trailer.
-   */
   ccsds_range_t security_trailer;
   /**
    * For `DISCARDED`: the octets discarded.
@@ -6754,21 +6346,9 @@ typedef struct {
  * A read-only snapshot of a `ChannelMux` (API-056, LNK-002).
  */
 typedef struct {
-  /**
-   * Frames built, OID frames included.
-   */
   uint64_t frames_out;
-  /**
-   * OID frames built.
-   */
   uint64_t oid_frames;
-  /**
-   * Fields accepted.
-   */
   uint64_t offers;
-  /**
-   * Fields refused as invalid.
-   */
   uint64_t refused;
   /**
    * Fields refused with `CCSDS_ERR_WOULD_BLOCK` (LNK-076).
@@ -6782,9 +6362,6 @@ typedef struct {
    * Octets discarded by a reconfiguration (LNK-003).
    */
   uint64_t discarded_octets;
-  /**
-   * The offered fields.
-   */
   ccsds_link_occupancy_t slots;
 } ccsds_channel_mux_status_t;
 
@@ -6793,9 +6370,6 @@ typedef struct {
  * pointer to it is the handle (LNK-070, CABI-031, CABI-032). The words are the library's.
  */
 typedef struct {
-  /**
-   * The slot of [`handle`]: the tag, then the state.
-   */
   uint64_t words[CCSDS_MAP_REASSEMBLER_WORDS];
 } ccsds_map_reassembler_t;
 
@@ -6812,9 +6386,6 @@ typedef struct {
    * The MAP ID: 0 to 63 on TC, 0 to 15 on USLP.
    */
   uint8_t map_id;
-  /**
-   * `CCSDS_MAP_SERVICE_PACKETS`, `SDU`, or `OCTET_STREAM`.
-   */
   uint32_t service;
   /**
    * The longest SDU or packet of the MAP in octets (LNK-073), from 1 to
@@ -6844,9 +6415,6 @@ typedef struct {
    * The entries of `maps` in use, 1 to `CCSDS_LINK_MAX_MAP_CHANNELS`.
    */
   size_t map_count;
-  /**
-   * The MAPs; the first `map_count` are read.
-   */
   ccsds_map_reassembler_map_t maps[CCSDS_LINK_MAX_MAP_CHANNELS];
 } ccsds_map_reassembler_config_t;
 
@@ -6855,9 +6423,6 @@ typedef struct {
  * ignored.
  */
 typedef struct {
-  /**
-   * `CCSDS_MAP_REASSEMBLER_INPUT_*`.
-   */
   uint32_t kind;
   /**
    * For `FDU`: the Frame Data Field with its Segment Header (TC) or the TFDF (USLP), read
@@ -6869,21 +6434,12 @@ typedef struct {
    * The octets at `data`.
    */
   size_t data_len;
-  /**
-   * For `FDU`: the VCID of the frame.
-   */
   uint8_t vc_id;
-  /**
-   * For `FDU`, USLP: the MAP ID of the frame.
-   */
   uint8_t map_id;
   /**
    * For `FDU`, USLP: 1 when a frame gap was flagged on the field (LNK-051), else 0.
    */
   uint8_t gap;
-  /**
-   * For `RECONFIGURE`: the new configuration.
-   */
   ccsds_map_reassembler_config_t config;
 } ccsds_map_reassembler_input_t;
 
@@ -6891,13 +6447,7 @@ typedef struct {
  * One action of a `MapReassembler` (API-057, API-061). A field that the kind does not use is 0.
  */
 typedef struct {
-  /**
-   * `CCSDS_MAP_REASSEMBLER_ACTION_*`.
-   */
   uint32_t kind;
-  /**
-   * For `EVENT`: `CCSDS_MAP_REASSEMBLY_EVENT_*`.
-   */
   uint32_t event;
   /**
    * For every kind but `DISCARDED`: the VCID.
@@ -6912,9 +6462,6 @@ typedef struct {
    * packet is as long as its own length field says.
    */
   ccsds_range_t data;
-  /**
-   * For `PACKETS`: how many packets the run holds.
-   */
   size_t count;
   /**
    * For `STREAM_DATA`: 1 when a gap was flagged on the field that carried the octets.
@@ -6944,33 +6491,12 @@ typedef struct {
  * A read-only snapshot of a `MapReassembler` (API-056, LNK-002).
  */
 typedef struct {
-  /**
-   * FDUs taken.
-   */
   uint64_t fdus_in;
-  /**
-   * SDUs and packets delivered (a run counts each packet).
-   */
   uint64_t delivered;
-  /**
-   * FDUs refused as unreadable.
-   */
   uint64_t refused;
-  /**
-   * Events `GAP_DISCARD`.
-   */
   uint64_t gap_discards;
-  /**
-   * Events `SEQUENCE_VIOLATION`.
-   */
   uint64_t sequence_violations;
-  /**
-   * Events `UNKNOWN_MAP`.
-   */
   uint64_t unknown_maps;
-  /**
-   * Events `SDU_TOO_LONG`.
-   */
   uint64_t sdus_too_long;
   /**
    * Octets of partial SDUs discarded by an event or `RECONFIGURE` (LNK-003).
@@ -6987,9 +6513,6 @@ typedef struct {
  * pointer to it is the handle (LNK-050, CABI-031, CABI-032). The words are the library's.
  */
 typedef struct {
-  /**
-   * The slot of [`handle`]: the tag, then the state.
-   */
   uint64_t words[CCSDS_FRAME_RECEIVER_WORDS];
 } ccsds_frame_receiver_t;
 
@@ -7032,9 +6555,6 @@ typedef struct {
  * read is ignored (OI-92).
  */
 typedef struct {
-  /**
-   * `CCSDS_LINK_PROTOCOL_*`: TM, TC, AOS, or USLP.
-   */
   uint32_t protocol;
   /**
    * The octets of a frame of the physical channel; the most, where frames vary in length (TC,
@@ -7053,9 +6573,6 @@ typedef struct {
    * TM, USLP: `CCSDS_LINK_SERVICE_*` of the OCF (132.0 §3.5–3.9, 732.1 §3.11.2.4).
    */
   uint32_t ocf_service;
-  /**
-   * TM: `CCSDS_LINK_SERVICE_*` of the Secondary Header.
-   */
   uint32_t fsh_service;
   /**
    * AOS, USLP: the octets of the Insert Zone, 0 for none.
@@ -7088,9 +6605,6 @@ typedef struct {
  * ignored.
  */
 typedef struct {
-  /**
-   * `CCSDS_FRAME_RECEIVER_INPUT_*`.
-   */
   uint32_t kind;
   /**
    * For `FRAME` and `RAW_FRAME`: the frame, read once and copied (API-060). `data` is checked
@@ -7106,9 +6620,6 @@ typedef struct {
    * `_SECURITY`.
    */
   uint32_t reason;
-  /**
-   * For `RECONFIGURE`: the new configuration.
-   */
   ccsds_frame_receiver_config_t config;
 } ccsds_frame_receiver_input_t;
 
@@ -7116,17 +6627,11 @@ typedef struct {
  * One action of a `FrameReceiver` (API-057, API-061). A field that the kind does not use is 0.
  */
 typedef struct {
-  /**
-   * `CCSDS_FRAME_RECEIVER_ACTION_*`.
-   */
   uint32_t kind;
   /**
    * For the actions about a channel: `CCSDS_LINK_SCOPE_*`.
    */
   uint32_t scope;
-  /**
-   * For `FRAME_DISCARDED`: `CCSDS_LINK_DISCARD_*`.
-   */
   uint32_t reason;
   /**
    * For `FRAME_DISCARDED`: 1 when `vc_id` is the VC the engine read from the frame.
@@ -7140,9 +6645,6 @@ typedef struct {
    * For `FRAME_DISCARDED`: 1 when `map_id` is the MAP of the frame (USLP).
    */
   uint8_t map_present;
-  /**
-   * For `FRAME_DISCARDED`: the MAP ID.
-   */
   uint8_t map_id;
   /**
    * 1 when `replay` is the Replay Flag of an AOS frame (LNK-054).
@@ -7156,9 +6658,6 @@ typedef struct {
    * For `DATA_FIELD`: 1 when `pointer` is the First Header Pointer of a TM frame header.
    */
   uint8_t pointer_present;
-  /**
-   * For `DATA_FIELD`: the First Header Pointer.
-   */
   uint16_t pointer;
   /**
    * For `DATA_FIELD`: 1 when a gap or discontinuity was detected for the VC since the last
@@ -7177,9 +6676,6 @@ typedef struct {
    * For `OCF`: the 32 bits of the OCF as a big-endian word; `ccsds_ocf_*` classifies it.
    */
   uint32_t ocf;
-  /**
-   * For `FRAME_GAP`: the number of frames missing.
-   */
   uint64_t missing;
   /**
    * The delivered octets in `out`: the data field, the FSH, the Insert Zone, or the frame.
@@ -7205,9 +6701,6 @@ typedef struct {
  * A read-only snapshot of a `FrameReceiver` (API-056, LNK-002).
  */
 typedef struct {
-  /**
-   * Frames taken and processed, discarded ones included.
-   */
   uint64_t frames_in;
   /**
    * Raw frames taken (LNK-079).
@@ -7260,9 +6753,6 @@ typedef struct {
  * pointer to it is the handle (LNK-040, CABI-031, CABI-032). The words are the library's.
  */
 typedef struct {
-  /**
-   * The slot of [`handle`]: the tag, then the state.
-   */
   uint64_t words[CCSDS_MAP_SEGMENTER_WORDS];
 } ccsds_map_segmenter_t;
 
@@ -7347,9 +6837,6 @@ typedef struct {
    * `CCSDS_LINK_MAX_MAP_CHANNELS`.
    */
   size_t map_count;
-  /**
-   * The MAPs; the first `map_count` are read.
-   */
   ccsds_map_segmenter_map_t maps[CCSDS_LINK_MAX_MAP_CHANNELS];
 } ccsds_map_segmenter_config_t;
 
@@ -7358,9 +6845,6 @@ typedef struct {
  * ignored.
  */
 typedef struct {
-  /**
-   * `CCSDS_MAP_SEGMENTER_INPUT_*`.
-   */
   uint32_t kind;
   /**
    * For `SUBMIT_*`: the packet, SDU, or octets, read once and copied (API-060). `data` is
@@ -7385,9 +6869,6 @@ typedef struct {
    * for `RequestBd`.
    */
   uint32_t qos;
-  /**
-   * For `RECONFIGURE`: the new configuration.
-   */
   ccsds_map_segmenter_config_t config;
 } ccsds_map_segmenter_input_t;
 
@@ -7395,33 +6876,15 @@ typedef struct {
  * One action of a `MapSegmenter` (API-057, API-061). A field that the kind does not use is 0.
  */
 typedef struct {
-  /**
-   * `CCSDS_MAP_SEGMENTER_ACTION_*`.
-   */
   uint32_t kind;
-  /**
-   * For `FDU`: the handle of the request.
-   */
   uint32_t handle;
-  /**
-   * For `FDU`: the VCID of the segmenter.
-   */
   uint8_t vc_id;
   /**
    * For `FDU`: 1 when the FDU has a MAP ID, 0 on a TC VC without a Segment Header.
    */
   uint8_t map_present;
-  /**
-   * For `FDU`: the MAP ID.
-   */
   uint8_t map_id;
-  /**
-   * For `FDU`: `CCSDS_LINK_QOS_*` of the request.
-   */
   uint32_t qos;
-  /**
-   * For `FDU`: `CCSDS_MAP_FRAMING_*`.
-   */
   uint32_t framing;
   /**
    * For `FDU`: where the FDU or TFDF is in `out`, its header included.
@@ -7455,13 +6918,7 @@ typedef struct {
    * Packets, SDUs, and runs of stream octets taken.
    */
   uint64_t submitted;
-  /**
-   * FDUs and TFDFs handed out.
-   */
   uint64_t fdus_out;
-  /**
-   * Inputs refused as invalid.
-   */
   uint64_t refused;
   /**
    * Inputs refused with `WouldBlock` (LNK-015).
@@ -7481,13 +6938,7 @@ typedef struct {
  * The sender-chosen Primary Header fields of a packet (133.0 §4.1.3; SPP-001…003).
  */
 typedef struct {
-  /**
-   * `CCSDS_SPP_TELEMETRY` or `CCSDS_SPP_TELECOMMAND`.
-   */
   uint8_t packet_type;
-  /**
-   * Sequence Flags, `CCSDS_SPP_SEQ_*`.
-   */
   uint8_t sequence_flags;
   /**
    * APID, 0 to 2047.
@@ -7504,17 +6955,8 @@ typedef struct {
  * input (133.0 §4.1; SPP-001…004, API-010, API-014, CABI-012).
  */
 typedef struct {
-  /**
-   * The Primary Header fields.
-   */
   ccsds_spp_fields_t fields;
-  /**
-   * Secondary Header Flag.
-   */
   bool secondary_header_flag;
-  /**
-   * APID 2047: an Idle Packet.
-   */
   bool idle;
   /**
    * Lenient-mode anomaly flags, `CCSDS_SPP_ANOMALY_*`; 0 in strict mode (API-032).
@@ -7571,9 +7013,6 @@ typedef struct {
    * CUC: 1 to write P-field octet 2 even when no field needs it.
    */
   uint8_t octet2;
-  /**
-   * CDS: `CCSDS_TIME_CDS_DAY_16` or `_24`.
-   */
   uint8_t day_len;
   /**
    * CDS: `CCSDS_TIME_CDS_SUBMS_NONE`, `_MICROS`, or `_PICOS`.
@@ -7605,9 +7044,6 @@ typedef struct {
  * How the Packet Data Field of an APID begins (133.0 §4.1.4.2; SPP-007, SPP-008).
  */
 typedef struct {
-  /**
-   * `CCSDS_SPP_SECONDARY_ABSENT`, `_OPAQUE`, or `_TIME`.
-   */
   uint32_t kind;
   /**
    * `_OPAQUE`: the secondary header length, at least 1.
@@ -7632,21 +7068,12 @@ typedef struct {
  * TIME-010…033). Fields that do not apply are ignored on input and 0 on output.
  */
 typedef struct {
-  /**
-   * CUC: count of basic time units.
-   */
   uint64_t coarse;
   /**
    * CCS: subsecond value, two decimal digits per subsecond octet.
    */
   uint64_t subsecond;
-  /**
-   * CDS: day segment.
-   */
   uint32_t day;
-  /**
-   * CDS: milliseconds of day, at most 86 400 999.
-   */
   uint32_t ms_of_day;
   /**
    * CDS: microseconds (at most 999) or picoseconds (at most 999 999 999) of millisecond.
@@ -7656,9 +7083,6 @@ typedef struct {
    * CCS: year, 1 to 9999.
    */
   uint16_t year;
-  /**
-   * CCS, day-of-year variation: day of year.
-   */
   uint16_t day_of_year;
   /**
    * CUC: fine time, left-aligned as on the wire; octets from `fine_len` on are 0.
@@ -7676,9 +7100,6 @@ typedef struct {
    * CCS, month-day variation: month, 1 to 12.
    */
   uint8_t month;
-  /**
-   * CCS, month-day variation: day of month.
-   */
   uint8_t day_of_month;
   /**
    * CCS: hour, 0 to 23.
@@ -7696,9 +7117,6 @@ typedef struct {
    * Agency-defined: number of T-field octets in `tfield`.
    */
   uint8_t tfield_len;
-  /**
-   * Agency-defined: the T-field.
-   */
   uint8_t tfield[16];
 } ccsds_time_value_t;
 
@@ -7743,9 +7161,6 @@ typedef struct {
    * The range of the Packet Secondary Header: always 6; length 0 when absent.
    */
   ccsds_range_t secondary_header;
-  /**
-   * The range of the User Data Field.
-   */
   ccsds_range_t user_data;
   /**
    * The range of the Ancillary Data Field: the secondary header after the time code; its length is without a time code, the whole secondary header.
@@ -7768,9 +7183,6 @@ typedef struct {
  * The words are the library's: a C caller never reads or writes them.
  */
 typedef struct {
-  /**
-   * The slot of [`handle`]: the tag, then the state.
-   */
   uint64_t words[CCSDS_SPP_TRACKER_WORDS];
 } ccsds_spp_tracker_t;
 
@@ -7788,13 +7200,7 @@ typedef struct {
  * What a tracked count says about continuity (CMN-031, SPP-011).
  */
 typedef struct {
-  /**
-   * `CCSDS_SPP_TRACK_*`.
-   */
   uint32_t continuity;
-  /**
-   * For `CCSDS_SPP_TRACK_GAP`: counts skipped.
-   */
   uint64_t missing;
 } ccsds_spp_tracked_t;
 
@@ -7805,9 +7211,6 @@ typedef struct {
  * The words are the library's: a C caller never reads or writes them.
  */
 typedef struct {
-  /**
-   * The slot of [`handle`]: the tag, then the state.
-   */
   uint64_t words[CCSDS_SPP_SEGMENTER_WORDS];
 } ccsds_spp_segmenter_t;
 
@@ -7815,13 +7218,7 @@ typedef struct {
  * Configuration of a segmenter (133.0 §4.1.3.4.2; SPP-013).
  */
 typedef struct {
-  /**
-   * `CCSDS_SPP_TELEMETRY` or `CCSDS_SPP_TELECOMMAND`.
-   */
   uint8_t packet_type;
-  /**
-   * APID of every segment; not 2047.
-   */
   uint16_t apid;
   /**
    * Largest User Data Field of one segment, at least 1.
@@ -7836,9 +7233,6 @@ typedef struct {
  * The words are the library's: a C caller never reads or writes them.
  */
 typedef struct {
-  /**
-   * The slot of [`handle`]: the tag, then the state.
-   */
   uint64_t words[CCSDS_SPP_REASSEMBLER_WORDS];
 } ccsds_spp_reassembler_t;
 
@@ -7854,9 +7248,6 @@ typedef struct {
    * For a `discarded` that is not `_NONE`: the octets of user data the partial SDU held.
    */
   size_t discarded_octets;
-  /**
-   * `CCSDS_SPP_REASSEMBLY_*`.
-   */
   uint32_t status;
   /**
    * For `CCSDS_SPP_REASSEMBLY_DROPPED`: `CCSDS_SPP_DISCARD_ORPHAN` or `_OVERFLOW`.
@@ -7897,9 +7288,6 @@ typedef struct {
  * pointer to it is the handle (SYNC-007, CABI-031, CABI-032). The words are the library's.
  */
 typedef struct {
-  /**
-   * The slot of [`handle`]: the tag, then the state.
-   */
   uint64_t words[CCSDS_SYNC_SEARCH_WORDS];
 } ccsds_sync_search_t;
 
@@ -7908,9 +7296,6 @@ typedef struct {
  * ignored.
  */
 typedef struct {
-  /**
-   * `CCSDS_SYNC_SEARCH_INPUT_*`.
-   */
   uint32_t kind;
   /**
    * For `CHUNK`: the octets of the stream, read once (API-060). `data` is checked on every
@@ -7921,9 +7306,6 @@ typedef struct {
    * The octets at `data`, at most `CCSDS_SYNC_MAX_CHUNK_OCTETS`.
    */
   size_t data_len;
-  /**
-   * For `RECONFIGURE`: the new configuration.
-   */
   ccsds_sync_search_config_t config;
 } ccsds_sync_search_input_t;
 
@@ -7932,9 +7314,6 @@ typedef struct {
  * use is 0.
  */
 typedef struct {
-  /**
-   * `CCSDS_SYNC_SEARCH_ACTION_*`.
-   */
   uint32_t kind;
   /**
    * For `UNIT`: the ASM bits that differed, 0 up to the tolerance.
@@ -7970,17 +7349,11 @@ typedef struct {
  * A read-only snapshot of the search engine (SYNC-015, API-056).
  */
 typedef struct {
-  /**
-   * Units returned.
-   */
   uint64_t units_returned;
   /**
    * The sum of the `skipped_bits` of the units returned, saturating.
    */
   uint64_t skipped_bits_total;
-  /**
-   * `CCSDS_SYNC_SEARCH_STATE_*`.
-   */
   uint32_t state;
   /**
    * The complete octets of the unit being collected; 0 while searching.
@@ -8028,9 +7401,6 @@ typedef struct {
    * Spacecraft ID, 0 to 1023 (232.0 §4.1.2, Table 5-2).
    */
   uint16_t scid;
-  /**
-   * The physical channel.
-   */
   ccsds_tc_config_t pc;
 } ccsds_tc_mc_config_t;
 
@@ -8123,9 +7493,6 @@ typedef struct {
  * `set_vr_value` is read only with `CCSDS_TC_CONTROL_SET_VR`, and written as 0 otherwise.
  */
 typedef struct {
-  /**
-   * `CCSDS_TC_CONTROL_*`.
-   */
   uint8_t command;
   /**
    * The new V(R) of a Set V(R) command (232.0 §4.1.3.3.3).
@@ -8204,9 +7571,6 @@ typedef struct {
    * Lenient-mode anomaly flags, `CCSDS_TC_ANOMALY_*`; 0 in strict mode (API-032).
    */
   uint32_t anomalies;
-  /**
-   * Where each field lies in the input.
-   */
   ccsds_tc_layout_t layout;
 } ccsds_tc_frame_t;
 
@@ -8305,9 +7669,6 @@ typedef struct {
    * The User Data of a Type-D frame (232.0 §4.1.3.2); may be `NULL` with length 0.
    */
   const uint8_t *user_data;
-  /**
-   * Length of `user_data`.
-   */
   size_t user_data_len;
   /**
    * The Control Command of a Type-C frame, or `CCSDS_TC_CONTROL_NONE` (232.0 §4.1.3.3).
@@ -8383,9 +7744,6 @@ typedef struct {
    * Time code identification, octet 1 bits 1–3.
    */
   uint8_t time_code_id;
-  /**
-   * Whether the time code ID is one CCSDS reserves.
-   */
   bool reserved;
 } ccsds_time_pfield_t;
 
@@ -8411,21 +7769,12 @@ typedef struct {
    * Year, 1 to 9999.
    */
   uint16_t year;
-  /**
-   * Code B: day of year.
-   */
   uint16_t day_of_year;
   /**
    * `CCSDS_TIME_MONTH_DAY` (code A) or `CCSDS_TIME_DAY_OF_YEAR` (code B).
    */
   uint8_t variation;
-  /**
-   * Code A: month.
-   */
   uint8_t month;
-  /**
-   * Code A: day of month.
-   */
   uint8_t day;
   /**
    * Hour, 0 to 23.
@@ -8457,49 +7806,19 @@ typedef struct {
    * Which fields are present: `CCSDS_TIME_SUBSET_*` bits.
    */
   uint32_t present;
-  /**
-   * Decimal fraction of the second.
-   */
   uint64_t fraction;
-  /**
-   * Year.
-   */
   uint16_t year;
-  /**
-   * Day of year.
-   */
   uint16_t day_of_year;
   /**
    * `CCSDS_TIME_MONTH_DAY` (code A) or `CCSDS_TIME_DAY_OF_YEAR` (code B).
    */
   uint8_t variation;
-  /**
-   * Month.
-   */
   uint8_t month;
-  /**
-   * Day of month.
-   */
   uint8_t day;
-  /**
-   * Hour.
-   */
   uint8_t hour;
-  /**
-   * Minute.
-   */
   uint8_t minute;
-  /**
-   * Second.
-   */
   uint8_t second;
-  /**
-   * Number of fraction digits.
-   */
   uint8_t fraction_digits;
-  /**
-   * Whether the code ends with `Z`.
-   */
   bool utc;
 } ccsds_time_ascii_subset_t;
 
@@ -8512,13 +7831,7 @@ typedef struct {
    * The code: `CCSDS_TIME_CDS`, `_CCS`, or `_ASCII`, and for CDS and CCS its format.
    */
   ccsds_time_format_t format;
-  /**
-   * CDS and CCS: the value.
-   */
   ccsds_time_value_t value;
-  /**
-   * ASCII: the code.
-   */
   ccsds_time_ascii_t ascii;
 } ccsds_time_instant_t;
 
@@ -8552,9 +7865,6 @@ typedef struct {
    * Month, 1 to 12.
    */
   uint8_t month;
-  /**
-   * Day of month.
-   */
   uint8_t day;
 } ccsds_time_date_t;
 
@@ -8631,9 +7941,6 @@ typedef struct {
    * 1 for an `MC_OCF`, else 0 (132.0 §4.1.5.2, Table 5-2).
    */
   uint8_t ocf;
-  /**
-   * The physical channel.
-   */
   ccsds_tm_config_t pc;
 } ccsds_tm_mc_config_t;
 
@@ -8789,9 +8096,6 @@ typedef struct {
    * Lenient-mode anomaly flags, `CCSDS_TM_ANOMALY_*`; 0 in strict mode (TM-007, API-032).
    */
   uint32_t anomalies;
-  /**
-   * Where each field lies in the input.
-   */
   ccsds_tm_layout_t layout;
 } ccsds_tm_frame_t;
 
@@ -8859,33 +8163,21 @@ typedef struct {
    * empty without a Secondary Header (132.0 §4.1.3.3).
    */
   const uint8_t *fsh_data;
-  /**
-   * Length of `fsh_data`.
-   */
   size_t fsh_data_len;
   /**
    * The Security Header, as a security hook filled it; empty without SDLS (132.0 §6.3.4).
    */
   const uint8_t *security_header;
-  /**
-   * Length of `security_header`.
-   */
   size_t security_header_len;
   /**
    * The Transfer Frame Data Field, filling it exactly (132.0 §4.1.4.2).
    */
   const uint8_t *data;
-  /**
-   * Length of `data`.
-   */
   size_t data_len;
   /**
    * The Security Trailer; empty without SDLS (132.0 §6.3.6).
    */
   const uint8_t *security_trailer;
-  /**
-   * Length of `security_trailer`.
-   */
   size_t security_trailer_len;
   /**
    * The Operational Control Field: `CCSDS_OCF_LEN` octets when the frame carries one, else
@@ -9158,9 +8450,6 @@ typedef struct {
    * Lenient-mode anomaly flags, `CCSDS_USLP_ANOMALY_*`; 0 in strict mode (API-032).
    */
   uint32_t anomalies;
-  /**
-   * Where each field lies in the input.
-   */
   ccsds_uslp_layout_t layout;
 } ccsds_uslp_frame_t;
 
@@ -9243,17 +8532,11 @@ typedef struct {
    * The Insert Zone, exactly the physical channel's `insert_zone_len` octets (§4.1.3).
    */
   const uint8_t *insert_zone;
-  /**
-   * Length of `insert_zone`.
-   */
   size_t insert_zone_len;
   /**
    * The Transfer Frame Data Zone (§4.1.4.3).
    */
   const uint8_t *tfdz;
-  /**
-   * Length of `tfdz`.
-   */
   size_t tfdz_len;
   /**
    * The Operational Control Field: `CCSDS_OCF_LEN` octets when the frame carries one, else

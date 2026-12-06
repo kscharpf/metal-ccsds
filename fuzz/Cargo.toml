@@ -33,7 +33,6 @@ libfuzzer-sys = "0.4.13"
 # Tooling lint profile (RS-017): assertions are how a fuzz target reports a failure.
 [lints.rust]
 unsafe_code = "deny"
-missing_docs = "deny"
 
 [lints.clippy]
 all = { level = "deny", priority = -1 }

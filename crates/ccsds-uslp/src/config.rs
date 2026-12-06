@@ -141,7 +141,6 @@ impl PhysicalChannel for PhysicalChannelConfig {
 /// Whether a Virtual Channel's frames carry an OCF (732.1 §4.1.5.3–4, Table 5-3).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum OcfUse {
-    /// No OCF: "Inclusion of OCF Allowed" or "Required" false.
     Absent,
     /// A variable-length VC whose frames may carry one, as the OCF Flag says ("Inclusion of OCF
     /// Allowed" true).
@@ -157,7 +156,6 @@ pub enum OcfUse {
 pub enum SecurityScope {
     /// For the whole VC (Table 6-2); [`SecurityLayout::NONE`] without SDLS.
     Vc(SecurityLayout),
-    /// Per MAP, by each [`MapConfig`] (Table 6-3).
     PerMap,
 }
 

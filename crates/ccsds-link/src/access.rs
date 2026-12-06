@@ -239,7 +239,6 @@ pub enum AccessInput<'a> {
 /// A data field the generator gives out, for the multiplexer's `Offer` (LNK-076, API-054).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct AccessField {
-    /// The VCID of the generator.
     pub vc: u8,
     /// Where the field is in the output area: the TM data field, the AOS `VCA_SDU`, the USLP
     /// TFDF (header and TFDZ).
@@ -247,7 +246,6 @@ pub struct AccessField {
     /// The raw Last Valid Octet Pointer of a USLP field (732.1 §4.1.4.2.4.5–6); `None` for TM and
     /// AOS.
     pub pointer: Option<u16>,
-    /// The MAP and `QoS` of the field (USLP).
     pub route: Option<Route>,
 }
 
@@ -269,13 +267,10 @@ pub type AccessActions = Actions<AccessOutput, ACCESS_GENERATOR_MAX_ACTIONS>;
 /// The read-only status of an `AccessGenerator`, for housekeeping telemetry (API-056, LNK-002).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub struct AccessStatus {
-    /// SDUs taken.
     pub sdus_in: Counter,
-    /// Data fields given out.
     pub fields_out: Counter,
     /// SDUs refused as invalid (LNK-020).
     pub refused: Counter,
-    /// SDUs refused with `WouldBlock`.
     pub would_block: Counter,
     /// Octets discarded by `Reconfigure` (LNK-003).
     pub discarded_octets: Counter,

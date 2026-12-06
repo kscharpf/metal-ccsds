@@ -242,15 +242,10 @@ impl RsCapability {
 pub enum InterleaveDepth {
     /// `I = 1` (no interleaving).
     I1,
-    /// `I = 2`.
     I2,
-    /// `I = 3`.
     I3,
-    /// `I = 4`.
     I4,
-    /// `I = 5`.
     I5,
-    /// `I = 8`.
     I8,
 }
 

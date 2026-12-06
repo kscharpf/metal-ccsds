@@ -30,8 +30,7 @@ serde_json = "1.0.154"
 # (RS-017, APP-104) in their own manifests.
 [workspace.lints.rust]
 unsafe_code = "forbid"
-missing_docs = "deny"
-unreachable_pub = "warn"
+unreachable_pub = "deny"
 
 [workspace.lints.clippy]
 all = { level = "deny", priority = -1 }

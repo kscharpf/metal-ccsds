@@ -41,7 +41,6 @@ impl Instant {
 impl Duration {
     /// Zero duration.
     pub const ZERO: Self = Self(0);
-    /// Largest duration.
     pub const MAX: Self = Self(u64::MAX);
 
     /// A duration of `micros` microseconds.
