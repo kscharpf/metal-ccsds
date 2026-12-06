@@ -53,7 +53,7 @@ assert_eq!(actions.len(), 1); // Deliver: the FDU is in `out`
 
 ## Status
 
-FARM-1 (M3 WP-3) and FOP-1 (M3 WP-4) are implemented for TC frames, FOP-1 builds USLP frames with the feature `uslp` (M3 WP-5b), and a closed-loop test connects the two engines across a simulated link (M3 WP-5); the C ABI (WP-6) is not yet built.
+FARM-1 and FOP-1 are implemented for TC frames, FOP-1 supports USLP frames with the `uslp` feature, closed-loop tests exercise both engines across a simulated link, and both engines are exposed through `ccsds-ffi`.
 
 ## Where it sits
 
