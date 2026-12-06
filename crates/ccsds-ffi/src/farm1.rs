@@ -44,15 +44,8 @@ const _: () = assert!(CCSDS_FARM1_MAX_ACTIONS == FARM1_MAX_ACTIONS);
 pub const CCSDS_FARM1_WORDS: usize = 20;
 
 /// The kind of an `ccsds_farm1_input_t` (232.1 §6.3.2, Table 6-1; COP-033, COP-035).
-///
-/// cbindgen:prefix-with-name=false
-/// cbindgen:rename-all=None
 #[repr(u32)]
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-#[expect(
-    non_camel_case_types,
-    reason = "the variants are the C constants (OI-57 convention 2)"
-)]
 pub enum ccsds_farm1_input {
     /// A raw TC Transfer Frame in `data`/`data_len` (`buffer_available`), validated with TC Frame
     /// Validation Checks (232.0 §4.4.9.3.3; TC-021, TC-023) before FARM-1 runs: E1 to E8, or E9
@@ -72,15 +65,8 @@ mirror!(pub ccsds_farm1_input: u32 {
 });
 
 /// The kind of an `ccsds_farm1_action_t` (232.1 §6.2, §6.3; API-057, API-083).
-///
-/// cbindgen:prefix-with-name=false
-/// cbindgen:rename-all=None
 #[repr(u32)]
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-#[expect(
-    non_camel_case_types,
-    reason = "the variants are the C constants (OI-57 convention 2)"
-)]
 pub enum ccsds_farm1_action {
     /// The Accept action: the FDU is at `data` in `out` (`fdu_kind`, `sequence_number`).
     CCSDS_FARM1_ACTION_DELIVER = 0,
@@ -100,15 +86,8 @@ mirror!(pub ccsds_farm1_action: u32 {
 });
 
 /// The kind of FDU a `DELIVER` action carries (232.1 §6.2.2).
-///
-/// cbindgen:prefix-with-name=false
-/// cbindgen:rename-all=None
 #[repr(u32)]
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-#[expect(
-    non_camel_case_types,
-    reason = "the variants are the C constants (OI-57 convention 2)"
-)]
 pub enum ccsds_farm1_fdu {
     /// The FDU of an accepted Type-AD frame (Sequence-Controlled Service).
     CCSDS_FARM1_FDU_AD = 0,

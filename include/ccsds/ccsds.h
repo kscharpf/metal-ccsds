@@ -266,480 +266,340 @@
 
 /**
  * Spacecraft Identifier.
- *
- * Code 1, a field (132.0 §4.1.2.2.3; 232.0 §4.1.2.5; 732.0 §4.1.2.2.3; 732.1 §4.1.2.2.3; API-082,
- * CABI-021).
  */
 #define CCSDS_FIELD_SPACECRAFT_ID 1
 
 /**
  * Virtual Channel Identifier.
- *
- * Code 2, a field (132.0 §4.1.2.3; 232.0 §4.1.2.6; 732.0 §4.1.2.3; 732.1 §4.1.2.4; API-082,
- * CABI-021).
  */
 #define CCSDS_FIELD_VC_ID 2
 
 /**
  * Multiplexer Access Point Identifier.
- *
- * Code 3, a field (232.0 §4.1.3.2.2.3; 732.1 §4.1.2.5; API-082, CABI-021).
  */
 #define CCSDS_FIELD_MAP_ID 3
 
 /**
  * Packet Version Number.
- *
- * Code 4, a field (133.0 §4.1.3.2; 133.1 §4.1.2.2; API-082, CABI-021).
  */
 #define CCSDS_FIELD_PACKET_VERSION 4
 
 /**
  * Application Process Identifier.
- *
- * Code 5, a field (133.0 §4.1.3.3.4; API-082, CABI-021).
  */
 #define CCSDS_FIELD_APID 5
 
 /**
  * Packet Sequence Count or Packet Name.
- *
- * Code 6, a field (133.0 §4.1.3.4.3; API-082, CABI-021).
  */
 #define CCSDS_FIELD_SEQUENCE_COUNT 6
 
 /**
  * Transfer Frame Data Field, as the frame layout places it.
- *
- * Code 7, a field (132.0 §4.1.4; 232.0 §4.1.3; 732.0 §4.1.4; 732.1 §4.1.4; CMN-041; API-082,
- * CABI-021).
  */
 #define CCSDS_FIELD_FRAME_DATA_FIELD 7
 
 /**
  * Length of the Security Header on a Virtual Channel or MAP.
- *
- * Code 8, a parameter (355.0 §4.1.1.1.4; API-071; API-082, CABI-021).
  */
 #define CCSDS_FIELD_SECURITY_HEADER_LEN 8
 
 /**
  * Length of the Security Trailer on a Virtual Channel or MAP.
- *
- * Code 9, a parameter (355.0 §4.1.2; API-071; API-082, CABI-021).
  */
 #define CCSDS_FIELD_SECURITY_TRAILER_LEN 9
 
 /**
  * Octet ranges of the Security Header, the data field, and the Security Trailer.
- *
- * Code 10, a parameter (355.0 §4.1; API-070; API-082, CABI-021).
  */
 #define CCSDS_FIELD_SECURED_FIELDS 10
 
 /**
  * Width of a bit field, 1 to 64 bits.
- *
- * Code 11, a parameter (GEN-050; API-082, CABI-021).
  */
 #define CCSDS_FIELD_WIDTH 11
 
 /**
  * Bit offset of a bit field in its buffer.
- *
- * Code 12, a parameter (GEN-050; API-082, CABI-021).
  */
 #define CCSDS_FIELD_BIT_OFFSET 12
 
 /**
  * Length of the buffer that holds a bit field, in bits.
- *
- * Code 13, a parameter (GEN-050; API-082, CABI-021).
  */
 #define CCSDS_FIELD_BUF_BITS 13
 
 /**
  * Octet offset of a big-endian integer in its buffer.
- *
- * Code 14, a parameter (GEN-050; API-082, CABI-021).
  */
 #define CCSDS_FIELD_OFFSET 14
 
 /**
  * Length of the buffer that holds a big-endian integer, in octets.
- *
- * Code 15, a parameter (GEN-050; API-082, CABI-021).
  */
 #define CCSDS_FIELD_BUF_LEN 15
 
 /**
  * Value written to a bit field, or held by a modular counter.
- *
- * Code 16, a parameter (GEN-050; CMN-030; API-082, CABI-021).
  */
 #define CCSDS_FIELD_VALUE 16
 
 /**
  * Width of a modular counter, 1 to 64 bits.
- *
- * Code 17, a parameter (CMN-030; API-082, CABI-021).
  */
 #define CCSDS_FIELD_BITS 17
 
 /**
  * Length of a record pushed to a fixed-capacity byte queue, which left `ccsds-core`; no error
  * names this code.
- *
- * Code 18, retired (API-061; API-082, CABI-021).
  */
 #define CCSDS_FIELD_RECORD_LEN 18
 
 /**
  * Capacity of a fixed-capacity byte queue, in octets.
- *
- * Code 19, a parameter (GEN-011; API-082, CABI-021).
  */
 #define CCSDS_FIELD_CAPACITY 19
 
 /**
  * Preamble Field (P-field) of a time code.
- *
- * Code 20, a field (301.0 §3.1.1; API-082, CABI-021).
  */
 #define CCSDS_FIELD_PFIELD 20
 
 /**
  * P-field extension octets that the time code does not define.
- *
- * Code 21, a field (301.0 §3.1.1; TIME-005; API-082, CABI-021).
  */
 #define CCSDS_FIELD_PFIELD_TAIL 21
 
 /**
  * Time code identification, P-field octet 1 bits 1–3.
- *
- * Code 22, a field (301.0 §3.1.1; 133.0 §4.1.4.2.2; API-082, CABI-021).
  */
 #define CCSDS_FIELD_TIME_CODE_ID 22
 
 /**
  * Time Field (T-field) of a time code.
- *
- * Code 23, a field (301.0 §3.1.2; API-082, CABI-021).
  */
 #define CCSDS_FIELD_TFIELD 23
 
 /**
  * T-field length of an agency-defined code, 1 to 16 octets.
- *
- * Code 24, a field (301.0 §3.6.2; API-082, CABI-021).
  */
 #define CCSDS_FIELD_T_LEN 24
 
 /**
  * Number of octets of the CUC basic time unit.
- *
- * Code 25, a field (301.0 §3.2.2; API-082, CABI-021).
  */
 #define CCSDS_FIELD_COARSE_OCTETS 25
 
 /**
  * Number of octets of the CUC fractional time unit.
- *
- * Code 26, a field (301.0 §3.2.2; API-082, CABI-021).
  */
 #define CCSDS_FIELD_FINE_OCTETS 26
 
 /**
  * CUC P-field octet 2 bits 6–7, reserved for mission definition.
- *
- * Code 27, a field (301.0 §3.2.2; API-082, CABI-021).
  */
 #define CCSDS_FIELD_MISSION_BITS 27
 
 /**
  * CUC count of basic time units (coarse time).
- *
- * Code 28, a field (301.0 §3.2.1; API-082, CABI-021).
  */
 #define CCSDS_FIELD_COARSE 28
 
 /**
  * CUC fraction of the basic time unit (fine time).
- *
- * Code 29, a field (301.0 §3.2.1; API-082, CABI-021).
  */
 #define CCSDS_FIELD_FINE 29
 
 /**
  * Nanoseconds converted to CUC fine time.
- *
- * Code 30, a parameter (TIME-011; API-082, CABI-021).
  */
 #define CCSDS_FIELD_NANOSECONDS 30
 
 /**
  * CDS day segment.
- *
- * Code 31, a field (301.0 §3.3.1, §3.3.2; API-082, CABI-021).
  */
 #define CCSDS_FIELD_CDS_DAY 31
 
 /**
  * CDS ms of day segment.
- *
- * Code 32, a field (301.0 §3.3.1, Annex A; API-082, CABI-021).
  */
 #define CCSDS_FIELD_MS_OF_DAY 32
 
 /**
  * CDS submillisecond segment, and its length in P-field bits 6–7.
- *
- * Code 33, a field (301.0 §3.3.1, §3.3.2; API-082, CABI-021).
  */
 #define CCSDS_FIELD_SUBMS 33
 
 /**
  * Calendar date of the agency-defined epoch of a CDS code.
- *
- * Code 34, a parameter (301.0 §3.3.2; TIME-033; API-082, CABI-021).
  */
 #define CCSDS_FIELD_AGENCY_EPOCH 34
 
 /**
  * Year: the CCS year segment, the ASCII year subfield.
- *
- * Code 35, a field (301.0 §3.4.1, §3.5.1, Annex A; API-082, CABI-021).
  */
 #define CCSDS_FIELD_YEAR 35
 
 /**
  * Month: the CCS month segment, the ASCII month subfield.
- *
- * Code 36, a field (301.0 §3.4.1.1, §3.5.1.1, Annex A; API-082, CABI-021).
  */
 #define CCSDS_FIELD_MONTH 36
 
 /**
  * Day of month: the CCS day of month segment, the ASCII day subfield.
- *
- * Code 37, a field (301.0 §3.4.1.1, §3.5.1.1, Annex A; API-082, CABI-021).
  */
 #define CCSDS_FIELD_DAY 37
 
 /**
  * Day of year: the CCS day of year segment, the ASCII day of year subfield.
- *
- * Code 38, a field (301.0 §3.4.1.2, §3.5.1.2, Annex A; API-082, CABI-021).
  */
 #define CCSDS_FIELD_DAY_OF_YEAR 38
 
 /**
  * Hour: the CCS hour segment, the ASCII hour subfield.
- *
- * Code 39, a field (301.0 §3.4.1, §3.5.1, Annex A; API-082, CABI-021).
  */
 #define CCSDS_FIELD_HOUR 39
 
 /**
  * Minute: the CCS minute segment, the ASCII minute subfield.
- *
- * Code 40, a field (301.0 §3.4.1, §3.5.1, Annex A; API-082, CABI-021).
  */
 #define CCSDS_FIELD_MINUTE 40
 
 /**
  * Second: the CCS second segment, the ASCII second subfield.
- *
- * Code 41, a field (301.0 §3.4.1, §3.5.1, Annex A; API-082, CABI-021).
  */
 #define CCSDS_FIELD_SECOND 41
 
 /**
  * CCS subsecond segments, 10⁻² to 10⁻¹² s.
- *
- * Code 42, a field (301.0 §3.4.1; API-082, CABI-021).
  */
 #define CCSDS_FIELD_SUBSECOND 42
 
 /**
  * CCS resolution: the number of subsecond segments, P-field bits 5–7.
- *
- * Code 43, a field (301.0 §3.4.2; API-082, CABI-021).
  */
 #define CCSDS_FIELD_SUBSECOND_OCTETS 43
 
 /**
  * CCS date segments, whose calendar variation P-field bit 4 selects.
- *
- * Code 44, a field (301.0 §3.4.1, §3.4.2; API-082, CABI-021).
  */
 #define CCSDS_FIELD_DATE 44
 
 /**
  * ASCII decimal fraction of the second.
- *
- * Code 45, a field (301.0 §3.5.1.1, §3.5.1.2; API-082, CABI-021).
  */
 #define CCSDS_FIELD_FRACTION 45
 
 /**
  * Number of fraction digits an ASCII format writes.
- *
- * Code 46, a parameter (301.0 §3.5.1.1; TIME-031; API-082, CABI-021).
  */
 #define CCSDS_FIELD_FRACTION_DIGITS 46
 
 /**
  * Largest number of fraction digits the ASCII parser accepts.
- *
- * Code 47, a parameter (301.0 §3.5.1.1; TIME-031; API-082, CABI-021).
  */
 #define CCSDS_FIELD_MAX_FRACTION_DIGITS 47
 
 /**
  * Secondary Header Flag.
- *
- * Code 48, a field (133.0 §4.1.3.3.3; API-082, CABI-021).
  */
 #define CCSDS_FIELD_SECONDARY_HEADER_FLAG 48
 
 /**
  * Packet Data Field.
- *
- * Code 49, a field (133.0 §4.1.4.1; API-082, CABI-021).
  */
 #define CCSDS_FIELD_DATA_FIELD 49
 
 /**
  * Packet Secondary Header.
- *
- * Code 50, a field (133.0 §4.1.4.2; API-082, CABI-021).
  */
 #define CCSDS_FIELD_SECONDARY_HEADER 50
 
 /**
  * Time code of a time secondary header layout.
- *
- * Code 51, a parameter (133.0 §4.1.4.2.2; SPP-008; API-082, CABI-021).
  */
 #define CCSDS_FIELD_TIME_CODE 51
 
 /**
  * Total length of a packet in octets: the Encapsulation Packet's Packet Length field, or a Space
  * Packet's primary header and Packet Data Field.
- *
- * Code 52, a field (133.0 §4.1.2.2, §4.1.3.5; 133.1 §4.1.2.8; API-082, CABI-021).
  */
 #define CCSDS_FIELD_PACKET_LEN 52
 
 /**
  * Maximum Packet Length, a managed parameter.
- *
- * Code 53, a parameter (133.0 §5.2 Table 5-1; 132.0 §5.4 Table 5-4; 732.0 §5.5 Table 5-4; 732.1
- * §5.6 Table 5-5; API-082, CABI-021).
  */
 #define CCSDS_FIELD_MAX_PACKET_LEN 53
 
 /**
  * Length of the user data a two-phase writer is finished with: the User Data Field of a Space
  * Packet, the User Data of a TC Frame Data Unit, or the Transfer Frame Data Zone of a USLP frame.
- *
- * Code 54, a parameter (133.0 §4.1.4.3; 232.0 §4.1.3.2.1; 732.1 §4.1.4.3; API-023; API-082,
- * CABI-021).
  */
 #define CCSDS_FIELD_USER_LEN 54
 
 /**
  * SDU that the segmenter splits across packets.
- *
- * Code 55, a parameter (133.0 §4.1.3.4.2; SPP-013; API-082, CABI-021).
  */
 #define CCSDS_FIELD_SDU 55
 
 /**
  * Largest User Data Field of one segment.
- *
- * Code 56, a parameter (133.0 §4.1.3.4.2; SPP-013; API-082, CABI-021).
  */
 #define CCSDS_FIELD_MAX_USER_LEN 56
 
 /**
  * Encapsulation Protocol ID.
- *
- * Code 57, a field (133.1 §4.1.2.3; API-082, CABI-021).
  */
 #define CCSDS_FIELD_EPI 57
 
 /**
  * Encapsulation Protocol ID Extension.
- *
- * Code 58, a field (133.1 §4.1.2.6; API-082, CABI-021).
  */
 #define CCSDS_FIELD_EPI_EXTENSION 58
 
 /**
  * User Defined Field.
- *
- * Code 59, a field (133.1 §4.1.2.5; API-082, CABI-021).
  */
 #define CCSDS_FIELD_USER_DEFINED 59
 
 /**
  * CCSDS Defined Field.
- *
- * Code 60, a field (133.1 §4.1.2.7; API-082, CABI-021).
  */
 #define CCSDS_FIELD_CCSDS_DEFINED 60
 
 /**
  * Header size policy of the encoder, which sets the Length of Length.
- *
- * Code 61, a parameter (133.1 §4.1.2.1.1, §4.1.2.4; EPP-008; API-082, CABI-021).
  */
 #define CCSDS_FIELD_HEADER_SIZE 61
 
 /**
  * Length of the Encapsulated Data Field.
- *
- * Code 62, a parameter (133.1 §4.1.3, Table 4-2; API-082, CABI-021).
  */
 #define CCSDS_FIELD_DATA_LEN 62
 
 /**
  * Minimum Data Unit Length, a managed parameter.
- *
- * Code 63, a parameter (133.1 §5 Table 5-1; API-082, CABI-021).
  */
 #define CCSDS_FIELD_MIN_DATA_LEN 63
 
 /**
  * Maximum Data Unit Length, a managed parameter.
- *
- * Code 64, a parameter (133.1 §5 Table 5-1; API-082, CABI-021).
  */
 #define CCSDS_FIELD_MAX_DATA_LEN 64
 
 /**
  * Type Flag of the Operational Control Field, bit 0: Type-1 or Type-2 Report.
- *
- * Code 65, a field (132.0 §4.1.5.4; 732.0 §4.1.5.4; 732.1 §4.1.5.2.1; API-082, CABI-021).
  */
 #define CCSDS_FIELD_OCF_TYPE_FLAG 65
 
 /**
  * Bit 1 of a Type-2 Report in the Operational Control Field: project-specific or SDLS Frame
  * Security Report.
- *
- * Code 66, a field (132.0 §4.1.5.5; 732.0 §4.1.5.5; 732.1 §4.1.5.2.2; API-082, CABI-021).
  */
 #define CCSDS_FIELD_OCF_REPORT_USE 66
 
 /**
  * Transfer Frame Version Number.
- *
- * Code 67, a field (132.0 §4.1.2.2.2; 232.0 §4.1.2.2; 732.0 §4.1.2.2.2; 732.1 §4.1.2.2.2; API-082,
- * CABI-021).
  */
 #define CCSDS_FIELD_FRAME_VERSION 67
 
@@ -747,611 +607,429 @@
  * Length of a Transfer Frame in octets: the Frame Length field of a TC or USLP frame, or the
  * Transfer Frame Length managed parameter of a TM, AOS, or USLP physical channel with fixed-length
  * frames.
- *
- * Code 68, a field (132.0 §4.1.1.2, §5.1 Table 5-1; 232.0 §4.1.2.7; 732.1 §4.1.2.7, Table 5-1;
- * 732.0 §4.1.1.2, §5.2 Table 5-1; 131.0 §11.2.1, §11.3, §11.4; API-082, CABI-021).
  */
 #define CCSDS_FIELD_FRAME_LEN 68
 
 /**
  * Operational Control Field Flag.
- *
- * Code 69, a field (132.0 §4.1.2.4; 732.1 §4.1.2.10; API-082, CABI-021).
  */
 #define CCSDS_FIELD_OCF_FLAG 69
 
 /**
  * Transfer Frame Secondary Header Flag.
- *
- * Code 70, a field (132.0 §4.1.2.7.2; API-082, CABI-021).
  */
 #define CCSDS_FIELD_FSH_FLAG 70
 
 /**
  * Synchronization Flag of the TM Transfer Frame Data Field Status.
- *
- * Code 71, a field (132.0 §4.1.2.7.3; API-082, CABI-021).
  */
 #define CCSDS_FIELD_SYNC_FLAG 71
 
 /**
  * Packet Order Flag.
- *
- * Code 72, a field (132.0 §4.1.2.7.4; API-082, CABI-021).
  */
 #define CCSDS_FIELD_PACKET_ORDER_FLAG 72
 
 /**
  * Segment Length Identifier.
- *
- * Code 73, a field (132.0 §4.1.2.7.5; API-082, CABI-021).
  */
 #define CCSDS_FIELD_SEGMENT_LENGTH_ID 73
 
 /**
  * First Header Pointer: of the TM Transfer Frame Data Field Status, or of the AOS `M_PDU` Header.
- *
- * Code 74, a field (132.0 §4.1.2.7.6; 732.0 §4.1.4.2.2; 732.0-B-4 §4.1.4.2.3; API-082, CABI-021).
  */
 #define CCSDS_FIELD_FIRST_HEADER_POINTER 74
 
 /**
  * Transfer Frame Secondary Header Version Number.
- *
- * Code 75, a field (132.0 §4.1.3.2.2; API-082, CABI-021).
  */
 #define CCSDS_FIELD_FSH_VERSION 75
 
 /**
  * Total length of the Transfer Frame Secondary Header in octets: its Length field plus one, and
  * the `MC_FSH` or `VC_FSH` Length managed parameter.
- *
- * Code 76, a field (132.0 §4.1.3.2.3, §5.2 Table 5-2, §5.3 Table 5-3; API-082, CABI-021).
  */
 #define CCSDS_FIELD_FSH_LEN 76
 
 /**
  * Control Command Flag, read with the Bypass Flag as the frame type of Table 4-1.
- *
- * Code 77, a field (232.0 §4.1.2.3, Table 4-1; API-082, CABI-021).
  */
 #define CCSDS_FIELD_CONTROL_COMMAND_FLAG 77
 
 /**
  * Reserved Spare of the TC Transfer Frame Primary Header, bits 4–5.
- *
- * Code 78, a field (232.0 §4.1.2.4; API-082, CABI-021).
  */
 #define CCSDS_FIELD_TC_HEADER_SPARE 78
 
 /**
  * Maximum Transfer Frame Length, a managed parameter of a Physical or Virtual Channel.
- *
- * Code 79, a parameter (232.0 §5 Tables 5-1, 5-3; 732.1 §5.2 Table 5-1 note 2; API-082, CABI-021).
  */
 #define CCSDS_FIELD_MAX_FRAME_LEN 79
 
 /**
  * Segment Header of a TC Frame Data Unit.
- *
- * Code 80, a field (232.0 §4.1.3.2.2; API-082, CABI-021).
  */
 #define CCSDS_FIELD_SEGMENT_HEADER 80
 
 /**
  * Control Command in the data field of a Type-C TC frame.
- *
- * Code 81, a field (232.0 §4.1.3.3; API-082, CABI-021).
  */
 #define CCSDS_FIELD_CONTROL_COMMAND 81
 
 /**
  * Control Word Type of the CLCW, bit 0.
- *
- * Code 82, a field (232.0 §4.2.1.2; API-082, CABI-021).
  */
 #define CCSDS_FIELD_CONTROL_WORD_TYPE 82
 
 /**
  * CLCW Version Number, bits 1–2.
- *
- * Code 83, a field (232.0 §4.2.1.3; API-082, CABI-021).
  */
 #define CCSDS_FIELD_CLCW_VERSION 83
 
 /**
  * Status Field of the CLCW, bits 3–5.
- *
- * Code 84, a field (232.0 §4.2.1.4; API-082, CABI-021).
  */
 #define CCSDS_FIELD_CLCW_STATUS 84
 
 /**
  * COP in Effect of the CLCW, bits 6–7.
- *
- * Code 85, a field (232.0 §4.2.1.5; API-082, CABI-021).
  */
 #define CCSDS_FIELD_COP_IN_EFFECT 85
 
 /**
  * Reserved Spare of the CLCW, bits 14–15.
- *
- * Code 86, a field (232.0 §4.2.1.7; API-082, CABI-021).
  */
 #define CCSDS_FIELD_CLCW_SPARE_14_15 86
 
 /**
  * Reserved Spare of the CLCW, bit 23.
- *
- * Code 87, a field (232.0 §4.2.1.10; API-082, CABI-021).
  */
 #define CCSDS_FIELD_CLCW_SPARE_23 87
 
 /**
  * FARM-B Counter of the CLCW, bits 21–22.
- *
- * Code 88, a field (232.0 §4.2.1.9; API-082, CABI-021).
  */
 #define CCSDS_FIELD_FARM_B_COUNTER 88
 
 /**
  * Protocol Control Command Flag of the USLP Primary Header, read with the Bypass/Sequence Control
  * Flag as Table 4-1.
- *
- * Code 89, a field (732.1 §4.1.2.8.2, Table 4-1; API-082, CABI-021).
  */
 #define CCSDS_FIELD_PROTOCOL_CONTROL_COMMAND_FLAG 89
 
 /**
  * Reserve Spares of the USLP Primary Header, bits 50–51.
- *
- * Code 90, a field (732.1 §4.1.2.9; API-082, CABI-021).
  */
 #define CCSDS_FIELD_USLP_HEADER_SPARE 90
 
 /**
  * End of Frame Primary Header Flag: a truncated Primary Header.
- *
- * Code 91, a field (732.1 §4.1.2.6; Annex D1.3; API-082, CABI-021).
  */
 #define CCSDS_FIELD_END_OF_FRAME_PRIMARY_HEADER_FLAG 91
 
 /**
  * Virtual Channel Frame Count Length, and the VC Count Length managed parameters for each quality
  * of service.
- *
- * Code 92, a field (732.1 §4.1.2.11; §5.4 Table 5-3; API-082, CABI-021).
  */
 #define CCSDS_FIELD_VCF_COUNT_LEN 92
 
 /**
  * Virtual Channel Frame Count: of a USLP frame, of the length its VCF Count Length gives; of an
  * AOS frame, 24 bits.
- *
- * Code 93, a field (732.1 §4.1.2.12; 732.0 §4.1.2.4; API-082, CABI-021).
  */
 #define CCSDS_FIELD_VCF_COUNT 93
 
 /**
  * TFDZ Construction Rule of the TFDF Header.
- *
- * Code 94, a field (732.1 §4.1.4.2.2; API-082, CABI-021).
  */
 #define CCSDS_FIELD_TFDZ_CONSTRUCTION_RULE 94
 
 /**
  * USLP Protocol Identifier of the TFDF Header.
- *
- * Code 95, a field (732.1 §4.1.4.2.3; API-082, CABI-021).
  */
 #define CCSDS_FIELD_UPID 95
 
 /**
  * First Header/Last Valid Octet Pointer of the TFDF Header.
- *
- * Code 96, a field (732.1 §4.1.4.2.4; API-082, CABI-021).
  */
 #define CCSDS_FIELD_FHP_LVO_POINTER 96
 
 /**
  * Insert Zone Length, a managed parameter of a USLP or AOS Physical Channel, and the Insert Zone a
  * writer is given.
- *
- * Code 97, a parameter (732.1 §4.1.3; §5.2 Table 5-1 note 5; 732.0 §4.1.3.4.1, §5.2 Table 5-1;
- * API-082, CABI-021).
  */
 #define CCSDS_FIELD_INSERT_ZONE_LEN 97
 
 /**
  * Truncated Transfer Frame Length, a managed parameter of a Virtual Channel.
- *
- * Code 98, a parameter (732.1 §5.4 Table 5-3 note 5; Annex D1.2.1, D1.2.4, D1.3.2; API-082,
- * CABI-021).
  */
 #define CCSDS_FIELD_TRUNCATED_FRAME_LEN 98
 
 /**
  * Transfer Frame Type of a Physical or Virtual Channel: fixed or variable length.
- *
- * Code 99, a parameter (732.1 §5.2 Table 5-1, §5.4 Table 5-3 note 2; §4.1.4.2.2.1.1; API-082,
- * CABI-021).
  */
 #define CCSDS_FIELD_TRANSFER_FRAME_TYPE 99
 
 /**
  * Reserved Spare of the AOS Transfer Frame Primary Header, bits 42–43, in Issue 4 and earlier (the
  * two most significant SCID bits in Issue 5).
- *
- * Code 100, a field (732.0-B-4 §4.1.2.5.4; 732.0 §4.1.2.5.4; API-082, CABI-021).
  */
 #define CCSDS_FIELD_AOS_HEADER_SPARE 100
 
 /**
  * Virtual Channel Frame Count Cycle of an AOS Transfer Frame, bits 44–47.
- *
- * Code 101, a field (732.0 §4.1.2.5.5; API-082, CABI-021).
  */
 #define CCSDS_FIELD_VC_FRAME_COUNT_CYCLE 101
 
 /**
  * Data Field Content of an AOS virtual channel: `M_PDU`, `B_PDU`, `VCA_SDU`, or Idle Data.
- *
- * Code 102, a parameter (732.0 §4.1.4.1.3–4, §5.4 Table 5-3; API-082, CABI-021).
  */
 #define CCSDS_FIELD_DATA_FIELD_CONTENT 102
 
 /**
  * Operational Control Field of an AOS Transfer Frame, present by the `VC_OCF` managed parameter of
  * its virtual channel.
- *
- * Code 103, a field (732.0 §4.1.5.2–3, §5.4 Table 5-3; API-082, CABI-021).
  */
 #define CCSDS_FIELD_OCF 103
 
 /**
  * Reserved Spare of the `M_PDU` Header, bits 0–4, in Issue 4 and earlier.
- *
- * Code 104, a field (732.0-B-4 §4.1.4.2.2; API-082, CABI-021).
  */
 #define CCSDS_FIELD_MPDU_SPARE 104
 
 /**
  * Reserved Spare of the `B_PDU` Header, bits 0–1.
- *
- * Code 105, a field (732.0 §4.1.4.3.2; API-082, CABI-021).
  */
 #define CCSDS_FIELD_BPDU_SPARE 105
 
 /**
  * Bitstream Data Pointer of the `B_PDU` Header.
- *
- * Code 106, a field (732.0 §4.1.4.3.3; API-082, CABI-021).
  */
 #define CCSDS_FIELD_BITSTREAM_DATA_POINTER 106
 
 /**
  * Transmitter Frame Sequence Number V(S).
- *
- * Code 150, a parameter (232.1 §5.1.8; API-082, CABI-021).
  */
 #define CCSDS_FIELD_V_S 150
 
 /**
  * Receiver Frame Sequence Number V(R).
- *
- * Code 151, a parameter (232.1 §6.1.8.1; API-082, CABI-021).
  */
 #define CCSDS_FIELD_V_R 151
 
 /**
  * Expected Acknowledgement Frame Sequence Number NN(R).
- *
- * Code 152, a parameter (232.1 §5.1.8; API-082, CABI-021).
  */
 #define CCSDS_FIELD_NN_R 152
 
 /**
  * FOP-1 Sliding Window Width K.
- *
- * Code 153, a parameter (232.1 §5.1.8, §7.2 Table 7-1; API-082, CABI-021).
  */
 #define CCSDS_FIELD_SLIDING_WINDOW_K 153
 
 /**
  * FARM-1 Sliding Window Width W.
- *
- * Code 154, a parameter (232.1 §6.1.8.2, §7.3 Table 7-2; API-082, CABI-021).
  */
 #define CCSDS_FIELD_FARM_SLIDING_WINDOW_W 154
 
 /**
  * FARM-1 Positive Window Width PW.
- *
- * Code 155, a parameter (232.1 §6.1.8.3, §7.3 Table 7-2; API-082, CABI-021).
  */
 #define CCSDS_FIELD_FARM_POSITIVE_WINDOW_PW 155
 
 /**
  * FARM-1 Negative Window Width NW.
- *
- * Code 156, a parameter (232.1 §6.1.8.3, §7.3 Table 7-2; API-082, CABI-021).
  */
 #define CCSDS_FIELD_FARM_NEGATIVE_WINDOW_NW 156
 
 /**
  * FOP-1 Initial Timer T1 Duration.
- *
- * Code 157, a parameter (232.1 §5.1.9.1, §7.2 Table 7-1; API-082, CABI-021).
  */
 #define CCSDS_FIELD_T1_INITIAL 157
 
 /**
  * FOP-1 Transmission Limit.
- *
- * Code 158, a parameter (232.1 §5.1.9.2, §7.2 Table 7-1; API-082, CABI-021).
  */
 #define CCSDS_FIELD_TRANSMISSION_LIMIT 158
 
 /**
  * FOP-1 Timeout Type (TT0 or TT1).
- *
- * Code 159, a parameter (232.1 §5.1.9.1, §7.2 Table 7-1; API-082, CABI-021).
  */
 #define CCSDS_FIELD_TIMEOUT_TYPE 159
 
 /**
  * FOP-1 Suspend State (SS = 0..4).
- *
- * Code 160, a parameter (232.1 §5.1.11; API-082, CABI-021).
  */
 #define CCSDS_FIELD_SUSPEND_STATE 160
 
 /**
  * FOP-1 AD Repetitions.
- *
- * Code 161, a parameter (232.1 §5.1.9.3, §7.2 Table 7-1; API-082, CABI-021).
  */
 #define CCSDS_FIELD_AD_REPETITIONS 161
 
 /**
  * FOP-1 BC Repetitions.
- *
- * Code 162, a parameter (232.1 §5.1.9.3, §7.2 Table 7-1; API-082, CABI-021).
  */
 #define CCSDS_FIELD_BC_REPETITIONS 162
 
 /**
  * Identifier of a FOP-1 directive.
- *
- * Code 163, a parameter (232.1 §4.2; API-082, CABI-021).
  */
 #define CCSDS_FIELD_DIRECTIVE_ID 163
 
 /**
  * Identifier of a FOP-1 transfer request.
- *
- * Code 164, a parameter (232.1 §4.4; API-082, CABI-021).
  */
 #define CCSDS_FIELD_REQUEST_ID 164
 
 /**
  * Maximum delay between the first octet written to a data field and its release.
- *
- * Code 200, a parameter (732.1 §5.4 Table 5-3 and note 4; LNK-012; API-082, CABI-021).
  */
 #define CCSDS_FIELD_RELEASE_DEADLINE 200
 
 /**
  * Idle policy of a Virtual Channel that carries Packets: `Oid` or `IdleField`.
- *
- * Code 201, a parameter (132.0 §4.1.4.6.3 note 2; 732.0 §4.1.4.2.3.4; 732.1 §4.1.4.1.5–7,
- * §4.2.2.1.5; LNK-014, OI-11; API-082, CABI-021).
  */
 #define CCSDS_FIELD_IDLE_POLICY 201
 
 /**
  * Idle packet that completes a data field: Space Packet Idle Packet or Encapsulation Idle Packet.
- *
- * Code 202, a parameter (132.0 §4.2.2.5; 732.0 §4.2.2.5; 732.1 §4.2.2.1.5; LNK-013; API-082,
- * CABI-021).
  */
 #define CCSDS_FIELD_IDLE_PACKET_KIND 202
 
 /**
  * Idle data pattern of the octets of idle packets and idle data, and of an Insert Zone fill.
- *
- * Code 203, a parameter (732.0 §4.1.4.2.3.2, §4.1.4.3.4.2; 732.1 §4.1.4.3.3 note 1; 133.1
- * §4.1.3.1.3 note 3; LNK-013, LNK-034; API-082, CABI-021).
  */
 #define CCSDS_FIELD_IDLE_PATTERN 203
 
 /**
  * Valid Packet Version Numbers of a Virtual Channel or MAP used for Packet Transfer.
- *
- * Code 204, a parameter (132.0 §5.4 Table 5-4; 732.0 §5.5 Table 5-4; 732.1 §5.6 Table 5-5;
- * LNK-010; API-082, CABI-021).
  */
 #define CCSDS_FIELD_VALID_PVNS 204
 
 /**
  * Whether incomplete Packets are required to be delivered at the receiving end.
- *
- * Code 205, a parameter (132.0 §5.4 Table 5-4; 732.0 §5.5 Table 5-4; 732.1 §5.6 Table 5-5;
- * LNK-061; API-082, CABI-021).
  */
 #define CCSDS_FIELD_DELIVER_INCOMPLETE 205
 
 /**
  * VC or MC Multiplexing Scheme: fixed priority, round robin, or weighted round robin.
- *
- * Code 206, a parameter (132.0 §5.1–5.2 Tables 5-1, 5-2; 732.0 §5.2–5.3 Tables 5-1, 5-2; 732.1
- * §5.2–5.3 Tables 5-1, 5-2; LNK-031; API-082, CABI-021).
  */
 #define CCSDS_FIELD_MUX_POLICY 206
 
 /**
  * Priority of a VC under the fixed-priority multiplexing policy.
- *
- * Code 207, a parameter (LNK-031; API-082, CABI-021).
  */
 #define CCSDS_FIELD_VC_PRIORITY 207
 
 /**
  * Weight of a VC under the weighted round-robin multiplexing policy.
- *
- * Code 208, a parameter (LNK-031; API-082, CABI-021).
  */
 #define CCSDS_FIELD_VC_WEIGHT 208
 
 /**
  * Whether several complete Packets may share one Frame Data Unit or TFDF.
- *
- * Code 209, a parameter (232.0 §5.3–5.4 Tables 5-3, 5-4; 732.1 §4.2.2.2.8; LNK-040, LNK-042;
- * API-082, CABI-021).
  */
 #define CCSDS_FIELD_BLOCKING 209
 
 /**
  * Whether a MAP permits segmentation of its SDUs.
- *
- * Code 210, a parameter (232.0 §5.4 Table 5-4; LNK-040; API-082, CABI-021).
  */
 #define CCSDS_FIELD_SEGMENTATION 210
 
 /**
  * Maximum Frame Data Unit Length of a MAP (TC), or the maximum TFDF length of a MAP or VC (USLP).
- *
- * Code 211, a parameter (232.0 §4.1.3.1.2, §5.4 Table 5-4; 732.1 §4.1.4.1.4; LNK-040, LNK-042;
- * API-082, CABI-021).
  */
 #define CCSDS_FIELD_MAX_FDU_LEN 211
 
 /**
  * Maximum `MAP_SDU` Length of a MAP that permits segmentation.
- *
- * Code 212, a parameter (232.0 §5.4 Table 5-4; LNK-073; API-082, CABI-021).
  */
 #define CCSDS_FIELD_MAX_SDU_LEN 212
 
 /**
  * Maximum Number of Transfer Frames given to the coding sublayer as a single data unit.
- *
- * Code 213, a parameter (232.0 §5.1 Table 5-1; 732.1 §5.2 Table 5-1; LNK-044; API-082, CABI-021).
  */
 #define CCSDS_FIELD_MAX_FRAMES_PER_UNIT 213
 
 /**
  * Maximum Length of Data Unit given to the coding sublayer.
- *
- * Code 214, a parameter (232.0 §5.1 Table 5-1; LNK-044; API-082, CABI-021).
  */
 #define CCSDS_FIELD_MAX_UNIT_LEN 214
 
 /**
  * Quality of service chosen for a transfer request: sequence-controlled or expedited.
- *
- * Code 215, a parameter (232.0 §4.1.2.3.1; 732.1 §4.1.2.8; LNK-043; API-082, CABI-021).
  */
 #define CCSDS_FIELD_QOS 215
 
 /**
  * Frame protocol (TM, TC, AOS, USLP) a link engine is configured for.
- *
- * Code 216, a parameter (LNK-001; API-082, CABI-021).
  */
 #define CCSDS_FIELD_LINK_PROTOCOL 216
 
 /**
  * Length of a VCA SDU a generator is given, which a TM or AOS data field fixes.
- *
- * Code 217, a field (132.0 §3.2.3, §4.1.4.3; 732.0 §3.2.4, §4.1.4.1.3; LNK-020; API-082,
- * CABI-021).
  */
 #define CCSDS_FIELD_SDU_LEN 217
 
 /**
  * Length of a data field offered to the multiplexer, which the VC's data field length fixes.
- *
- * Code 218, a field (132.0 §4.1.4; 732.0 §4.1.4; 732.1 §4.1.4.2, §4.2.2.1; LNK-076; API-082,
- * CABI-021).
  */
 #define CCSDS_FIELD_FIELD_LEN 218
 
 /**
  * Whether the receiver accepts the raw octets of a frame the caller rejected, to return its Insert
  * Zone.
- *
- * Code 219, a parameter (732.0 §4.3.7.4; 732.1 §4.3.11.1.4–5; LNK-079; API-082, CABI-021).
  */
 #define CCSDS_FIELD_RAW_FRAMES 219
 
 /**
  * Number of ASM bit errors the search tolerates.
- *
- * Code 250, a parameter (M5 plan D3; SYNC-007, SYNC-016; API-082, CABI-021).
  */
 #define CCSDS_FIELD_ASM_ERRORS 250
 
 /**
  * Frame protocol (TM, AOS, USLP) a SYNC configuration is for, which limits the frame length.
- *
- * Code 251, a parameter (131.0 §11.1, §11.3; SYNC-002; API-082, CABI-021).
  */
 #define CCSDS_FIELD_SYNC_PROTOCOL 251
 
 /**
  * Length of an input chunk of the ASM search, in octets.
- *
- * Code 252, a parameter (SYNC-014; API-082, CABI-021).
  */
 #define CCSDS_FIELD_CHUNK_LEN 252
 
 /**
  * Which pseudo-random sequence the randomizer uses: 131071 bits or the legacy 255 bits.
- *
- * Code 253, a parameter (131.0 §10.4.1–§10.4.2; SYNC-020; API-082, CABI-021).
  */
 #define CCSDS_FIELD_RANDOMIZER_SEQUENCE 253
 
 /**
  * Security Parameter Index (1..=65534).
- *
- * Code 300, a field (355.0 §4.1.1.2, Table 6-1; API-082, CABI-021).
  */
 #define CCSDS_FIELD_SPI 300
 
 /**
  * Transmitted Initialization Vector length in octets (0..=32).
- *
- * Code 301, a parameter (355.0 §4.1.1.3, Table 6-1; API-082, CABI-021).
  */
 #define CCSDS_FIELD_IV_LEN 301
 
 /**
  * Transmitted Sequence Number length in octets (0, or 2..=8).
- *
- * Code 302, a parameter (355.0 §4.1.1.4, Table 6-1; API-082, CABI-021).
  */
 #define CCSDS_FIELD_SN_LEN 302
 
 /**
  * Transmitted Pad Length field width in octets (0..=2).
- *
- * Code 303, a parameter (355.0 §4.1.1.5, Table 6-1; API-082, CABI-021).
  */
 #define CCSDS_FIELD_PL_LEN 303
 
 /**
  * Anti-replay sequence number window width (> 0).
- *
- * Code 304, a parameter (355.0 §4.2.4.4, Table 6-1; API-082, CABI-021).
  */
 #define CCSDS_FIELD_ANTI_REPLAY_WINDOW 304
 
 /**
  * Initial managed sequence number or IV counter of a Security Association.
- *
- * Code 305, a parameter (355.0 §4.2.3.4, §4.2.4.4, Table 6-1; API-082, CABI-021).
  */
 #define CCSDS_FIELD_INITIAL_SN 305
 
@@ -1871,7 +1549,6 @@
 
 /**
  * The kind of an `ccsds_access_generator_action_t` (API-057).
- *
  */
 enum ccsds_access_generator_action
 #if defined(__cplusplus) || __STDC_VERSION__ >= 202311L
@@ -1897,7 +1574,6 @@ typedef uint32_t ccsds_access_generator_action;
 
 /**
  * The kind of an `ccsds_access_generator_input_t` (LNK-020, LNK-003; API-057).
- *
  */
 enum ccsds_access_generator_input
 #if defined(__cplusplus) || __STDC_VERSION__ >= 202311L
@@ -1928,7 +1604,6 @@ typedef uint32_t ccsds_access_generator_input;
 
 /**
  * The Data Field Content of a virtual channel (732.0 Table 5-3).
- *
  */
 enum ccsds_aos_content
 #if defined(__cplusplus) || __STDC_VERSION__ >= 202311L
@@ -1963,7 +1638,6 @@ typedef uint8_t ccsds_aos_content;
 
 /**
  * The AOS edition (AOS-001; 732.0-B-5, 732.0-B-4).
- *
  */
 enum ccsds_aos_edition
 #if defined(__cplusplus) || __STDC_VERSION__ >= 202311L
@@ -1993,7 +1667,6 @@ typedef uint8_t ccsds_aos_edition;
 
 /**
  * The kind of `M_PDU` or `B_PDU` Header pointer of a frame (732.0 §4.1.4.2, §4.1.4.3).
- *
  */
 enum ccsds_aos_pointer
 #if defined(__cplusplus) || __STDC_VERSION__ >= 202311L
@@ -2045,7 +1718,6 @@ typedef uint8_t ccsds_aos_pointer;
 
 /**
  * The kind of an `ccsds_bitstream_generator_action_t` (API-057).
- *
  */
 enum ccsds_bitstream_generator_action
 #if defined(__cplusplus) || __STDC_VERSION__ >= 202311L
@@ -2071,7 +1743,6 @@ typedef uint32_t ccsds_bitstream_generator_action;
 
 /**
  * The kind of an `ccsds_bitstream_generator_input_t` (LNK-021, LNK-003; API-057).
- *
  */
 enum ccsds_bitstream_generator_input
 #if defined(__cplusplus) || __STDC_VERSION__ >= 202311L
@@ -2102,7 +1773,6 @@ typedef uint32_t ccsds_bitstream_generator_input;
 
 /**
  * The kind of an `ccsds_channel_mux_action_t` (API-057).
- *
  */
 enum ccsds_channel_mux_action
 #if defined(__cplusplus) || __STDC_VERSION__ >= 202311L
@@ -2133,7 +1803,6 @@ typedef uint32_t ccsds_channel_mux_action;
 /**
  * The kind of an `ccsds_channel_mux_input_t` (LNK-030, LNK-033, LNK-034, LNK-076, LNK-003;
  * API-057).
- *
  */
 enum ccsds_channel_mux_input
 #if defined(__cplusplus) || __STDC_VERSION__ >= 202311L
@@ -2176,7 +1845,6 @@ typedef uint32_t ccsds_channel_mux_input;
 
 /**
  * The kind of an `ccsds_cltu_packer_action_t` (API-057).
- *
  */
 enum ccsds_cltu_packer_action
 #if defined(__cplusplus) || __STDC_VERSION__ >= 202311L
@@ -2202,7 +1870,6 @@ typedef uint32_t ccsds_cltu_packer_action;
 
 /**
  * The kind of an `ccsds_cltu_packer_input_t` (LNK-044, LNK-003; API-057).
- *
  */
 enum ccsds_cltu_packer_input
 #if defined(__cplusplus) || __STDC_VERSION__ >= 202311L
@@ -2234,7 +1901,6 @@ typedef uint32_t ccsds_cltu_packer_input;
 
 /**
  * The kind of an `ccsds_farm1_action_t` (232.1 §6.2, §6.3; API-057, API-083).
- *
  */
 enum ccsds_farm1_action
 #if defined(__cplusplus) || __STDC_VERSION__ >= 202311L
@@ -2269,7 +1935,6 @@ typedef uint32_t ccsds_farm1_action;
 
 /**
  * The kind of FDU a `DELIVER` action carries (232.1 §6.2.2).
- *
  */
 enum ccsds_farm1_fdu
 #if defined(__cplusplus) || __STDC_VERSION__ >= 202311L
@@ -2295,7 +1960,6 @@ typedef uint32_t ccsds_farm1_fdu;
 
 /**
  * The kind of an `ccsds_farm1_input_t` (232.1 §6.3.2, Table 6-1; COP-033, COP-035).
- *
  */
 enum ccsds_farm1_input
 #if defined(__cplusplus) || __STDC_VERSION__ >= 202311L
@@ -2326,7 +1990,6 @@ typedef uint32_t ccsds_farm1_input;
 
 /**
  * The kind of an `ccsds_fop1_action_t` (232.1 §4, §5.2; API-057, API-083).
- *
  */
 enum ccsds_fop1_action
 #if defined(__cplusplus) || __STDC_VERSION__ >= 202311L
@@ -2366,7 +2029,6 @@ typedef uint32_t ccsds_fop1_action;
 
 /**
  * The reason of an Alert (232.1 §4.3, Table 4-4; COP-004).
- *
  */
 enum ccsds_fop1_alert
 #if defined(__cplusplus) || __STDC_VERSION__ >= 202311L
@@ -2401,7 +2063,6 @@ typedef uint32_t ccsds_fop1_alert;
 
 /**
  * The directive of an `CCSDS_FOP1_INPUT_DIRECTIVE` (232.1 §4.2, Table 4-1; COP-015).
- *
  */
 enum ccsds_fop1_directive
 #if defined(__cplusplus) || __STDC_VERSION__ >= 202311L
@@ -2448,7 +2109,6 @@ typedef uint32_t ccsds_fop1_directive;
 
 /**
  * The kind of frame a transmit request or response names (232.1 §5.1.6).
- *
  */
 enum ccsds_fop1_frame
 #if defined(__cplusplus) || __STDC_VERSION__ >= 202311L
@@ -2469,7 +2129,6 @@ typedef uint32_t ccsds_fop1_frame;
 
 /**
  * The kind of an `ccsds_fop1_input_t` (232.1 §5.3.2, Table 5-1; API-057).
- *
  */
 enum ccsds_fop1_input
 #if defined(__cplusplus) || __STDC_VERSION__ >= 202311L
@@ -2515,7 +2174,6 @@ typedef uint32_t ccsds_fop1_input;
 
 /**
  * The status of a transfer or directive notification (232.1 §4.2 Table 4-2, §4.4 Table 4-5).
- *
  */
 enum ccsds_fop1_notice
 #if defined(__cplusplus) || __STDC_VERSION__ >= 202311L
@@ -2537,7 +2195,6 @@ typedef uint32_t ccsds_fop1_notice;
 
 /**
  * The frame protocol of a FOP-1 instance (232.1 §5; COP-010, USLP-013).
- *
  */
 enum ccsds_fop1_protocol
 #if defined(__cplusplus) || __STDC_VERSION__ >= 202311L
@@ -2563,7 +2220,6 @@ typedef uint32_t ccsds_fop1_protocol;
 
 /**
  * The `Timeout_Type` parameter (232.1 §5.1.10.3, Table 7-1).
- *
  */
 enum ccsds_fop1_timeout
 #if defined(__cplusplus) || __STDC_VERSION__ >= 202311L
@@ -2589,7 +2245,6 @@ typedef uint32_t ccsds_fop1_timeout;
 
 /**
  * The kind of an `ccsds_frame_receiver_action_t` (API-057; docs/04-engines.md §4–§5).
- *
  */
 enum ccsds_frame_receiver_action
 #if defined(__cplusplus) || __STDC_VERSION__ >= 202311L
@@ -2652,7 +2307,6 @@ typedef uint32_t ccsds_frame_receiver_action;
 /**
  * The kind of an `ccsds_frame_receiver_input_t` (LNK-050, LNK-053, LNK-079, LNK-080, LNK-003;
  * API-057).
- *
  */
 enum ccsds_frame_receiver_input
 #if defined(__cplusplus) || __STDC_VERSION__ >= 202311L
@@ -2691,7 +2345,6 @@ typedef uint32_t ccsds_frame_receiver_input;
 
 /**
  * What a virtual channel of a `FrameReceiver` carries (LNK-050, LNK-077).
- *
  */
 enum ccsds_link_content
 #if defined(__cplusplus) || __STDC_VERSION__ >= 202311L
@@ -2725,7 +2378,6 @@ typedef uint32_t ccsds_link_content;
 
 /**
  * Why a frame was discarded (LNK-050, LNK-080; docs/04-engines.md §5).
- *
  */
 enum ccsds_link_discard
 #if defined(__cplusplus) || __STDC_VERSION__ >= 202311L
@@ -2757,7 +2409,6 @@ typedef uint32_t ccsds_link_discard;
 
 /**
  * Whether a frame carries the data of a VC or only idle data (LNK-030).
- *
  */
 enum ccsds_link_frame_class
 #if defined(__cplusplus) || __STDC_VERSION__ >= 202311L
@@ -2780,7 +2431,6 @@ typedef uint32_t ccsds_link_frame_class;
 
 /**
  * The kind of idle packet that completes a field (LNK-013).
- *
  */
 enum ccsds_link_idle_packet
 #if defined(__cplusplus) || __STDC_VERSION__ >= 202311L
@@ -2806,7 +2456,6 @@ typedef uint32_t ccsds_link_idle_packet;
 
 /**
  * What a generator does when it has nothing to release (LNK-014).
- *
  */
 enum ccsds_link_idle_policy
 #if defined(__cplusplus) || __STDC_VERSION__ >= 202311L
@@ -2829,7 +2478,6 @@ typedef uint32_t ccsds_link_idle_policy;
 
 /**
  * The multiplexing policy of a `ChannelMux` (LNK-031).
- *
  */
 enum ccsds_link_mux_policy
 #if defined(__cplusplus) || __STDC_VERSION__ >= 202311L
@@ -2859,7 +2507,6 @@ typedef uint32_t ccsds_link_mux_policy;
 
 /**
  * The frame protocol of a link engine (LNK-001).
- *
  */
 enum ccsds_link_protocol
 #if defined(__cplusplus) || __STDC_VERSION__ >= 202311L
@@ -2893,7 +2540,6 @@ typedef uint32_t ccsds_link_protocol;
 
 /**
  * The quality of service of a USLP MAP (732.1 §4.1.2.8; LNK-043).
- *
  */
 enum ccsds_link_qos
 #if defined(__cplusplus) || __STDC_VERSION__ >= 202311L
@@ -2913,7 +2559,6 @@ typedef uint32_t ccsds_link_qos;
 
 /**
  * The channel an action of a `FrameReceiver` is about (LNK-051, LNK-053).
- *
  */
 enum ccsds_link_scope
 #if defined(__cplusplus) || __STDC_VERSION__ >= 202311L
@@ -2934,7 +2579,6 @@ typedef uint32_t ccsds_link_scope;
 /**
  * Where the OCF or the Secondary Header of a frame is delivered (132.0 §3.5–3.9, 732.1
  * §3.11.2.4; LNK-053).
- *
  */
 enum ccsds_link_service
 #if defined(__cplusplus) || __STDC_VERSION__ >= 202311L
@@ -2962,7 +2606,6 @@ typedef uint32_t ccsds_link_service;
 /**
  * How an FDU or TFDF relates to the SDU it carries (232.0 Table 4-2; 732.1 Table 4-3;
  * LNK-041).
- *
  */
 enum ccsds_map_framing
 #if defined(__cplusplus) || __STDC_VERSION__ >= 202311L
@@ -2991,7 +2634,6 @@ typedef uint32_t ccsds_map_framing;
 
 /**
  * The kind of an `ccsds_map_reassembler_action_t` (API-057).
- *
  */
 enum ccsds_map_reassembler_action
 #if defined(__cplusplus) || __STDC_VERSION__ >= 202311L
@@ -3029,7 +2671,6 @@ typedef uint32_t ccsds_map_reassembler_action;
 
 /**
  * The kind of an `ccsds_map_reassembler_input_t` (LNK-070, LNK-003; API-057).
- *
  */
 enum ccsds_map_reassembler_input
 #if defined(__cplusplus) || __STDC_VERSION__ >= 202311L
@@ -3056,7 +2697,6 @@ typedef uint32_t ccsds_map_reassembler_input;
 
 /**
  * A reassembly event (LNK-070, LNK-073; docs/04-engines.md §5).
- *
  */
 enum ccsds_map_reassembly_event
 #if defined(__cplusplus) || __STDC_VERSION__ >= 202311L
@@ -3090,7 +2730,6 @@ typedef uint32_t ccsds_map_reassembly_event;
 
 /**
  * The kind of an `ccsds_map_segmenter_action_t` (API-057).
- *
  */
 enum ccsds_map_segmenter_action
 #if defined(__cplusplus) || __STDC_VERSION__ >= 202311L
@@ -3116,7 +2755,6 @@ typedef uint32_t ccsds_map_segmenter_action;
 
 /**
  * The kind of an `ccsds_map_segmenter_input_t` (LNK-040…LNK-043, LNK-012, LNK-003; API-057).
- *
  */
 enum ccsds_map_segmenter_input
 #if defined(__cplusplus) || __STDC_VERSION__ >= 202311L
@@ -3160,7 +2798,6 @@ typedef uint32_t ccsds_map_segmenter_input;
 
 /**
  * What a MAP carries (232.0 §5.3 Table 5-3; 732.1 §5.4 Table 5-4; LNK-040, LNK-042, LNK-070).
- *
  */
 enum ccsds_map_service
 #if defined(__cplusplus) || __STDC_VERSION__ >= 202311L
@@ -3189,7 +2826,6 @@ typedef uint32_t ccsds_map_service;
 /**
  * The decode mode argument (API-030; OI-57 convention 2). The argument is a `uint32_t`: an
  * enumerator of this type, which no field of the header uses (CABI-010).
- *
  */
 enum ccsds_mode
 #if defined(__cplusplus) || __STDC_VERSION__ >= 202311L
@@ -3215,7 +2851,6 @@ typedef uint32_t ccsds_mode;
 
 /**
  * The report an Operational Control Field holds (CMN-010).
- *
  */
 enum ccsds_ocf_report
 #if defined(__cplusplus) || __STDC_VERSION__ >= 202311L
@@ -3248,7 +2883,6 @@ typedef uint32_t ccsds_ocf_report;
 
 /**
  * The form of an Only Idle Data generator (CMN-020).
- *
  */
 enum ccsds_oid_form
 #if defined(__cplusplus) || __STDC_VERSION__ >= 202311L
@@ -3276,7 +2910,6 @@ typedef uint32_t ccsds_oid_form;
 
 /**
  * The kind of an `ccsds_packet_extractor_action_t` (API-057).
- *
  */
 enum ccsds_packet_extractor_action
 #if defined(__cplusplus) || __STDC_VERSION__ >= 202311L
@@ -3310,7 +2943,6 @@ typedef uint32_t ccsds_packet_extractor_action;
 
 /**
  * An extraction error of a `PacketExtractor` (LNK-061, LNK-062; docs/04-engines.md §5).
- *
  */
 enum ccsds_packet_extractor_error
 #if defined(__cplusplus) || __STDC_VERSION__ >= 202311L
@@ -3337,7 +2969,6 @@ typedef uint32_t ccsds_packet_extractor_error;
 
 /**
  * The kind of an `ccsds_packet_extractor_input_t` (LNK-060…LNK-064, LNK-003; API-057).
- *
  */
 enum ccsds_packet_extractor_input
 #if defined(__cplusplus) || __STDC_VERSION__ >= 202311L
@@ -3364,7 +2995,6 @@ typedef uint32_t ccsds_packet_extractor_input;
 
 /**
  * The kind of an `ccsds_packet_generator_action_t` (API-057).
- *
  */
 enum ccsds_packet_generator_action
 #if defined(__cplusplus) || __STDC_VERSION__ >= 202311L
@@ -3390,7 +3020,6 @@ typedef uint32_t ccsds_packet_generator_action;
 
 /**
  * The kind of an `ccsds_packet_generator_input_t` (LNK-010…LNK-015, LNK-003; API-057).
- *
  */
 enum ccsds_packet_generator_input
 #if defined(__cplusplus) || __STDC_VERSION__ >= 202311L
@@ -3426,7 +3055,6 @@ typedef uint32_t ccsds_packet_generator_input;
 
 /**
  * Why a reassembler discarded a packet.
- *
  */
 enum ccsds_spp_discard
 #if defined(__cplusplus) || __STDC_VERSION__ >= 202311L
@@ -3472,7 +3100,6 @@ typedef uint32_t ccsds_spp_discard;
 
 /**
  * The Packet Type (133.0 §4.1.3.3.2).
- *
  */
 enum ccsds_spp_packet_type
 #if defined(__cplusplus) || __STDC_VERSION__ >= 202311L
@@ -3498,7 +3125,6 @@ typedef uint8_t ccsds_spp_packet_type;
 
 /**
  * The state a reassembler reports after a segment.
- *
  */
 enum ccsds_spp_reassembly
 #if defined(__cplusplus) || __STDC_VERSION__ >= 202311L
@@ -3529,7 +3155,6 @@ typedef uint32_t ccsds_spp_reassembly;
 
 /**
  * The layout of the Packet Secondary Header (133.0 §4.1.4.2).
- *
  */
 enum ccsds_spp_secondary
 #if defined(__cplusplus) || __STDC_VERSION__ >= 202311L
@@ -3561,7 +3186,6 @@ typedef uint32_t ccsds_spp_secondary;
 
 /**
  * The Sequence Flags (133.0 §4.1.3.4.2).
- *
  */
 enum ccsds_spp_sequence_flags
 #if defined(__cplusplus) || __STDC_VERSION__ >= 202311L
@@ -3595,7 +3219,6 @@ typedef uint8_t ccsds_spp_sequence_flags;
 
 /**
  * The sequence-count result of a tracker.
- *
  */
 enum ccsds_spp_track
 #if defined(__cplusplus) || __STDC_VERSION__ >= 202311L
@@ -3640,7 +3263,6 @@ typedef uint32_t ccsds_spp_track;
  *
  * A function returns a `uint32_t`; the type itself is not a field or return type of the
  * header (OI-57 convention 2; CABI-010).
- *
  */
 enum ccsds_status
 #if defined(__cplusplus) || __STDC_VERSION__ >= 202311L
@@ -3736,7 +3358,6 @@ typedef uint32_t ccsds_status;
 
 /**
  * The kind of an `ccsds_sync_search_action_t` (API-057, API-080).
- *
  */
 enum ccsds_sync_search_action
 #if defined(__cplusplus) || __STDC_VERSION__ >= 202311L
@@ -3758,7 +3379,6 @@ typedef uint32_t ccsds_sync_search_action;
 
 /**
  * The kind of an `ccsds_sync_search_input_t` (SYNC-015; API-057).
- *
  */
 enum ccsds_sync_search_input
 #if defined(__cplusplus) || __STDC_VERSION__ >= 202311L
@@ -3790,7 +3410,6 @@ typedef uint32_t ccsds_sync_search_input;
 
 /**
  * The state of the search engine, `state` of an `ccsds_sync_search_status_t` (SYNC-012).
- *
  */
 enum ccsds_sync_search_state
 #if defined(__cplusplus) || __STDC_VERSION__ >= 202311L
@@ -3816,7 +3435,6 @@ typedef uint32_t ccsds_sync_search_state;
 
 /**
  * The Control Command of a BC frame (232.1 §4.1.3).
- *
  */
 enum ccsds_tc_control
 #if defined(__cplusplus) || __STDC_VERSION__ >= 202311L
@@ -3847,7 +3465,6 @@ typedef uint8_t ccsds_tc_control;
 
 /**
  * Why a TC frame was discarded.
- *
  */
 enum ccsds_tc_discard
 #if defined(__cplusplus) || __STDC_VERSION__ >= 202311L
@@ -3915,7 +3532,6 @@ typedef uint32_t ccsds_tc_discard;
 
 /**
  * The TC frame type (232.0 §4.1.2.3).
- *
  */
 enum ccsds_tc_frame
 #if defined(__cplusplus) || __STDC_VERSION__ >= 202311L
@@ -3945,7 +3561,6 @@ typedef uint8_t ccsds_tc_frame;
 
 /**
  * The TC Sequence Flags (232.0 §4.1.4.2.2).
- *
  */
 enum ccsds_tc_sequence_flags
 #if defined(__cplusplus) || __STDC_VERSION__ >= 202311L
@@ -3979,7 +3594,6 @@ typedef uint8_t ccsds_tc_sequence_flags;
 
 /**
  * The result of one step of a TC frame stream.
- *
  */
 enum ccsds_tc_stream
 #if defined(__cplusplus) || __STDC_VERSION__ >= 202311L
@@ -4009,7 +3623,6 @@ typedef uint8_t ccsds_tc_stream;
 
 /**
  * The calendar variation of a CCS code (301.0 §3.4).
- *
  */
 enum ccsds_time_ccs_variation
 #if defined(__cplusplus) || __STDC_VERSION__ >= 202311L
@@ -4037,7 +3650,6 @@ typedef uint8_t ccsds_time_ccs_variation;
 
 /**
  * The day segment of a CDS code (301.0 §3.3).
- *
  */
 enum ccsds_time_cds_day
 #if defined(__cplusplus) || __STDC_VERSION__ >= 202311L
@@ -4063,7 +3675,6 @@ typedef uint8_t ccsds_time_cds_day;
 
 /**
  * The sub-millisecond segment of a CDS code (301.0 §3.3).
- *
  */
 enum ccsds_time_cds_submillis
 #if defined(__cplusplus) || __STDC_VERSION__ >= 202311L
@@ -4093,7 +3704,6 @@ typedef uint8_t ccsds_time_cds_submillis;
 
 /**
  * The time code of a format or a value (CCSDS 301.0-B-4 §3.2).
- *
  */
 enum ccsds_time_code
 #if defined(__cplusplus) || __STDC_VERSION__ >= 202311L
@@ -4137,7 +3747,6 @@ typedef uint32_t ccsds_time_code;
 
 /**
  * The Data Field Content of a TM virtual channel (132.0 §4.1.4).
- *
  */
 enum ccsds_tm_content
 #if defined(__cplusplus) || __STDC_VERSION__ >= 202311L
@@ -4165,7 +3774,6 @@ typedef uint8_t ccsds_tm_content;
 
 /**
  * The kind of First Header Pointer of a TM frame (132.0 §4.1.2.7.2).
- *
  */
 enum ccsds_tm_pointer
 #if defined(__cplusplus) || __STDC_VERSION__ >= 202311L
@@ -4200,7 +3808,6 @@ typedef uint8_t ccsds_tm_pointer;
 
 /**
  * The Source-or-Destination Identifier (732.1 §4.1.2.2).
- *
  */
 enum ccsds_uslp_direction
 #if defined(__cplusplus) || __STDC_VERSION__ >= 202311L
@@ -4226,7 +3833,6 @@ typedef uint8_t ccsds_uslp_direction;
 
 /**
  * Why a USLP frame was discarded.
- *
  */
 enum ccsds_uslp_discard
 #if defined(__cplusplus) || __STDC_VERSION__ >= 202311L
@@ -4330,7 +3936,6 @@ typedef uint32_t ccsds_uslp_discard;
 
 /**
  * The USLP Transfer Frame Type (732.1 Table 5-1).
- *
  */
 enum ccsds_uslp_frame
 #if defined(__cplusplus) || __STDC_VERSION__ >= 202311L
@@ -4356,7 +3961,6 @@ typedef uint8_t ccsds_uslp_frame;
 
 /**
  * The kind of a USLP frame (732.1 Table 5-3).
- *
  */
 enum ccsds_uslp_kind
 #if defined(__cplusplus) || __STDC_VERSION__ >= 202311L
@@ -4387,7 +3991,6 @@ typedef uint8_t ccsds_uslp_kind;
 
 /**
  * Whether a virtual channel carries an OCF (732.1 Table 5-3).
- *
  */
 enum ccsds_uslp_ocf
 #if defined(__cplusplus) || __STDC_VERSION__ >= 202311L
@@ -4417,7 +4020,6 @@ typedef uint8_t ccsds_uslp_ocf;
 
 /**
  * The TFDF Construction Rule (732.1 Table 4-2).
- *
  */
 enum ccsds_uslp_rule
 #if defined(__cplusplus) || __STDC_VERSION__ >= 202311L
@@ -4468,7 +4070,6 @@ typedef uint8_t ccsds_uslp_rule;
 
 /**
  * The scope of a security layout (732.1 Table 5-3).
- *
  */
 enum ccsds_uslp_security
 #if defined(__cplusplus) || __STDC_VERSION__ >= 202311L
@@ -4495,7 +4096,6 @@ typedef uint8_t ccsds_uslp_security;
 
 /**
  * The result of one step of a USLP frame stream.
- *
  */
 enum ccsds_uslp_stream
 #if defined(__cplusplus) || __STDC_VERSION__ >= 202311L

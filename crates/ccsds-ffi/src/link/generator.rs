@@ -55,15 +55,8 @@ const _: () = assert!(
 pub(crate) type PacketGeneratorState = PacketGenerator<D, Q>;
 
 /// The kind of an `ccsds_packet_generator_input_t` (LNK-010…LNK-015, LNK-003; API-057).
-///
-/// cbindgen:prefix-with-name=false
-/// cbindgen:rename-all=None
 #[repr(u32)]
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-#[expect(
-    non_camel_case_types,
-    reason = "the variants are the C constants (OI-57 convention 2)"
-)]
 pub enum ccsds_packet_generator_input {
     /// A whole packet (`data`): LNK-010, LNK-015.
     CCSDS_PACKET_GENERATOR_INPUT_SUBMIT_PACKET = 0,
@@ -84,15 +77,8 @@ mirror!(pub ccsds_packet_generator_input: u32 {
 });
 
 /// The kind of an `ccsds_packet_generator_action_t` (API-057).
-///
-/// cbindgen:prefix-with-name=false
-/// cbindgen:rename-all=None
 #[repr(u32)]
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-#[expect(
-    non_camel_case_types,
-    reason = "the variants are the C constants (OI-57 convention 2)"
-)]
 pub enum ccsds_packet_generator_action {
     /// A data field, in `out` (LNK-011).
     CCSDS_PACKET_GENERATOR_ACTION_DATA_FIELD = 0,

@@ -59,15 +59,8 @@ const _: () = assert!(
 pub(crate) type PacketExtractorState = PacketExtractor<M, D>;
 
 /// The kind of an `ccsds_packet_extractor_input_t` (LNK-060…LNK-064, LNK-003; API-057).
-///
-/// cbindgen:prefix-with-name=false
-/// cbindgen:rename-all=None
 #[repr(u32)]
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-#[expect(
-    non_camel_case_types,
-    reason = "the variants are the C constants (OI-57 convention 2)"
-)]
 pub enum ccsds_packet_extractor_input {
     /// A data field of the VC (`data`, `header_pointer`, `gap`): LNK-060.
     CCSDS_PACKET_EXTRACTOR_INPUT_DATA_FIELD = 0,
@@ -81,15 +74,8 @@ mirror!(pub ccsds_packet_extractor_input: u32 {
 });
 
 /// The kind of an `ccsds_packet_extractor_action_t` (API-057).
-///
-/// cbindgen:prefix-with-name=false
-/// cbindgen:rename-all=None
 #[repr(u32)]
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-#[expect(
-    non_camel_case_types,
-    reason = "the variants are the C constants (OI-57 convention 2)"
-)]
 pub enum ccsds_packet_extractor_action {
     /// Complete packets, one after the other in `out` (LNK-060).
     CCSDS_PACKET_EXTRACTOR_ACTION_PACKETS = 0,
@@ -108,15 +94,8 @@ mirror!(pub ccsds_packet_extractor_action: u32 {
 });
 
 /// An extraction error of a `PacketExtractor` (LNK-061, LNK-062; docs/04-engines.md §5).
-///
-/// cbindgen:prefix-with-name=false
-/// cbindgen:rename-all=None
 #[repr(u32)]
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-#[expect(
-    non_camel_case_types,
-    reason = "the variants are the C constants (OI-57 convention 2)"
-)]
 pub enum ccsds_packet_extractor_error {
     /// A packet is longer than the Maximum Packet Length.
     CCSDS_PACKET_EXTRACTOR_ERROR_PACKET_TOO_LONG = 0,

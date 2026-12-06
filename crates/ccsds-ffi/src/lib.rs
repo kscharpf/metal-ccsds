@@ -35,6 +35,10 @@
 //! and every `unsafe` block a `SAFETY` comment (GEN-070, GEN-071).
 #![cfg_attr(not(feature = "std"), no_std)]
 #![cfg_attr(coverage_nightly, feature(coverage_attribute))]
+#![expect(
+    non_camel_case_types,
+    reason = "C ABI types and mirror enum variants use C naming (OI-57)"
+)]
 
 pub mod abi;
 #[cfg(feature = "aos")]

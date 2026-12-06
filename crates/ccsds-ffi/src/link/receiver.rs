@@ -109,15 +109,8 @@ pub(crate) type FrameReceiverState = FrameReceiver<V>;
 
 /// The kind of an `ccsds_frame_receiver_input_t` (LNK-050, LNK-053, LNK-079, LNK-080, LNK-003;
 /// API-057).
-///
-/// cbindgen:prefix-with-name=false
-/// cbindgen:rename-all=None
 #[repr(u32)]
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-#[expect(
-    non_camel_case_types,
-    reason = "the variants are the C constants (OI-57 convention 2)"
-)]
 pub enum ccsds_frame_receiver_input {
     /// A frame (`data`): the handle decodes it with the codec of the protocol (LNK-050).
     CCSDS_FRAME_RECEIVER_INPUT_FRAME = 0,
@@ -140,15 +133,8 @@ mirror!(pub ccsds_frame_receiver_input: u32 {
 });
 
 /// The kind of an `ccsds_frame_receiver_action_t` (API-057; docs/04-engines.md §4–§5).
-///
-/// cbindgen:prefix-with-name=false
-/// cbindgen:rename-all=None
 #[repr(u32)]
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-#[expect(
-    non_camel_case_types,
-    reason = "the variants are the C constants (OI-57 convention 2)"
-)]
 pub enum ccsds_frame_receiver_action {
     /// Frames are missing before this one (`scope`, `vc_id`, `missing`; LNK-051).
     CCSDS_FRAME_RECEIVER_ACTION_FRAME_GAP = 0,

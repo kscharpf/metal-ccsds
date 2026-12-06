@@ -83,15 +83,8 @@ pub const CCSDS_TM_FHP_NO_PACKET_START: u16 = 0x7FF;
 pub const CCSDS_TM_FHP_ONLY_IDLE_DATA: u16 = 0x7FE;
 
 /// The Data Field Content of a TM virtual channel (132.0 §4.1.4).
-///
-/// cbindgen:prefix-with-name=false
-/// cbindgen:rename-all=None
 #[repr(u8)]
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-#[expect(
-    non_camel_case_types,
-    reason = "the variants are the C constants (OI-57 convention 2)"
-)]
 pub enum ccsds_tm_content {
     /// Data Field Content: Packets, and Idle Data in OID frames; Synchronization Flag `0`
     /// (132.0 §4.1.4.4, Table 5-3).
@@ -103,15 +96,8 @@ pub enum ccsds_tm_content {
 mirror!(pub ccsds_tm_content: u8 { CCSDS_TM_CONTENT_PACKETS, CCSDS_TM_CONTENT_VCA_SDU });
 
 /// The kind of First Header Pointer of a TM frame (132.0 §4.1.2.7.2).
-///
-/// cbindgen:prefix-with-name=false
-/// cbindgen:rename-all=None
 #[repr(u8)]
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-#[expect(
-    non_camel_case_types,
-    reason = "the variants are the C constants (OI-57 convention 2)"
-)]
 pub enum ccsds_tm_pointer {
     /// Pointer, in a view: Synchronization Flag `1`, where the First Header Pointer is not defined
     /// and is given raw (132.0 §4.1.2.7.6.2; TM-007). Not valid in [`ccsds_tm_fields_t`].

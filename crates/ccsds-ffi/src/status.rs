@@ -15,15 +15,8 @@ use crate::mirror::mirror;
 ///
 /// A function returns a `uint32_t`; the type itself is not a field or return type of the
 /// header (OI-57 convention 2; CABI-010).
-///
-/// cbindgen:prefix-with-name=false
-/// cbindgen:rename-all=None
 #[repr(u32)]
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-#[expect(
-    non_camel_case_types,
-    reason = "the variants are the C constants (OI-57 convention 2)"
-)]
 pub enum ccsds_status {
     /// Success (CABI-020).
     CCSDS_OK = 0,

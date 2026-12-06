@@ -29,15 +29,8 @@ use crate::time::time_format;
 use crate::time::{ccsds_time_decoded_t, ccsds_time_format_t, decoded};
 
 /// The Packet Type (133.0 §4.1.3.3.2).
-///
-/// cbindgen:prefix-with-name=false
-/// cbindgen:rename-all=None
 #[repr(u8)]
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-#[expect(
-    non_camel_case_types,
-    reason = "the variants are the C constants (OI-57 convention 2)"
-)]
 pub enum ccsds_spp_packet_type {
     /// [`ccsds_spp_fields_t::packet_type`]: telemetry, Packet Type 0 (133.0 §4.1.3.3.2).
     CCSDS_SPP_TELEMETRY = 0,
@@ -46,15 +39,8 @@ pub enum ccsds_spp_packet_type {
 }
 mirror!(pub ccsds_spp_packet_type: u8 { CCSDS_SPP_TELEMETRY, CCSDS_SPP_TELECOMMAND });
 /// The Sequence Flags (133.0 §4.1.3.4.2).
-///
-/// cbindgen:prefix-with-name=false
-/// cbindgen:rename-all=None
 #[repr(u8)]
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-#[expect(
-    non_camel_case_types,
-    reason = "the variants are the C constants (OI-57 convention 2)"
-)]
 pub enum ccsds_spp_sequence_flags {
     /// Sequence Flags `00`: continuation segment (133.0 §4.1.3.4.2.2).
     CCSDS_SPP_SEQ_CONTINUATION = 0b00,
@@ -80,15 +66,8 @@ pub const CCSDS_SPP_MAX_PACKET_LEN: u32 = 65_542;
 pub const CCSDS_SPP_ANOMALY_IDLE_WITH_SECONDARY_HEADER: u32 = 1 << 0;
 
 /// The layout of the Packet Secondary Header (133.0 §4.1.4.2).
-///
-/// cbindgen:prefix-with-name=false
-/// cbindgen:rename-all=None
 #[repr(u32)]
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-#[expect(
-    non_camel_case_types,
-    reason = "the variants are the C constants (OI-57 convention 2)"
-)]
 pub enum ccsds_spp_secondary {
     /// [`ccsds_spp_secondary_layout_t::kind`]: no Packet Secondary Header (133.0 §4.1.4.2).
     CCSDS_SPP_SECONDARY_ABSENT = 0,

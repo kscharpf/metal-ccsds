@@ -77,15 +77,8 @@ pub const CCSDS_USLP_TRUNCATED_MAX_LEN: u8 = 32;
 pub const CCSDS_USLP_TRUNCATED_MIN_LEN_WITH_SDLS: u8 = 28;
 
 /// The USLP Transfer Frame Type (732.1 Table 5-1).
-///
-/// cbindgen:prefix-with-name=false
-/// cbindgen:rename-all=None
 #[repr(u8)]
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-#[expect(
-    non_camel_case_types,
-    reason = "the variants are the C constants (OI-57 convention 2)"
-)]
 pub enum ccsds_uslp_frame {
     /// Transfer Frame Type: fixed-length frames (732.1 §5 Tables 5-1, 5-3).
     CCSDS_USLP_FRAME_FIXED = 0,
@@ -95,15 +88,8 @@ pub enum ccsds_uslp_frame {
 mirror!(pub ccsds_uslp_frame: u8 { CCSDS_USLP_FRAME_FIXED, CCSDS_USLP_FRAME_VARIABLE });
 
 /// Whether a virtual channel carries an OCF (732.1 Table 5-3).
-///
-/// cbindgen:prefix-with-name=false
-/// cbindgen:rename-all=None
 #[repr(u8)]
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-#[expect(
-    non_camel_case_types,
-    reason = "the variants are the C constants (OI-57 convention 2)"
-)]
 pub enum ccsds_uslp_ocf {
     /// OCF use of a virtual channel: no frame carries an OCF (732.1 §4.1.5, Table 5-3).
     CCSDS_USLP_OCF_ABSENT = 0,
@@ -115,15 +101,8 @@ pub enum ccsds_uslp_ocf {
 mirror!(pub ccsds_uslp_ocf: u8 { CCSDS_USLP_OCF_ABSENT, CCSDS_USLP_OCF_ALLOWED, CCSDS_USLP_OCF_REQUIRED });
 
 /// The scope of a security layout (732.1 Table 5-3).
-///
-/// cbindgen:prefix-with-name=false
-/// cbindgen:rename-all=None
 #[repr(u8)]
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-#[expect(
-    non_camel_case_types,
-    reason = "the variants are the C constants (OI-57 convention 2)"
-)]
 pub enum ccsds_uslp_security {
     /// Security of a virtual channel: one layout for the VC, its lengths in the VC struct (732.1
     /// §6.6 Table 6-1; API-070).
@@ -134,15 +113,8 @@ pub enum ccsds_uslp_security {
 mirror!(pub ccsds_uslp_security: u8 { CCSDS_USLP_SECURITY_VC, CCSDS_USLP_SECURITY_PER_MAP });
 
 /// The Source-or-Destination Identifier (732.1 §4.1.2.2).
-///
-/// cbindgen:prefix-with-name=false
-/// cbindgen:rename-all=None
 #[repr(u8)]
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-#[expect(
-    non_camel_case_types,
-    reason = "the variants are the C constants (OI-57 convention 2)"
-)]
 pub enum ccsds_uslp_direction {
     /// Source-or-Destination Identifier `0`: the SCID is the frame's source (732.1 §4.1.2.3).
     CCSDS_USLP_SOURCE = 0,
@@ -152,15 +124,8 @@ pub enum ccsds_uslp_direction {
 mirror!(pub ccsds_uslp_direction: u8 { CCSDS_USLP_SOURCE, CCSDS_USLP_DESTINATION });
 
 /// The kind of a USLP frame (732.1 Table 5-3).
-///
-/// cbindgen:prefix-with-name=false
-/// cbindgen:rename-all=None
 #[repr(u8)]
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-#[expect(
-    non_camel_case_types,
-    reason = "the variants are the C constants (OI-57 convention 2)"
-)]
 pub enum ccsds_uslp_kind {
     /// Frame kind: Bypass/Sequence Control and Protocol Control Command Flags `00`, user data of
     /// the Sequence-Controlled service (732.1 Table 4-1; USLP-001).
@@ -173,15 +138,8 @@ pub enum ccsds_uslp_kind {
 mirror!(pub ccsds_uslp_kind: u8 { CCSDS_USLP_KIND_SEQUENCE_CONTROLLED, CCSDS_USLP_KIND_EXPEDITED, CCSDS_USLP_KIND_PROTOCOL_CONTROL });
 
 /// The TFDF Construction Rule (732.1 Table 4-2).
-///
-/// cbindgen:prefix-with-name=false
-/// cbindgen:rename-all=None
 #[repr(u8)]
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-#[expect(
-    non_camel_case_types,
-    reason = "the variants are the C constants (OI-57 convention 2)"
-)]
 pub enum ccsds_uslp_rule {
     /// TFDZ Construction Rule `000`: packets spanning frames, fixed-length TFDZ (732.1 Table 4-3).
     CCSDS_USLP_RULE_PACKETS_SPANNING_FRAMES = 0b000,
@@ -229,15 +187,8 @@ pub const CCSDS_USLP_ANOMALY_RESERVE_SPARES_SET: u32 = 1 << 0;
 pub const CCSDS_USLP_ANOMALY_OID_HEADER_MISMATCH: u32 = 1 << 1;
 
 /// The result of one step of a USLP frame stream.
-///
-/// cbindgen:prefix-with-name=false
-/// cbindgen:rename-all=None
 #[repr(u8)]
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-#[expect(
-    non_camel_case_types,
-    reason = "the variants are the C constants (OI-57 convention 2)"
-)]
 pub enum ccsds_uslp_stream {
     /// Stream item: no octets of the unit remain (732.1 §4.3.11.2; USLP-015).
     CCSDS_USLP_STREAM_END = 0,
@@ -249,15 +200,8 @@ pub enum ccsds_uslp_stream {
 mirror!(pub ccsds_uslp_stream: u8 { CCSDS_USLP_STREAM_END, CCSDS_USLP_STREAM_ACCEPTED, CCSDS_USLP_STREAM_DISCARDED });
 
 /// Why a USLP frame was discarded.
-///
-/// cbindgen:prefix-with-name=false
-/// cbindgen:rename-all=None
 #[repr(u32)]
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-#[expect(
-    non_camel_case_types,
-    reason = "the variants are the C constants (OI-57 convention 2)"
-)]
 pub enum ccsds_uslp_discard {
     CCSDS_USLP_DISCARD_NONE = 0,
     /// Discard reason: test (b), Spacecraft ID names no Master Channel of the Physical Channel (732.1 §4.3.11.3; USLP-014).

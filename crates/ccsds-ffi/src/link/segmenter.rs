@@ -71,15 +71,8 @@ const _: () =
 pub(crate) type MapSegmenterState = MapSegmenter<M, Q>;
 
 /// The kind of an `ccsds_map_segmenter_input_t` (LNK-040…LNK-043, LNK-012, LNK-003; API-057).
-///
-/// cbindgen:prefix-with-name=false
-/// cbindgen:rename-all=None
 #[repr(u32)]
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-#[expect(
-    non_camel_case_types,
-    reason = "the variants are the C constants (OI-57 convention 2)"
-)]
 pub enum ccsds_map_segmenter_input {
     /// A whole packet (`data`) for the MAP `map_id` (LNK-040, LNK-042).
     CCSDS_MAP_SEGMENTER_INPUT_SUBMIT_PACKET = 0,
@@ -106,15 +99,8 @@ mirror!(pub ccsds_map_segmenter_input: u32 {
 });
 
 /// The kind of an `ccsds_map_segmenter_action_t` (API-057).
-///
-/// cbindgen:prefix-with-name=false
-/// cbindgen:rename-all=None
 #[repr(u32)]
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-#[expect(
-    non_camel_case_types,
-    reason = "the variants are the C constants (OI-57 convention 2)"
-)]
 pub enum ccsds_map_segmenter_action {
     /// An FDU or TFDF, in `out` (LNK-043).
     CCSDS_MAP_SEGMENTER_ACTION_FDU = 0,

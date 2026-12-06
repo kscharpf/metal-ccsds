@@ -100,5 +100,5 @@ include = [
 ]
 
 [enum]
-rename_variants = "ScreamingSnakeCase"
-prefix_with_name = true
+rename_variants = "None"
+prefix_with_name = false

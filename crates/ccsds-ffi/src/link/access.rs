@@ -45,15 +45,8 @@ const _: () = assert!(
 pub(crate) type AccessGeneratorState = AccessGenerator<Q>;
 
 /// The kind of an `ccsds_access_generator_input_t` (LNK-020, LNK-003; API-057).
-///
-/// cbindgen:prefix-with-name=false
-/// cbindgen:rename-all=None
 #[repr(u32)]
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-#[expect(
-    non_camel_case_types,
-    reason = "the variants are the C constants (OI-57 convention 2)"
-)]
 pub enum ccsds_access_generator_input {
     /// A whole SDU (`data`): LNK-020.
     CCSDS_ACCESS_GENERATOR_INPUT_SUBMIT_SDU = 0,
@@ -70,15 +63,8 @@ mirror!(pub ccsds_access_generator_input: u32 {
 });
 
 /// The kind of an `ccsds_access_generator_action_t` (API-057).
-///
-/// cbindgen:prefix-with-name=false
-/// cbindgen:rename-all=None
 #[repr(u32)]
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-#[expect(
-    non_camel_case_types,
-    reason = "the variants are the C constants (OI-57 convention 2)"
-)]
 pub enum ccsds_access_generator_action {
     /// A data field, in `out` (LNK-020).
     CCSDS_ACCESS_GENERATOR_ACTION_DATA_FIELD = 0,
