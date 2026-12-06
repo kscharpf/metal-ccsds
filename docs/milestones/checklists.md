@@ -53,7 +53,6 @@ An engine is a stateful type `X` of `ccsds-cop1` or `ccsds-link` with its own co
 - [ ] A `[[bin]]` in `fuzz/Cargo.toml` and the target in `fuzz/fuzz_targets/`, asserting no panic, `decode(encode(x)) == x` for accepted inputs, and no state change on rejected inputs (VER-022, GEN-042); against an independent model where one exists. Every file of `fuzz/fuzz_targets/` is the `path` of a `[[bin]]`, and every `[[bin]]` path exists **(consistency)**.
 - [ ] The target in the nightly `fuzz` matrix of `.github/workflows/nightly.yml` **(consistency)**.
 - [ ] The fuzz crate still builds on stable: `cargo clippy --manifest-path fuzz/Cargo.toml --all-targets` (RS-002).
-- [ ] The target named in [`records/VER-022.md`](../verification/records/VER-022.md).
 - [ ] At least one CPU-hour per target before the release (VER-022; `nightly.yml` with `fuzz-seconds`).
 
 ## Adding C ABI functions

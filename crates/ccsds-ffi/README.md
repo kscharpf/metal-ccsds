@@ -99,4 +99,4 @@ cargo build -p ccsds-ffi --no-default-features --features panic-handler,full \
 cargo xtask ffi-imports thumbv7em-none-eabihf   # needs nothing beyond memcpy/memset (CABI-004)
 ```
 
-**LEON3 (`sparc-unknown-none-elf`, best-effort; OI-08).** The library builds on the tooling nightly with `-Z build-std=core` and `-C target-cpu=leon3`, and links with GNU ld for SPARC (rust-lld cannot). It deviates from CABI-004: the `compiler_builtins` in the archive refers to the SPARC quad-float routines `_Q_*`, which metal-ccsds never calls. Link with `--gc-sections`, which drops them, or supply them ([CABI-004 record](../../docs/verification/records/CABI-004.md)).
+**LEON3 (`sparc-unknown-none-elf`, best-effort; OI-08).** The library builds on the tooling nightly with `-Z build-std=core` and `-C target-cpu=leon3`, and links with GNU ld for SPARC (rust-lld cannot). It deviates from CABI-004: the `compiler_builtins` in the archive refers to the SPARC quad-float routines `_Q_*`, which metal-ccsds never calls. Link with `--gc-sections`, which drops them, or supply them (checked by `cargo xtask ffi-imports`).

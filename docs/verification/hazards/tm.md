@@ -12,7 +12,7 @@ Failure modes of `ccsds-tm` and its C ABI (the TM functions), in the format of [
 | `truncation` | HZ-TM-06 | done |
 | `wrong-value` | HZ-TM-07 | done |
 | `nonconformant-output` | HZ-TM-08, HZ-TM-09, HZ-TM-10 | done |
-| `unbounded-time` | — | n/a: every loop of `ccsds-tm` is bounded by the frame length, the eight VC slots, or a constant (`record:GEN-022`), and no call waits; TM adds no failure mode to `hz:HZ-X-03` |
+| `unbounded-time` | — | n/a: every loop of `ccsds-tm` is bounded by the frame length, the eight VC slots, or a constant (`ci:loops`), and no call waits; TM adds no failure mode to `hz:HZ-X-03` |
 | `memory` | HZ-TM-11 | done |
 | `panic` | — | n/a: TM adds no panic path to `hz:HZ-X-02`; its decoders and writers are covered by the same link check, the fuzz targets `tm_decode` and `tm_roundtrip`, and the property tests, cited there and in `hz:HZ-TM-11` |
 | `state-corruption` | HZ-TM-12 | done |
