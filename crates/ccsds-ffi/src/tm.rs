@@ -161,7 +161,6 @@ pub struct ccsds_tm_mc_config_t {
     pub fsh_len: u8,
     /// 1 for an `MC_OCF`, else 0 (132.0 §4.1.5.2, Table 5-2).
     pub ocf: u8,
-    /// The physical channel.
     pub pc: ccsds_tm_config_t,
 }
 
@@ -228,19 +227,15 @@ pub struct ccsds_tm_content_t {
     /// The Secondary Header Data Field, after the Identification Field the library writes;
     /// empty without a Secondary Header (132.0 §4.1.3.3).
     pub fsh_data: *const u8,
-    /// Length of `fsh_data`.
     pub fsh_data_len: usize,
     /// The Security Header, as a security hook filled it; empty without SDLS (132.0 §6.3.4).
     pub security_header: *const u8,
-    /// Length of `security_header`.
     pub security_header_len: usize,
     /// The Transfer Frame Data Field, filling it exactly (132.0 §4.1.4.2).
     pub data: *const u8,
-    /// Length of `data`.
     pub data_len: usize,
     /// The Security Trailer; empty without SDLS (132.0 §6.3.6).
     pub security_trailer: *const u8,
-    /// Length of `security_trailer`.
     pub security_trailer_len: usize,
     /// The Operational Control Field: `CCSDS_OCF_LEN` octets when the frame carries one, else
     /// empty (132.0 §4.1.5).
@@ -353,7 +348,6 @@ pub struct ccsds_tm_frame_t {
     pub fecf: u16,
     /// Lenient-mode anomaly flags, `CCSDS_TM_ANOMALY_*`; 0 in strict mode (TM-007, API-032).
     pub anomalies: u32,
-    /// Where each field lies in the input.
     pub layout: ccsds_tm_layout_t,
 }
 

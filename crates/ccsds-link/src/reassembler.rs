@@ -97,7 +97,6 @@ pub(crate) struct Parsed<'a> {
     /// Whether the user data is a fixed-length TFDZ (rules `001` and `010`), which only
     /// `MAPA_SDUs` use (732.1 §4.1.4.2.2.2.2–3).
     pub fixed_length: bool,
-    /// The user data and its place in the SDU.
     pub unit: Unit<'a>,
 }
 
@@ -316,7 +315,6 @@ impl<const M: usize> MapReassemblerConfig<M> {
 /// §3.1).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct FduIn<'a> {
-    /// The VC of the frame.
     pub vc: VcId<6>,
     /// The MAP Identifier on USLP (0–15); ignored on TC (where the Segment Header names the MAP,
     /// or MAP 0 is implicit).
@@ -410,9 +408,7 @@ pub enum ReassemblerOutput {
 /// The read-only status of a `MapReassembler`, for housekeeping telemetry (API-056, LNK-002).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub struct ReassemblerStatus {
-    /// FDUs taken.
     pub fdus_in: Counter,
-    /// SDUs and packets delivered (a run counts each packet).
     pub delivered: Counter,
     /// FDUs refused as unreadable (API-058).
     pub refused: Counter,
@@ -448,10 +444,11 @@ impl ReassemblerStatus {
 /// closed enum).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Assembly {
-    /// No SDU is in progress.
     Idle,
     /// An SDU has begun, and `len` octets are in the buffer of the MAP.
-    Building { len: usize },
+    Building {
+        len: usize,
+    },
 }
 
 impl Assembly {

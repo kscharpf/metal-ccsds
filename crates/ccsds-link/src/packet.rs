@@ -39,7 +39,6 @@ pub(crate) enum Kind {
 pub(crate) enum Length {
     /// The packet is this many octets in all.
     Total(usize),
-    /// The length field is not complete yet.
     More,
     /// The octets are no valid header (a length shorter than the header, a reserved value).
     Invalid,

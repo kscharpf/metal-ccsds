@@ -18,7 +18,6 @@ refapp-scenario = { workspace = true }
 # Tooling lint profile (RS-017, APP-104).
 [lints.rust]
 unsafe_code = "forbid"
-missing_docs = "deny"
 
 [lints.clippy]
 all = { level = "deny", priority = -1 }

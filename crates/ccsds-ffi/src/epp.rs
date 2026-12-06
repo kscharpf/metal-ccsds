@@ -66,7 +66,6 @@ pub struct ccsds_epp_fields_t {
 #[repr(C)]
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct ccsds_epp_packet_t {
-    /// Encapsulation Protocol ID.
     pub epi: u8,
     /// Header length in octets: 1, 2, 4, or 8.
     pub header_len: u8,

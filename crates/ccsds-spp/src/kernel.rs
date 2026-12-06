@@ -51,12 +51,14 @@ pub(crate) struct RawHeader {
 pub(crate) enum DecodeDecision {
     /// Input is shorter than the 6-octet primary header or shorter than `6 + data_len`.
     Incomplete(usize),
-    /// Packet Version Number is not `000`.
     UnsupportedVersion(u8),
     /// Strict mode rejected an Idle Packet (`APID == 0x7FF`) with Secondary Header Flag set.
     InvalidIdleSecondaryHeader,
     /// Exact mode rejected trailing octets after `expected` (`found > expected`).
-    LengthMismatch { expected: usize, found: usize },
+    LengthMismatch {
+        expected: usize,
+        found: usize,
+    },
     /// Valid packet of `packet_len = 6 + header.data_len` octets.
     Ok {
         header: RawHeader,

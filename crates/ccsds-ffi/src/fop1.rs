@@ -178,7 +178,6 @@ pub enum ccsds_fop1_input {
     CCSDS_FOP1_INPUT_REQUEST_BD = 3,
     /// A directive (`handle`, `directive`, `value`): E23 to E40.
     CCSDS_FOP1_INPUT_DIRECTIVE = 4,
-    /// A directive the caller could not parse (`handle`): E40.
     CCSDS_FOP1_INPUT_INVALID_DIRECTIVE = 5,
     /// The response of the Lower Procedures to the outstanding Transmit Request (`frame_kind`,
     /// `accepted`): E41 to E46.
@@ -205,17 +204,12 @@ mirror!(pub ccsds_fop1_input: u32 {
     reason = "the variants are the C constants (OI-57 convention 2)"
 )]
 pub enum ccsds_fop1_directive {
-    /// Initiate AD Service without CLCW Check: E23.
     CCSDS_FOP1_DIRECTIVE_INITIATE_AD_WITHOUT_CLCW_CHECK = 0,
-    /// Initiate AD Service with CLCW Check: E24.
     CCSDS_FOP1_DIRECTIVE_INITIATE_AD_WITH_CLCW_CHECK = 1,
-    /// Initiate AD Service with Unlock: E25, E26.
     CCSDS_FOP1_DIRECTIVE_INITIATE_AD_WITH_UNLOCK = 2,
     /// Initiate AD Service with Set V(R) (`value` is V*(R), 0 to 255): E27, E28.
     CCSDS_FOP1_DIRECTIVE_INITIATE_AD_WITH_SET_VR = 3,
-    /// Terminate AD Service: E29.
     CCSDS_FOP1_DIRECTIVE_TERMINATE_AD = 4,
-    /// Resume AD Service: E30 to E34.
     CCSDS_FOP1_DIRECTIVE_RESUME_AD = 5,
     /// Set V(S) (`value` is V*(S), 0 to 255): E35.
     CCSDS_FOP1_DIRECTIVE_SET_VS = 6,
@@ -253,11 +247,8 @@ mirror!(pub ccsds_fop1_directive: u32 {
     reason = "the variants are the C constants (OI-57 convention 2)"
 )]
 pub enum ccsds_fop1_frame {
-    /// A Type-AD frame (Sequence-Controlled Service).
     CCSDS_FOP1_FRAME_AD = 0,
-    /// A Type-BC frame (Control Command).
     CCSDS_FOP1_FRAME_BC = 1,
-    /// A Type-BD frame (Expedited Service).
     CCSDS_FOP1_FRAME_BD = 2,
 }
 mirror!(pub ccsds_fop1_frame: u32 {
@@ -302,7 +293,6 @@ pub enum ccsds_fop1_action {
     CCSDS_FOP1_ACTION_ABORT = 1,
     /// A notification of a transfer request (`handle`, `status`).
     CCSDS_FOP1_ACTION_TRANSFER_NOTIFY = 2,
-    /// A notification of a directive (`handle`, `status`).
     CCSDS_FOP1_ACTION_DIRECTIVE_NOTIFY = 3,
     /// An Alert (`reason`, `event`, `state`, the state before the event).
     CCSDS_FOP1_ACTION_ALERT = 4,
@@ -329,13 +319,9 @@ mirror!(pub ccsds_fop1_action: u32 {
     reason = "the variants are the C constants (OI-57 convention 2)"
 )]
 pub enum ccsds_fop1_notice {
-    /// The request or directive is accepted.
     CCSDS_FOP1_NOTICE_ACCEPT = 0,
-    /// The request or directive is rejected.
     CCSDS_FOP1_NOTICE_REJECT = 1,
-    /// Positive confirmation.
     CCSDS_FOP1_NOTICE_POSITIVE_CONFIRM = 2,
-    /// Negative confirmation.
     CCSDS_FOP1_NOTICE_NEGATIVE_CONFIRM = 3,
 }
 mirror!(pub ccsds_fop1_notice: u32 {
@@ -360,15 +346,10 @@ pub enum ccsds_fop1_alert {
     CCSDS_FOP1_ALERT_LIMIT = 0,
     /// Timer T1 expired with the transmission limit reached, or in S4 or S5.
     CCSDS_FOP1_ALERT_T1 = 1,
-    /// The Lockout Flag is set in the CLCW.
     CCSDS_FOP1_ALERT_LOCKOUT = 2,
-    /// Synchronization lost between transmitter and receiver.
     CCSDS_FOP1_ALERT_SYNCH = 3,
-    /// An invalid N(R) in the CLCW.
     CCSDS_FOP1_ALERT_NN_R = 4,
-    /// An invalid CLCW.
     CCSDS_FOP1_ALERT_CLCW = 5,
-    /// A Lower-Layer Interface failure.
     CCSDS_FOP1_ALERT_LLIF = 6,
     /// The AD Service was terminated by the Terminate AD directive.
     CCSDS_FOP1_ALERT_TERM = 7,
@@ -390,7 +371,6 @@ mirror!(pub ccsds_fop1_alert: u32 {
 /// The words are the library's: a C caller never reads or writes them.
 #[repr(C)]
 pub struct ccsds_fop1_t {
-    /// The slot of [`handle`]: the tag, then the state.
     pub words: [u64; CCSDS_FOP1_WORDS],
 }
 
@@ -447,14 +427,12 @@ pub struct ccsds_fop1_config_t {
 #[repr(C)]
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct ccsds_fop1_input_t {
-    /// `CCSDS_FOP1_INPUT_*`.
     pub kind: u32,
     /// The handle of a request or directive, chosen by the caller and returned in its
     /// notifications (API-054).
     pub handle: u32,
     /// For `CLCW`: the 32-bit CLCW as received (232.0 §4.2), the most significant octet first.
     pub clcw: u32,
-    /// For `DIRECTIVE`: `CCSDS_FOP1_DIRECTIVE_*`.
     pub directive: u32,
     /// For `DIRECTIVE`: the qualifier of the directive. A value outside the range of the
     /// directive makes it E40 (232.1 Table 5-1).
@@ -484,9 +462,7 @@ pub struct ccsds_fop1_input_t {
 #[repr(C)]
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct ccsds_fop1_action_t {
-    /// `CCSDS_FOP1_ACTION_*`.
     pub kind: u32,
-    /// For `TRANSMIT`: `CCSDS_FOP1_FRAME_*`.
     pub frame_kind: u32,
     /// For `TRANSMIT`: N(S), V(S) for a Type-AD frame and 0 for the others.
     pub sequence_number: u8,
@@ -495,13 +471,11 @@ pub struct ccsds_fop1_action_t {
     /// For `TRANSMIT`: the configured systematic retransmission value; `1` for a Type-BD frame
     /// (232.0 §2.4.2; 231.0 Annex A3).
     pub repetitions: u8,
-    /// For `TRANSMIT`: where the frame is in `out`.
     pub frame: ccsds_range_t,
     /// For `TRANSFER_NOTIFY` and `DIRECTIVE_NOTIFY`: the handle of the request or directive.
     pub handle: u32,
     /// For `TRANSFER_NOTIFY` and `DIRECTIVE_NOTIFY`: `CCSDS_FOP1_NOTICE_*`.
     pub status: u32,
-    /// For `ALERT`: `CCSDS_FOP1_ALERT_*`.
     pub reason: u32,
     /// For `ALERT`: the number of the event that caused it, 1 to 46 or 101 to 104.
     pub event: u16,
@@ -535,15 +509,10 @@ impl Default for ccsds_fop1_actions_t {
 pub struct ccsds_fop1_status_t {
     /// The State variable, 1 to 6 for S1 to S6.
     pub state: u8,
-    /// V(S).
     pub v_s: u8,
-    /// NN(R).
     pub nn_r: u8,
-    /// The FOP Sliding Window Width K.
     pub sliding_window_k: u8,
-    /// `Transmission_Limit`.
     pub transmission_limit: u8,
-    /// `Transmission_Count`.
     pub transmission_count: u8,
     /// `Suspend_State` SS, 0 to 4.
     pub suspend_state: u8,
@@ -555,11 +524,8 @@ pub struct ccsds_fop1_status_t {
     pub bd_out_ready: u8,
     /// 1 when the `Wait_Queue` holds a request, else 0.
     pub wait_queue_occupied: u8,
-    /// `CCSDS_FOP1_TIMEOUT_*`.
     pub timeout_type: u32,
-    /// The number of frames on the `Sent_Queue`.
     pub sent_queue_len: usize,
-    /// `T1_Initial` in microseconds.
     pub t1_initial_us: u64,
 }
 

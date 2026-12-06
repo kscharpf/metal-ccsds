@@ -105,7 +105,6 @@ mirror!(pub ccsds_cltu_packer_action: u32 {
 /// to it is the handle (LNK-044, CABI-031, CABI-032). The words are the library's.
 #[repr(C)]
 pub struct ccsds_cltu_packer_t {
-    /// The slot of [`handle`]: the tag, then the state.
     pub words: [u64; CCSDS_CLTU_PACKER_WORDS],
 }
 
@@ -137,7 +136,6 @@ pub struct ccsds_cltu_packer_config_t {
 #[repr(C)]
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct ccsds_cltu_packer_input_t {
-    /// `CCSDS_CLTU_PACKER_INPUT_*`.
     pub kind: u32,
     /// For `ADD_FRAME`: the whole frame, FECF included, read once and copied (API-060). `data`
     /// is checked on every kind and must not overlap the storage or `out`: `NULL` only with
@@ -153,7 +151,6 @@ pub struct ccsds_cltu_packer_input_t {
     pub repetitions: u16,
     /// For `ADD_FRAME`: 1 for a truncated USLP frame (732.1 Annex D), else 0.
     pub truncated: u8,
-    /// For `RECONFIGURE`: the new configuration.
     pub config: ccsds_cltu_packer_config_t,
 }
 
@@ -161,11 +158,9 @@ pub struct ccsds_cltu_packer_input_t {
 #[repr(C)]
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct ccsds_cltu_packer_action_t {
-    /// `CCSDS_CLTU_PACKER_ACTION_*`.
     pub kind: u32,
     /// For `DATA_UNIT`: where the frames are in `out`, one after the other.
     pub unit: ccsds_range_t,
-    /// For `DATA_UNIT`: how many frames the unit holds.
     pub frames: usize,
     /// For `DATA_UNIT`: the Repetitions parameter to request, 1 for the expedited service.
     pub repetitions: u16,
@@ -189,11 +184,8 @@ pub struct ccsds_cltu_packer_actions_t {
 #[repr(C)]
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct ccsds_cltu_packer_status_t {
-    /// Frames taken.
     pub frames_in: u64,
-    /// Data units returned.
     pub units_out: u64,
-    /// Frames refused as invalid.
     pub refused: u64,
     /// Octets discarded by `RECONFIGURE` (LNK-003).
     pub discarded_octets: u64,

@@ -259,7 +259,6 @@ mirror!(pub ccsds_uslp_stream: u8 { CCSDS_USLP_STREAM_END, CCSDS_USLP_STREAM_ACC
     reason = "the variants are the C constants (OI-57 convention 2)"
 )]
 pub enum ccsds_uslp_discard {
-    /// Discard reason: accepted frame (not discarded).
     CCSDS_USLP_DISCARD_NONE = 0,
     /// Discard reason: test (b), Spacecraft ID names no Master Channel of the Physical Channel (732.1 §4.3.11.3; USLP-014).
     CCSDS_USLP_DISCARD_UNEXPECTED_SPACECRAFT = 2,
@@ -435,11 +434,9 @@ pub struct ccsds_uslp_content_t {
     pub tfdf: ccsds_uslp_tfdf_t,
     /// The Insert Zone, exactly the physical channel's `insert_zone_len` octets (§4.1.3).
     pub insert_zone: *const u8,
-    /// Length of `insert_zone`.
     pub insert_zone_len: usize,
     /// The Transfer Frame Data Zone (§4.1.4.3).
     pub tfdz: *const u8,
-    /// Length of `tfdz`.
     pub tfdz_len: usize,
     /// The Operational Control Field: `CCSDS_OCF_LEN` octets when the frame carries one, else
     /// empty (§4.1.5).
@@ -532,7 +529,6 @@ pub struct ccsds_uslp_frame_t {
     pub fecf: u16,
     /// Lenient-mode anomaly flags, `CCSDS_USLP_ANOMALY_*`; 0 in strict mode (API-032).
     pub anomalies: u32,
-    /// Where each field lies in the input.
     pub layout: ccsds_uslp_layout_t,
 }
 

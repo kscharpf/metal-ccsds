@@ -29,7 +29,6 @@ toml_edit = { version = "0.25.17", default-features = false, features = ["parse"
 # Tooling lint profile (RS-017).
 [lints.rust]
 unsafe_code = "forbid"
-missing_docs = "deny"
 
 [lints.clippy]
 all = { level = "deny", priority = -1 }

@@ -53,7 +53,6 @@ pub(super) fn fill_actions<T: Copy, C, const N: usize>(
     reason = "the variants are the C constants (OI-57 convention 2)"
 )]
 pub enum ccsds_link_service {
-    /// The part is not delivered.
     CCSDS_LINK_SERVICE_NONE = 0,
     /// The part is delivered for the virtual channel of the frame (`VC_OCF`, `VC_FSH`).
     CCSDS_LINK_SERVICE_VC = 1,
@@ -108,11 +107,9 @@ pub enum ccsds_link_discard {
     CCSDS_LINK_DISCARD_UNKNOWN_CHANNEL = 0,
     /// The VC is configured, but the receiver does not provide its service.
     CCSDS_LINK_DISCARD_NOT_SERVED = 1,
-    /// The FECF did not match (a reason a caller reports).
     CCSDS_LINK_DISCARD_CRC_MISMATCH = 2,
     /// The AOS FHEC could not be corrected (a reason a caller reports).
     CCSDS_LINK_DISCARD_HEADER_UNCORRECTABLE = 3,
-    /// SDLS verification failed (a reason a caller reports).
     CCSDS_LINK_DISCARD_SECURITY = 4,
 }
 mirror!(pub ccsds_link_discard: u32 {
@@ -134,9 +131,7 @@ mirror!(pub ccsds_link_discard: u32 {
     reason = "the variants are the C constants (OI-57 convention 2)"
 )]
 pub enum ccsds_link_scope {
-    /// The master channel.
     CCSDS_LINK_SCOPE_MASTER_CHANNEL = 0,
-    /// A virtual channel (`vc_id`).
     CCSDS_LINK_SCOPE_VIRTUAL_CHANNEL = 1,
 }
 mirror!(pub ccsds_link_scope: u32 {
@@ -157,9 +152,7 @@ mirror!(pub ccsds_link_scope: u32 {
 pub enum ccsds_map_service {
     /// Packets and SDUs alike: a MAP of a TC VC (the segmenter only; the reassembler has none).
     CCSDS_MAP_SERVICE_ANY = 0,
-    /// Packets (USLP; the reassembler also on TC).
     CCSDS_MAP_SERVICE_PACKETS = 1,
-    /// `MAP_SDUs` or `MAPA_SDUs`.
     CCSDS_MAP_SERVICE_SDU = 2,
     /// An octet stream (USLP rule `011`).
     CCSDS_MAP_SERVICE_OCTET_STREAM = 3,
@@ -185,11 +178,8 @@ mirror!(pub ccsds_map_service: u32 {
 pub enum ccsds_map_framing {
     /// A whole SDU, or several whole packets: flags `11` (TC), rule `111` (USLP).
     CCSDS_MAP_FRAMING_WHOLE = 0,
-    /// The first portion of an SDU: flags `01`, rule `100`.
     CCSDS_MAP_FRAMING_FIRST = 1,
-    /// A continuing portion: flags `00`, rule `101`.
     CCSDS_MAP_FRAMING_CONTINUING = 2,
-    /// The last portion: flags `10`, rule `110`.
     CCSDS_MAP_FRAMING_LAST = 3,
     /// A TFDZ of an octet stream: rule `011` (USLP).
     CCSDS_MAP_FRAMING_STREAM = 4,

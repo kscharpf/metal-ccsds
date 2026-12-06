@@ -149,11 +149,8 @@ const fn word(header: [u8; 8]) -> Word {
 /// The number of symbols [`decode`] corrected: at most two (§4.1.2.6.5 b; AOS-014, M2 plan D9).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub enum CorrectedSymbols {
-    /// The header was a codeword.
     Zero,
-    /// One symbol was corrected.
     One,
-    /// Two symbols were corrected.
     Two,
 }
 

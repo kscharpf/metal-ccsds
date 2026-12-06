@@ -23,7 +23,6 @@ use crate::header::{invalid, len_u64};
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 #[non_exhaustive]
 pub enum SecondaryHeaderLayout {
-    /// The APID's packets have no secondary header.
     Absent,
     /// A secondary header of a fixed number of octets whose contents the caller interprets; it
     /// counts as an Ancillary Data Field only (133.0 §4.1.4.2.1.5 b).

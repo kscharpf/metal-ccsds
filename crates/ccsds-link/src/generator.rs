@@ -251,7 +251,6 @@ pub enum GeneratorInput<'a> {
 /// A data field the generator gives out, for the multiplexer's `Offer` (LNK-076, API-054).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct DataField {
-    /// The raw VCID of the generator.
     pub vc: u8,
     /// Where the field is in the output area: the TM data field, the AOS `M_PDU`, the USLP TFDF
     /// (header and TFDZ).
@@ -259,7 +258,6 @@ pub struct DataField {
     /// The raw First Header Pointer of the field (TM carries it in the frame header; AOS and USLP
     /// also have it inside the field).
     pub pointer: u16,
-    /// The MAP and `QoS` of the field (USLP).
     pub route: Option<Route>,
 }
 
@@ -281,9 +279,7 @@ pub type GeneratorActions = Actions<GeneratorOutput, PACKET_GENERATOR_MAX_ACTION
 /// The read-only status of a `PacketGenerator`, for housekeeping telemetry (API-056, LNK-002).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub struct GeneratorStatus {
-    /// Packets taken.
     pub packets_in: Counter,
-    /// Data fields given out (idle fields included).
     pub fields_out: Counter,
     /// Idle packets generated to complete a field (LNK-013).
     pub idle_packets: Counter,

@@ -13,46 +13,29 @@ use core::num::NonZeroU16;
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
 #[repr(u16)]
 pub enum ErrorKind {
-    /// Output buffer too small (detail: `Needed`).
     BufferTooSmall = 1,
-    /// Input shorter than required (detail: `Needed`).
     Incomplete = 2,
     /// Length field, configured length, and buffer length disagree.
     LengthMismatch = 3,
-    /// Version number field is not the one this codec handles.
     UnsupportedVersion = 4,
-    /// A value exceeds its field range or a configured limit.
     OutOfRange = 5,
-    /// A field holds a value the Blue Book forbids.
     InvalidField = 6,
-    /// A field holds a value CCSDS reserves (strict mode).
     ReservedValue = 7,
-    /// FECF check failed.
     CrcMismatch = 8,
     /// AOS Frame Header Error Control detected an uncorrectable error.
     HeaderUncorrectable = 9,
-    /// SCID, VCID, MAP ID, or APID not in the configuration.
     UnknownChannel = 10,
-    /// Configuration violates a Blue Book constraint.
     InvalidConfig = 11,
-    /// Engine queue full; input rejected without state change.
     WouldBlock = 12,
-    /// Operation not permitted in the engine's current state.
     InvalidState = 13,
-    /// Security hook reported failure.
     Security = 14,
-    /// Configuration exceeds a compile-time capacity.
     CapacityExceeded = 15,
-    /// Unknown or stale transmit or request handle.
     InvalidHandle = 16,
-    /// Structurally impossible input.
     Malformed = 17,
-    /// An internal invariant or consistency check failed.
     InternalError = 18,
 }
 
 impl ErrorKind {
-    /// Every kind, in code order.
     pub const ALL: [Self; 18] = [
         Self::BufferTooSmall,
         Self::Incomplete,
@@ -261,11 +244,9 @@ pub(crate) const fn as_u64(n: usize) -> u64 {
 #[non_exhaustive]
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum ErrorDetail {
-    /// No further detail.
     None,
     /// Octets (or bits, where documented) required.
     Needed(usize),
-    /// The value found, and the value or limit expected.
     Expected {
         /// What the standard or configuration requires.
         expected: u64,

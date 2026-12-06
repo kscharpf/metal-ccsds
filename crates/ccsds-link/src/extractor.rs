@@ -84,7 +84,6 @@ impl<'a> Iterator for PacketRun<'a> {
 pub enum ExtractionError {
     /// A packet is longer than the Maximum Packet Length.
     PacketTooLong,
-    /// A packet's PVN is not in the valid set.
     InvalidPvn,
     /// The length fields disagree with the First Header Pointer, or a length field is invalid.
     LengthInconsistent,
@@ -105,9 +104,7 @@ pub struct PacketExtractorConfig {
 /// Indicator, 132.0 §5.4 Table 5-4; LNK-061).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum IncompletePackets {
-    /// Discard partial packets on a gap or length error.
     Discard,
-    /// Deliver partial packets flagged incomplete.
     Deliver,
 }
 
@@ -116,7 +113,6 @@ pub enum IncompletePackets {
 pub enum IdlePackets {
     /// Drop idle packets (counted in status only).
     Drop,
-    /// Deliver idle packets to the caller.
     Deliver,
 }
 
@@ -270,11 +266,8 @@ pub enum ExtractorOutput {
 /// The read-only status of a `PacketExtractor`, for housekeeping telemetry (API-056, LNK-002).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub struct ExtractorStatus {
-    /// Data fields taken.
     pub fields_in: Counter,
-    /// Packets returned, incomplete ones included.
     pub packets_out: Counter,
-    /// Packets returned flagged incomplete.
     pub incomplete_out: Counter,
     /// Idle packets seen, whether delivered or dropped (LNK-063).
     pub idle_packets: Counter,

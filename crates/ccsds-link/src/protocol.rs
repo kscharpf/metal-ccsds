@@ -89,7 +89,6 @@ pub enum Pointer {
     /// The first packet that starts in the field starts at this octet of the packet zone,
     /// counted from 0.
     StartsAt(usize),
-    /// No packet starts in the field (all ones).
     NoStart,
     /// The field holds only idle data (TM, AOS: all ones minus one; USLP: UPID Only Idle Data).
     OnlyIdle,
@@ -98,7 +97,6 @@ pub enum Pointer {
 /// The packet zone of a data field and its pointer, as an extractor reads it (LNK-060).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct ParsedField<'a> {
-    /// What the pointer says.
     pub pointer: Pointer,
     /// The octets after the data field header (TM data field, AOS Packet Zone, USLP TFDZ).
     pub zone: &'a [u8],
@@ -107,9 +105,7 @@ pub struct ParsedField<'a> {
 /// The MAP and quality of service a USLP data field is sent on (732.1 §4.1.2.8; LNK-043).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct Route {
-    /// The MAP ID of the field.
     pub map: MapId<4>,
-    /// The quality of service of the field.
     pub qos: Qos,
 }
 

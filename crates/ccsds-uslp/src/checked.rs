@@ -35,7 +35,6 @@ pub enum Reason {
     ReservedSpare,
     /// 5, test (c): the VCID is not valid on the Master Channel.
     InvalidVcid,
-    /// 6, test (c): the MAP ID is not valid on the VC.
     InvalidMapId,
     /// 7, test (c): a truncated frame on a VC without a truncated frame length (Annex D1.2.1;
     /// USLP-002).
@@ -72,7 +71,6 @@ pub enum Reason {
 }
 
 impl Reason {
-    /// Every reason, in code order.
     pub const ALL: [Self; 18] = [
         Self::UnexpectedVersion,
         Self::UnexpectedSpacecraft,

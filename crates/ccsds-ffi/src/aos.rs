@@ -216,7 +216,6 @@ pub struct ccsds_aos_mc_config_t {
     /// Spacecraft Identifier, 0 to 1023; at most 255 for a virtual channel in Issue 4 (732.0
     /// §4.1.2.2.3; AOS-002).
     pub scid: u16,
-    /// The physical channel.
     pub pc: ccsds_aos_config_t,
 }
 
@@ -280,20 +279,16 @@ pub struct ccsds_aos_fields_t {
 pub struct ccsds_aos_content_t {
     /// The Insert Zone, an `IN_SDU`; empty without one (732.0 §4.1.3).
     pub insert_zone: *const u8,
-    /// Length of `insert_zone`.
     pub insert_zone_len: usize,
     /// The Security Header, as a security hook filled it; empty without SDLS (732.0 §6.3.4).
     pub security_header: *const u8,
-    /// Length of `security_header`.
     pub security_header_len: usize,
     /// The octets after the `M_PDU` or `B_PDU` Header, or the whole data field of a `VCA_SDU`
     /// or Idle Data, filling it exactly (732.0 §4.1.4).
     pub zone: *const u8,
-    /// Length of `zone`.
     pub zone_len: usize,
     /// The Security Trailer; empty without SDLS (732.0 §6.3.6).
     pub security_trailer: *const u8,
-    /// Length of `security_trailer`.
     pub security_trailer_len: usize,
     /// The Operational Control Field: `CCSDS_OCF_LEN` octets when the VC has one, else empty
     /// (732.0 §4.1.5).
@@ -445,7 +440,6 @@ pub struct ccsds_aos_frame_t {
     /// Lenient-mode anomaly flags of the header and the data unit, `CCSDS_AOS_ANOMALY_*`; 0 in
     /// strict mode (API-032).
     pub anomalies: u32,
-    /// Where each field lies in the input.
     pub layout: ccsds_aos_layout_t,
 }
 

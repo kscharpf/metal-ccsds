@@ -64,11 +64,8 @@ const MAX_ENTRY: usize = 0xFFFF;
 pub enum Framing {
     /// A whole SDU, or several whole packets: flags `11` (TC), rule `111` (USLP).
     Whole,
-    /// The first portion of an SDU: flags `01`, rule `100`.
     First,
-    /// A continuing portion: flags `00`, rule `101`.
     Continuing,
-    /// The last portion: flags `10`, rule `110`.
     Last,
     /// A TFDZ of an octet stream: rule `011` (USLP only).
     Stream,
@@ -83,9 +80,7 @@ pub enum SegmenterService {
     /// Packets and SDUs alike: a TC MAP (the Segment Header does not say which), or a TC VC
     /// without a Segment Header, whose data field content is packets or a `VCA_SDU`.
     Any,
-    /// Packets (USLP).
     Packets,
-    /// `MAPA_SDUs` (USLP).
     Sdu,
     /// An octet stream (USLP rule `011`), released when full or after the deadline: the longest
     /// time a started TFDZ waits (732.1 §5.4 Table 5-3 note 4; LNK-012).
@@ -523,13 +518,10 @@ pub enum SegmenterInput<'a, const M: usize> {
 /// An FDU or TFDF the segmenter hands out (LNK-043, API-054).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct SegmentedFdu {
-    /// The handle of the `NextFdu` request.
     pub handle: Handle,
-    /// The VCID of the segmenter.
     pub vc: VcId<6>,
     /// The MAP Identifier; `None` on a TC VC without a Segment Header.
     pub map: Option<u8>,
-    /// The quality of service of the request.
     pub qos: Qos,
     /// How the FDU relates to its SDU: the Sequence Flags or the TFDZ Construction Rule.
     pub framing: Framing,
@@ -559,11 +551,9 @@ pub type SegmenterActions = Actions<SegmenterOutput, MAP_SEGMENTER_MAX_ACTIONS>;
 pub struct SegmenterStatus {
     /// Packets, SDUs, and runs of stream octets taken.
     pub submitted: Counter,
-    /// FDUs and TFDFs handed out.
     pub fdus_out: Counter,
     /// Inputs refused as invalid (LNK-040, LNK-042).
     pub refused: Counter,
-    /// Inputs refused with `WouldBlock`.
     pub would_block: Counter,
     /// Octets discarded by `Reconfigure` (LNK-003).
     pub discarded_octets: Counter,

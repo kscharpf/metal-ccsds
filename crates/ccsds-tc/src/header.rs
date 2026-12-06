@@ -43,11 +43,8 @@ pub use ccsds_core::CopFrameKind as FrameType;
 /// Sequence Flags of the Segment Header (232.0 §4.1.3.2.2.2, Table 4-2).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum SequenceFlags {
-    /// `00`: a continuing portion of a service data unit.
     Continuing,
-    /// `01`: the first portion of a service data unit.
     First,
-    /// `10`: the last portion of a service data unit.
     Last,
     /// `11`: no segmentation: one complete service data unit, or several Packets.
     Unsegmented,

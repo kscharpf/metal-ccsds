@@ -121,9 +121,7 @@ pub enum Qos {
 #[cfg(any(feature = "spp", feature = "epp"))]
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum SpacePackets {
-    /// Reject Space Packets.
     Deny,
-    /// Accept Space Packets (requires feature `spp`).
     Allow,
 }
 
@@ -132,9 +130,7 @@ pub enum SpacePackets {
 #[cfg(any(feature = "spp", feature = "epp"))]
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum EncapsulationPackets {
-    /// Reject Encapsulation Packets.
     Deny,
-    /// Accept Encapsulation Packets (requires feature `epp`).
     Allow,
 }
 

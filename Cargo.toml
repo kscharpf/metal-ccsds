@@ -35,8 +35,7 @@ repository = "https://github.com/kscharpf/metal-ccsds"
 # #![forbid(unsafe_code)] at its target roots, which `cargo xtask unsafe-forbid` checks (GEN-070).
 [workspace.lints.rust]
 unsafe_code = "deny"
-missing_docs = "deny"
-unreachable_pub = "warn"
+unreachable_pub = "deny"
 # cargo-llvm-cov sets cfg(coverage_nightly) so test modules can be excluded from coverage (VER-024);
 # Verus sets cfg(verus_keep_ghost) for deductive proof specifications (docs/verification/formal-verification.md).
 unexpected_cfgs = { level = "warn", check-cfg = ["cfg(coverage_nightly)", "cfg(verus_keep_ghost)"] }

@@ -67,7 +67,6 @@ impl GeneratorState {
 /// The words are the library's: a C caller never reads or writes them.
 #[repr(C)]
 pub struct ccsds_oid_generator_t {
-    /// The slot of [`handle`]: the tag, then the state.
     pub words: [u64; CCSDS_OID_GENERATOR_WORDS],
 }
 

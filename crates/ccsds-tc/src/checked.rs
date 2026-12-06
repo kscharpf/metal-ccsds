@@ -50,7 +50,6 @@ pub enum Reason {
 }
 
 impl Reason {
-    /// Every reason, in code order.
     pub const ALL: [Self; 10] = [
         Self::UnexpectedVersion,
         Self::UnexpectedSpacecraft,

@@ -32,13 +32,9 @@ pub enum PacketType {
 /// Sequence Flags (133.0 §4.1.3.4.2; SPP-012, SPP-013).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum SequenceFlags {
-    /// `00`: a continuation segment of user data.
     Continuation,
-    /// `01`: the first segment of user data.
     First,
-    /// `10`: the last segment of user data.
     Last,
-    /// `11`: unsegmented user data.
     Unsegmented,
 }
 

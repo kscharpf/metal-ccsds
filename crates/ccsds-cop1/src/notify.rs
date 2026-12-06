@@ -131,9 +131,7 @@ impl AlertReason {
 pub struct Alert {
     /// The reason for the alert.
     pub reason: AlertReason,
-    /// The event that triggered the alert (e.g. E13).
     pub event: Fop1Event,
-    /// The protocol state before the transition to S6.
     pub prior_state: Fop1State,
 }
 
@@ -155,9 +153,7 @@ pub enum TransferNotification {
 /// §4.4, Table 4-5; COP-001, API-083).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct TransferNotify<H> {
-    /// Handle of the transfer request being acknowledged.
     pub handle: H,
-    /// Notification status.
     pub status: TransferNotification,
 }
 
@@ -170,7 +166,6 @@ pub enum DirectiveNotification {
     Reject,
     /// Positive confirmation: directive successfully completed.
     PositiveConfirm,
-    /// Negative confirmation: directive failed or aborted.
     NegativeConfirm,
 }
 
@@ -178,9 +173,7 @@ pub enum DirectiveNotification {
 /// §4.2, Table 4-2; COP-001, API-083).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct DirectiveNotify<H> {
-    /// Handle of the directive being acknowledged.
     pub handle: H,
-    /// Notification status.
     pub status: DirectiveNotification,
 }
 

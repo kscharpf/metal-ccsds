@@ -99,11 +99,8 @@ pub enum BitstreamInput<'a> {
 /// A `B_PDU` the generator gives out, for the multiplexer's `Offer` (LNK-076, API-054).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct BitstreamField {
-    /// The VCID of the generator.
     pub vc: VcId<6>,
-    /// Where the `B_PDU` is in the output area.
     pub field: OutRange,
-    /// The Bitstream Data Pointer, which the field also holds.
     pub pointer: BitstreamPointer,
 }
 
@@ -125,15 +122,11 @@ pub type BitstreamActions = Actions<BitstreamOutput, BITSTREAM_GENERATOR_MAX_ACT
 /// The read-only status of a `BitstreamGenerator`, for housekeeping telemetry (API-056, LNK-002).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub struct BitstreamStatus {
-    /// Submissions taken.
     pub submissions: Counter,
-    /// Data fields given out, idle ones included.
     pub fields_out: Counter,
     /// Idle `B_PDUs` given out: no bit was queued (LNK-021).
     pub idle_fields: Counter,
-    /// Submissions refused as invalid.
     pub refused: Counter,
-    /// Submissions refused with `WouldBlock`.
     pub would_block: Counter,
     /// Octets discarded by `Reconfigure` (LNK-003).
     pub discarded_octets: Counter,

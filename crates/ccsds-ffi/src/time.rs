@@ -165,7 +165,6 @@ pub struct ccsds_time_format_t {
     pub mission_bits: u8,
     /// CUC: 1 to write P-field octet 2 even when no field needs it.
     pub octet2: u8,
-    /// CDS: `CCSDS_TIME_CDS_DAY_16` or `_24`.
     pub day_len: u8,
     /// CDS: `CCSDS_TIME_CDS_SUBMS_NONE`, `_MICROS`, or `_PICOS`.
     pub subms: u8,
@@ -186,19 +185,15 @@ pub struct ccsds_time_format_t {
 #[repr(C)]
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct ccsds_time_value_t {
-    /// CUC: count of basic time units.
     pub coarse: u64,
     /// CCS: subsecond value, two decimal digits per subsecond octet.
     pub subsecond: u64,
-    /// CDS: day segment.
     pub day: u32,
-    /// CDS: milliseconds of day, at most 86 400 999.
     pub ms_of_day: u32,
     /// CDS: microseconds (at most 999) or picoseconds (at most 999 999 999) of millisecond.
     pub subms: u32,
     /// CCS: year, 1 to 9999.
     pub year: u16,
-    /// CCS, day-of-year variation: day of year.
     pub day_of_year: u16,
     /// CUC: fine time, left-aligned as on the wire; octets from `fine_len` on are 0.
     pub fine: [u8; 10],
@@ -208,7 +203,6 @@ pub struct ccsds_time_value_t {
     pub variation: u8,
     /// CCS, month-day variation: month, 1 to 12.
     pub month: u8,
-    /// CCS, month-day variation: day of month.
     pub day_of_month: u8,
     /// CCS: hour, 0 to 23.
     pub hour: u8,
@@ -218,7 +212,6 @@ pub struct ccsds_time_value_t {
     pub second: u8,
     /// Agency-defined: number of T-field octets in `tfield`.
     pub tfield_len: u8,
-    /// Agency-defined: the T-field.
     pub tfield: [u8; 16],
 }
 
@@ -252,7 +245,6 @@ pub struct ccsds_time_pfield_t {
     pub len: u8,
     /// Time code identification, octet 1 bits 1–3.
     pub time_code_id: u8,
-    /// Whether the time code ID is one CCSDS reserves.
     pub reserved: bool,
 }
 
@@ -264,7 +256,6 @@ pub struct ccsds_time_date_t {
     pub year: u16,
     /// Month, 1 to 12.
     pub month: u8,
-    /// Day of month.
     pub day: u8,
 }
 
@@ -276,13 +267,10 @@ pub struct ccsds_time_ascii_t {
     pub fraction: u64,
     /// Year, 1 to 9999.
     pub year: u16,
-    /// Code B: day of year.
     pub day_of_year: u16,
     /// `CCSDS_TIME_MONTH_DAY` (code A) or `CCSDS_TIME_DAY_OF_YEAR` (code B).
     pub variation: u8,
-    /// Code A: month.
     pub month: u8,
-    /// Code A: day of month.
     pub day: u8,
     /// Hour, 0 to 23.
     pub hour: u8,
@@ -302,27 +290,17 @@ pub struct ccsds_time_ascii_t {
 pub struct ccsds_time_ascii_subset_t {
     /// Which fields are present: `CCSDS_TIME_SUBSET_*` bits.
     pub present: u32,
-    /// Decimal fraction of the second.
     pub fraction: u64,
-    /// Year.
     pub year: u16,
-    /// Day of year.
     pub day_of_year: u16,
     /// `CCSDS_TIME_MONTH_DAY` (code A) or `CCSDS_TIME_DAY_OF_YEAR` (code B).
     pub variation: u8,
-    /// Month.
     pub month: u8,
-    /// Day of month.
     pub day: u8,
-    /// Hour.
     pub hour: u8,
-    /// Minute.
     pub minute: u8,
-    /// Second.
     pub second: u8,
-    /// Number of fraction digits.
     pub fraction_digits: u8,
-    /// Whether the code ends with `Z`.
     pub utc: bool,
 }
 
@@ -353,9 +331,7 @@ pub struct ccsds_time_ascii_format_t {
 pub struct ccsds_time_instant_t {
     /// The code: `CCSDS_TIME_CDS`, `_CCS`, or `_ASCII`, and for CDS and CCS its format.
     pub format: ccsds_time_format_t,
-    /// CDS and CCS: the value.
     pub value: ccsds_time_value_t,
-    /// ASCII: the code.
     pub ascii: ccsds_time_ascii_t,
 }
 

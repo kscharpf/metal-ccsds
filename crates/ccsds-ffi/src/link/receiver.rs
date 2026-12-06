@@ -192,7 +192,6 @@ mirror!(pub ccsds_frame_receiver_action: u32 {
 /// pointer to it is the handle (LNK-050, CABI-031, CABI-032). The words are the library's.
 #[repr(C)]
 pub struct ccsds_frame_receiver_t {
-    /// The slot of [`handle`]: the tag, then the state.
     pub words: [u64; CCSDS_FRAME_RECEIVER_WORDS],
 }
 
@@ -228,7 +227,6 @@ pub struct ccsds_frame_receiver_vc_t {
 #[repr(C)]
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct ccsds_frame_receiver_config_t {
-    /// `CCSDS_LINK_PROTOCOL_*`: TM, TC, AOS, or USLP.
     pub protocol: u32,
     /// The octets of a frame of the physical channel; the most, where frames vary in length (TC,
     /// variable-length USLP).
@@ -239,7 +237,6 @@ pub struct ccsds_frame_receiver_config_t {
     pub raw_frames: u8,
     /// TM, USLP: `CCSDS_LINK_SERVICE_*` of the OCF (132.0 §3.5–3.9, 732.1 §3.11.2.4).
     pub ocf_service: u32,
-    /// TM: `CCSDS_LINK_SERVICE_*` of the Secondary Header.
     pub fsh_service: u32,
     /// AOS, USLP: the octets of the Insert Zone, 0 for none.
     pub insert_zone_len: usize,
@@ -260,7 +257,6 @@ pub struct ccsds_frame_receiver_config_t {
 #[repr(C)]
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct ccsds_frame_receiver_input_t {
-    /// `CCSDS_FRAME_RECEIVER_INPUT_*`.
     pub kind: u32,
     /// For `FRAME` and `RAW_FRAME`: the frame, read once and copied (API-060). `data` is checked
     /// on every kind and must not overlap the storage or `out`: `NULL` only with `data_len` 0.
@@ -270,7 +266,6 @@ pub struct ccsds_frame_receiver_input_t {
     /// For `CALLER_DISCARD`: `CCSDS_LINK_DISCARD_CRC_MISMATCH`, `_HEADER_UNCORRECTABLE`, or
     /// `_SECURITY`.
     pub reason: u32,
-    /// For `RECONFIGURE`: the new configuration.
     pub config: ccsds_frame_receiver_config_t,
 }
 
@@ -278,11 +273,9 @@ pub struct ccsds_frame_receiver_input_t {
 #[repr(C)]
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct ccsds_frame_receiver_action_t {
-    /// `CCSDS_FRAME_RECEIVER_ACTION_*`.
     pub kind: u32,
     /// For the actions about a channel: `CCSDS_LINK_SCOPE_*`.
     pub scope: u32,
-    /// For `FRAME_DISCARDED`: `CCSDS_LINK_DISCARD_*`.
     pub reason: u32,
     /// For `FRAME_DISCARDED`: 1 when `vc_id` is the VC the engine read from the frame.
     pub vc_present: u8,
@@ -290,7 +283,6 @@ pub struct ccsds_frame_receiver_action_t {
     pub vc_id: u8,
     /// For `FRAME_DISCARDED`: 1 when `map_id` is the MAP of the frame (USLP).
     pub map_present: u8,
-    /// For `FRAME_DISCARDED`: the MAP ID.
     pub map_id: u8,
     /// 1 when `replay` is the Replay Flag of an AOS frame (LNK-054).
     pub replay_present: u8,
@@ -298,7 +290,6 @@ pub struct ccsds_frame_receiver_action_t {
     pub replay: u8,
     /// For `DATA_FIELD`: 1 when `pointer` is the First Header Pointer of a TM frame header.
     pub pointer_present: u8,
-    /// For `DATA_FIELD`: the First Header Pointer.
     pub pointer: u16,
     /// For `DATA_FIELD`: 1 when a gap or discontinuity was detected for the VC since the last
     /// data field delivered for it (LNK-051, LNK-061).
@@ -309,7 +300,6 @@ pub struct ccsds_frame_receiver_action_t {
     pub bit_count: usize,
     /// For `OCF`: the 32 bits of the OCF as a big-endian word; `ccsds_ocf_*` classifies it.
     pub ocf: u32,
-    /// For `FRAME_GAP`: the number of frames missing.
     pub missing: u64,
     /// The delivered octets in `out`: the data field, the FSH, the Insert Zone, or the frame.
     pub data: ccsds_range_t,
@@ -329,7 +319,6 @@ pub struct ccsds_frame_receiver_actions_t {
 #[repr(C)]
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct ccsds_frame_receiver_status_t {
-    /// Frames taken and processed, discarded ones included.
     pub frames_in: u64,
     /// Raw frames taken (LNK-079).
     pub raw_frames_in: u64,

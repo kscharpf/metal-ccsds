@@ -154,7 +154,6 @@ impl Fsh {
 /// The master channel or a VC, as the owner of a slot (LNK-033, LNK-076).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Scope {
-    /// The master channel (`MC_OCF`, `MC_FSH`).
     Mc,
     /// The Virtual Channel with this VCID (`VC_OCF`, `VC_FSH`: 0–7 on TM, 0–63 on AOS/USLP).
     Vc(u8),
@@ -294,7 +293,6 @@ pub enum MuxInput<'a, const V: usize> {
 /// Whether a frame carries data of a VC or only idle data (LNK-030).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum FrameClass {
-    /// A frame of the field a VC offered.
     Data,
     /// An OID frame: the data field is the next octets of the OID generator (CMN-020).
     Oid,
@@ -303,7 +301,6 @@ pub enum FrameClass {
 /// A frame the mux built, in the output area (LNK-030, LNK-035).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Transmit {
-    /// Data or OID.
     pub class: FrameClass,
     /// The VCID of the frame (0–7 on TM, 0–63 on AOS/USLP).
     pub vc: u8,
@@ -313,9 +310,7 @@ pub struct Transmit {
     /// The Security Header, for the SDLS hook (an empty range at the right place if the VC has
     /// none).
     pub security_header: OutRange,
-    /// The data field, which the hook protects.
     pub data: OutRange,
-    /// The Security Trailer.
     pub security_trailer: OutRange,
 }
 
@@ -340,13 +335,9 @@ pub type MuxActions = Actions<MuxOutput, CHANNEL_MUX_MAX_ACTIONS>;
 /// The read-only status of a `ChannelMux`, for housekeeping telemetry (API-056, LNK-002).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub struct MuxStatus {
-    /// Frames built, OID frames included.
     pub frames_out: Counter,
-    /// OID frames built.
     pub oid_frames: Counter,
-    /// Fields accepted.
     pub offers: Counter,
-    /// Fields refused as invalid.
     pub refused: Counter,
     /// Fields refused with `WouldBlock` (LNK-076).
     pub would_block: Counter,
@@ -376,17 +367,13 @@ impl MuxStatus {
 pub(crate) struct FrameFields {
     /// The VC of the frame: the OID VC of the protocol for an OID frame.
     pub vc: u8,
-    /// Whether the frame is an OID frame.
     pub oid: bool,
     /// The frame length in octets.
     pub frame_len: usize,
     /// The count of the master channel (TM), before it is masked to the field.
     pub mc_count: u64,
-    /// The count of the VC, before it is masked to the field.
     pub vc_count: u64,
-    /// Whether the frame has an OCF.
     pub ocf: bool,
-    /// Whether the frame has a TM Secondary Header.
     pub secondary: bool,
     /// Raw First Header Pointer bits for TM; `None` for an OID frame or non-TM protocols.
     pub pointer: Option<u16>,

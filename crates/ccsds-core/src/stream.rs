@@ -39,7 +39,6 @@ pub enum Peek<'a, R> {
         /// The error detail of the discard.
         error: Error,
     },
-    /// The whole rest of the unit is discarded with a reason.
     DiscardRest {
         /// The reason for discard.
         reason: R,
@@ -566,7 +565,6 @@ mod tests {
     crate::anomaly_flags! {
         /// Flags of the demo frame.
         enum DemoAnomaly {
-            /// Odd length.
             Odd = 0,
         }
     }
