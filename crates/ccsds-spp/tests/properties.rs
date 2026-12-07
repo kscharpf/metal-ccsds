@@ -31,7 +31,14 @@ proptest! {
     fn encode_then_decode_round_trips(p in space_packet()) {
         // req: API-020, API-021, SPP-002, SPP-005, VER-023
         let mut out = [0_u8; 64];
-        let n = encode(&p.data(), &mut out).unwrap();
+        let n = encode(
+            &p.config,
+            p.fields,
+            &p.secondary_header,
+            &p.user_data,
+            &mut out,
+        )
+        .unwrap();
         let d = SpacePacket::decode(&out[..n]).unwrap();
         prop_assert_eq!(d.header().fields(), p.fields);
         prop_assert_eq!(d.has_secondary_header(), !p.secondary_header.is_empty());

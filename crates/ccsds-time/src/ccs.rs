@@ -181,22 +181,19 @@ const fn from_bcd(octet: u8, field: FieldId) -> Result<u8> {
 }
 
 impl Ccs {
-    /// A CCS code from a format and a value that fits it. The fields of `value` are valid by
-    /// construction; only the fit to `format` is checked here (301.0 §3.4.1, TIME-030).
+    /// A CCS code from its sub-second octet count (0–6) and value. The calendar variation of the
+    /// format is derived from `value.date`, so format and value can never disagree (301.0 §3.4.1;
+    /// TIME-030, RS-020).
     ///
     /// # Errors
-    /// `InvalidField` (`date`) if the date is not expressed in the format's calendar variation;
-    /// `OutOfRange` (`subsecond`) if the sub-second value has more digits than the format's
-    /// sub-second octets hold.
-    pub const fn new(format: CcsFormat, value: CcsValue) -> Result<Self> {
-        if !matches!(
-            (value.date.variation(), format.variation),
-            (CcsVariation::MonthDay, CcsVariation::MonthDay)
-                | (CcsVariation::DayOfYear, CcsVariation::DayOfYear)
-        ) {
-            return Err(Error::new(ErrorKind::InvalidField).with_field(field::DATE));
-        }
-        let limit = subsecond_limit(format.subsecond);
+    /// `OutOfRange` (`subsecond_octets`) above 6; `OutOfRange` (`subsecond`) if the sub-second
+    /// value has more digits than `subsecond_octets` holds.
+    pub const fn new(subsecond_octets: u8, value: CcsValue) -> Result<Self> {
+        let format = match CcsFormat::new(value.date.variation(), subsecond_octets) {
+            Ok(f) => f,
+            Err(e) => return Err(e),
+        };
+        let limit = subsecond_limit(subsecond_octets);
         if value.subsecond >= limit {
             return Err(Error::out_of_range(
                 field::SUBSECOND,
@@ -205,6 +202,15 @@ impl Ccs {
             ));
         }
         Ok(Self { format, value })
+    }
+
+    /// The same code with undefined P-field octets after octet 1 (301.0 §3.4.2, TIME-005).
+    #[must_use]
+    pub const fn with_tail(self, tail: PFieldTail) -> Self {
+        Self {
+            format: self.format.with_tail(tail),
+            value: self.value,
+        }
     }
 
     /// A code whose value the caller already knows fits the format: the date is in the
@@ -406,20 +412,14 @@ mod tests {
     fn value_must_fit_the_format() {
         // req: TIME-030, GEN-041
         let mdf = CcsFormat::new(CcsVariation::MonthDay, 1).unwrap();
-        let doyf = CcsFormat::new(CcsVariation::DayOfYear, 0).unwrap();
-        let ok = Ccs::new(mdf, value(md(2024, 2, 29), 99)).unwrap();
+        let ok = Ccs::new(1, value(md(2024, 2, 29), 99)).unwrap();
         assert_eq!((ok.format(), ok.value().subsecond), (mdf, 99));
-        for (f, v) in [
-            (mdf, value(doy(2023, 1), 0)),
-            (doyf, value(md(2023, 1, 1), 0)),
-        ] {
-            let e = Ccs::new(f, v).unwrap_err();
-            assert_eq!(
-                (e.kind(), e.field()),
-                (ErrorKind::InvalidField, Some(field::DATE))
-            );
-        }
-        let e = Ccs::new(mdf, value(md(2023, 1, 1), 100)).unwrap_err();
+        let e = Ccs::new(7, value(md(2023, 1, 1), 0)).unwrap_err();
+        assert_eq!(
+            (e.kind(), e.field()),
+            (ErrorKind::OutOfRange, Some(field::SUBSECOND_OCTETS))
+        );
+        let e = Ccs::new(1, value(md(2023, 1, 1), 100)).unwrap_err();
         assert_eq!(e.field(), Some(field::SUBSECOND));
         assert_eq!(
             e.detail(),
@@ -428,7 +428,7 @@ mod tests {
                 found: 100
             }
         );
-        let e = Ccs::new(doyf, value(doy(2023, 1), 1)).unwrap_err();
+        let e = Ccs::new(0, value(doy(2023, 1), 1)).unwrap_err();
         assert_eq!(
             e.detail(),
             ErrorDetail::Expected {
@@ -436,7 +436,7 @@ mod tests {
                 found: 1
             }
         );
-        assert!(Ccs::new(doyf, value(doy(2024, 366), 0)).is_ok());
+        assert!(Ccs::new(0, value(doy(2024, 366), 0)).is_ok());
     }
 
     #[test]
@@ -505,25 +505,20 @@ mod tests {
             (Some(year), Some(month)) => CalendarDate::from_month_day(year, month, 29),
             _ => panic!("valid fields"),
         };
-        const CODE: Result<Ccs, ccsds_core::Error> = match (
-            CcsFormat::new(CcsVariation::MonthDay, 0),
-            DATE,
-            Hour::new(0),
-            Minute::new(0),
-            Second::new(0),
-        ) {
-            (Ok(format), Ok(date), Some(hour), Some(minute), Some(second)) => Ccs::new(
-                format,
-                CcsValue {
-                    date,
-                    hour,
-                    minute,
-                    second,
-                    subsecond: 0,
-                },
-            ),
-            _ => panic!("valid parts"),
-        };
+        const CODE: Result<Ccs, ccsds_core::Error> =
+            match (DATE, Hour::new(0), Minute::new(0), Second::new(0)) {
+                (Ok(date), Some(hour), Some(minute), Some(second)) => Ccs::new(
+                    0,
+                    CcsValue {
+                        date,
+                        hour,
+                        minute,
+                        second,
+                        subsecond: 0,
+                    },
+                ),
+                _ => panic!("valid parts"),
+            };
         const ORDINAL: Result<CalendarDate, ccsds_core::Error> = match Year::new(2024) {
             Some(year) => CalendarDate::from_day_of_year(year, 366),
             None => panic!("valid year"),

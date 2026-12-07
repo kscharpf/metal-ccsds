@@ -110,49 +110,6 @@ impl Fraction {
     }
 }
 
-/// Parsing options (301.0 §3.5.1, TIME-031).
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub struct AsciiOptions {
-    max_fraction_digits: u8,
-}
-
-impl AsciiOptions {
-    /// Up to 12 fractional digits (301.0 §3.5.1, TIME-031).
-    pub const DEFAULT: Self = Self {
-        max_fraction_digits: MAX_FRACTION_DIGITS,
-    };
-
-    /// Options accepting at most `max_fraction_digits` fractional digits: the configurable
-    /// maximum of TIME-031 (301.0 §3.5.1).
-    ///
-    /// # Errors
-    /// `OutOfRange` (`max_fraction_digits`) above 12.
-    pub const fn new(max_fraction_digits: u8) -> Result<Self> {
-        if max_fraction_digits > MAX_FRACTION_DIGITS {
-            return Err(Error::out_of_range(
-                field::MAX_FRACTION_DIGITS,
-                wide8(MAX_FRACTION_DIGITS),
-                wide8(max_fraction_digits),
-            ));
-        }
-        Ok(Self {
-            max_fraction_digits,
-        })
-    }
-
-    /// The maximum number of fractional digits (301.0 §3.5.1, TIME-031).
-    #[must_use]
-    pub const fn max_fraction_digits(&self) -> u8 {
-        self.max_fraction_digits
-    }
-}
-
-impl Default for AsciiOptions {
-    fn default() -> Self {
-        Self::DEFAULT
-    }
-}
-
 /// The layout of an ASCII code to produce: code A or B, fractional digits, and `Z`
 /// (301.0 §3.5.1; TIME-031, TIME-033).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -345,14 +302,32 @@ enum DayDigits {
 }
 
 impl AsciiTime {
-    /// Parses a complete code A or B; the input must be exactly the code (301.0 §3.5.1.1–2,
-    /// TIME-031; grammar: time-codes.md §5.1).
+    /// Parses a complete code A or B allowing up to [`MAX_FRACTION_DIGITS`] (12) fractional
+    /// digits; the input must be exactly the code (301.0 §3.5.1.1–2, TIME-031; grammar:
+    /// time-codes.md §5.1).
     ///
     /// # Errors
     /// `Malformed` for a separator, length, or trailing-octet problem; `InvalidField` naming a
     /// subfield that holds a non-digit; `OutOfRange` naming a value outside its range, or
-    /// `fraction` for more digits than `options` allow.
-    pub fn parse(text: &[u8], options: &AsciiOptions) -> Result<Self> {
+    /// `fraction` for more than 12 digits.
+    pub fn parse(text: &[u8]) -> Result<Self> {
+        Self::parse_with_max_fraction(text, MAX_FRACTION_DIGITS)
+    }
+
+    /// Parses a complete code A or B accepting at most `max_fraction_digits` (0–12) fractional
+    /// digits (301.0 §3.5.1.1–2, TIME-031).
+    ///
+    /// # Errors
+    /// `OutOfRange` (`max_fraction_digits`) if `max_fraction_digits` exceeds 12; otherwise as
+    /// for [`parse`](Self::parse).
+    pub fn parse_with_max_fraction(text: &[u8], max_fraction_digits: u8) -> Result<Self> {
+        if max_fraction_digits > MAX_FRACTION_DIGITS {
+            return Err(Error::out_of_range(
+                field::MAX_FRACTION_DIGITS,
+                wide8(MAX_FRACTION_DIGITS),
+                wide8(max_fraction_digits),
+            ));
+        }
         let code_a = text.get(4) == Some(&b'-') && text.get(7) == Some(&b'-');
         let (date, rest) = if code_a {
             let [y0, y1, y2, y3, b'-', m0, m1, b'-', d0, d1, b'T', rest @ ..] = text else {
@@ -374,7 +349,7 @@ impl AsciiTime {
         let [h0, h1, b':', i0, i1, b':', s0, s1, tail @ ..] = rest else {
             return Err(malformed());
         };
-        let (fraction, utc) = parse_tail(tail, options.max_fraction_digits)?;
+        let (fraction, utc) = parse_tail(tail, max_fraction_digits)?;
         // Digits in subfield order, then ranges in the same order (§5.1).
         let (year, day) = match date {
             DateDigits::MonthDay(y, m, d) => {
@@ -707,14 +682,32 @@ pub struct AsciiSubset {
 }
 
 impl AsciiSubset {
-    /// Parses a complete code or any subset of 301.0 §3.5.1.3; the explicit subset parser of
-    /// TIME-032. The input must be exactly the code.
+    /// Parses a complete code or any subset of 301.0 §3.5.1.3 allowing up to
+    /// [`MAX_FRACTION_DIGITS`] (12) fractional digits; the explicit subset parser of TIME-032.
+    /// The input must be exactly the code.
     ///
     /// # Errors
     /// `Malformed` for a shape §5.1 does not allow, including `Z` without a time part (OI-29);
     /// `InvalidField` naming a subfield that holds a non-digit; `OutOfRange` naming a value
-    /// outside its range, or `fraction` for more digits than `options` allow.
-    pub fn parse(text: &[u8], options: &AsciiOptions) -> Result<Self> {
+    /// outside its range, or `fraction` for more than 12 digits.
+    pub fn parse(text: &[u8]) -> Result<Self> {
+        Self::parse_with_max_fraction(text, MAX_FRACTION_DIGITS)
+    }
+
+    /// Parses a complete code or any subset of 301.0 §3.5.1.3 accepting at most
+    /// `max_fraction_digits` (0–12) fractional digits (TIME-032).
+    ///
+    /// # Errors
+    /// `OutOfRange` (`max_fraction_digits`) if `max_fraction_digits` exceeds 12; otherwise as
+    /// for [`parse`](Self::parse).
+    pub fn parse_with_max_fraction(text: &[u8], max_fraction_digits: u8) -> Result<Self> {
+        if max_fraction_digits > MAX_FRACTION_DIGITS {
+            return Err(Error::out_of_range(
+                field::MAX_FRACTION_DIGITS,
+                wide8(MAX_FRACTION_DIGITS),
+                wide8(max_fraction_digits),
+            ));
+        }
         let (text, utc) = match text {
             [body @ .., b'Z'] => (body, true),
             _ => (text, false),
@@ -759,7 +752,7 @@ impl AsciiSubset {
             }
             raw.read(clock, shape)?;
             if let Some(digits) = digits {
-                fraction = Some(fraction_digits(digits, options.max_fraction_digits)?);
+                fraction = Some(fraction_digits(digits, max_fraction_digits)?);
             }
         }
         Self::checked(raw, variation, fraction, utc)
@@ -887,8 +880,8 @@ impl AsciiSubset {
 #[cfg_attr(coverage_nightly, coverage(off))]
 mod tests {
     use super::{
-        AsciiFormat, AsciiOptions, AsciiSubset, AsciiTime, CALENDAR, Fraction, MAX_ASCII_LEN, Part,
-        TIME, dec2, dec3, dec4, dec12, number, number2, pow10,
+        AsciiFormat, AsciiSubset, AsciiTime, CALENDAR, Fraction, MAX_ASCII_LEN, Part, TIME, dec2,
+        dec3, dec4, dec12, number, number2, pow10,
     };
     use crate::calendar::{CalendarDate, Hour, Minute, Month, Second, Year};
     use crate::ccs::CcsVariation;
@@ -901,11 +894,11 @@ mod tests {
     }
 
     fn parse(text: &str) -> Result<AsciiTime, ccsds_core::Error> {
-        AsciiTime::parse(text.as_bytes(), &AsciiOptions::DEFAULT)
+        AsciiTime::parse(text.as_bytes())
     }
 
     fn subset(text: &str) -> Result<AsciiSubset, ccsds_core::Error> {
-        AsciiSubset::parse(text.as_bytes(), &AsciiOptions::DEFAULT)
+        AsciiSubset::parse(text.as_bytes())
     }
 
     #[test]
@@ -944,13 +937,16 @@ mod tests {
     #[test]
     fn options_and_formats() {
         // req: TIME-031
+        let e = AsciiTime::parse_with_max_fraction(b"2024-01-01T00:00:00", 13).unwrap_err();
         assert_eq!(
-            AsciiOptions::new(13).unwrap_err().kind(),
-            ErrorKind::OutOfRange
+            (e.kind(), e.field()),
+            (ErrorKind::OutOfRange, Some(field::MAX_FRACTION_DIGITS))
         );
-        assert_eq!(AsciiOptions::new(3).unwrap().max_fraction_digits(), 3);
-        assert_eq!(AsciiOptions::default(), AsciiOptions::DEFAULT);
-        assert_eq!(AsciiOptions::DEFAULT.max_fraction_digits(), 12);
+        let e = AsciiSubset::parse_with_max_fraction(b"2024", 13).unwrap_err();
+        assert_eq!(
+            (e.kind(), e.field()),
+            (ErrorKind::OutOfRange, Some(field::MAX_FRACTION_DIGITS))
+        );
         let e = AsciiFormat::new(CcsVariation::MonthDay, 13, false).unwrap_err();
         assert_eq!(
             (e.kind(), e.field()),
@@ -1018,9 +1014,8 @@ mod tests {
             (Some(18), Fraction::NONE, false)
         );
         assert_eq!(parse("2016-12-31T23:59:60Z").unwrap().second.get(), 60);
-        let three = AsciiOptions::new(3).unwrap();
-        assert!(AsciiTime::parse(b"2024-01-01T00:00:00.123", &three).is_ok());
-        let e = AsciiTime::parse(b"2024-01-01T00:00:00.1234", &three).unwrap_err();
+        assert!(AsciiTime::parse_with_max_fraction(b"2024-01-01T00:00:00.123", 3).is_ok());
+        let e = AsciiTime::parse_with_max_fraction(b"2024-01-01T00:00:00.1234", 3).unwrap_err();
         assert_eq!(
             (e.field(), e.detail()),
             (
@@ -1272,7 +1267,7 @@ mod tests {
         }
         assert!(subset("-02-29").is_ok() && subset("--31").is_ok() && subset("-366").is_ok());
         assert!(subset("2024-366").is_ok() && subset("2024-02-29").is_ok());
-        let e = AsciiSubset::parse(b"::00.1234", &AsciiOptions::new(3).unwrap()).unwrap_err();
+        let e = AsciiSubset::parse_with_max_fraction(b"::00.1234", 3).unwrap_err();
         assert_eq!(e.kind(), ErrorKind::OutOfRange);
     }
 }

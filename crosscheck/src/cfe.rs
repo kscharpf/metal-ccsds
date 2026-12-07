@@ -20,7 +20,7 @@ use ccsds_spp::{
     TimeHeaderLayout, encode,
 };
 use ccsds_testkit::{CodecCase, hex};
-use ccsds_time::{CucEpoch, CucFormat, TimeCode, TimeFormat};
+use ccsds_time::{CucFormat, Epoch, TimeCode, TimeFormat};
 use serde_json::{Map, Value, json};
 
 use crate::cfe_msg::{self, CfeError, Fields, Header};
@@ -429,12 +429,15 @@ fn encode_case(case: &CodecCase) -> Verdict {
         .map_or(SppConfig::DEFAULT, |len| {
             SppConfig::new(len).unwrap_or_else(|e| panic!("{}: {e}", case.id))
         });
-    let aldis = config
-        .packet(ccsds_fields(case, fields), &secondary, &user)
-        .and_then(|packet| {
-            let mut out = vec![0; packet.packet_len()];
-            encode(&packet, out.as_mut_slice()).map(|_| out)
-        });
+    let mut out = vec![0; ccsds_spp::PRIMARY_HEADER_LEN + secondary.len() + user.len()];
+    let aldis = encode(
+        &config,
+        ccsds_fields(case, fields),
+        &secondary,
+        &user,
+        out.as_mut_slice(),
+    )
+    .map(|_| out);
     match (aldis, cfe_msg::build(fields, &data)) {
         (Ok(aldis), Ok(cfe)) if aldis == cfe => Verdict::Agree,
         (aldis, cfe) => Verdict::Disagree(format!("metal-ccsds encodes {aldis:?}, cFE {cfe:?}")),
@@ -647,9 +650,9 @@ fn split_time(case: &CodecCase) -> Verdict {
 fn ccsds_cuc_value(case: &CodecCase, layout: &Value, packet: &[u8]) -> Option<(u64, u32)> {
     let format = member(case, layout, "format");
     let epoch = if member(case, format, "level2").as_bool() == Some(true) {
-        CucEpoch::Agency
+        Epoch::Agency
     } else {
-        CucEpoch::Tai1958
+        Epoch::Ccsds1958
     };
     let ancillary = member(case, layout, "ancillary_len")
         .as_u64()

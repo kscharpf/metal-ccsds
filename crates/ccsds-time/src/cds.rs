@@ -7,7 +7,7 @@
 use ccsds_core::{Error, ErrorKind, Result};
 
 use crate::field;
-use crate::pfield::{PField, PFieldTail, TimeCodeId};
+use crate::pfield::{Epoch, PField, PFieldTail, TimeCodeId};
 use crate::util::{bounded, reduced, wide, widen16};
 
 /// Milliseconds of day allow one positive leap second: 0 to 86 400 999 (301.0 Annex A, TIME-021).
@@ -73,15 +73,6 @@ impl SubMillis {
     }
 }
 
-/// The epoch of a CDS code (301.0 §3.3.2 bit 4, TIME-020).
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub enum CdsEpoch {
-    /// 1958 January 1 (Level 1) (301.0 §3.3.2).
-    Ccsds1958,
-    /// Agency-defined epoch (Level 2) (301.0 §3.3.2).
-    Agency,
-}
-
 /// Length of the day segment (301.0 §3.3.2 bit 5, TIME-020).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum CdsDayLen {
@@ -127,7 +118,7 @@ impl CdsSubMs {
 /// CDS layout (301.0 §3.3.2, TIME-020).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct CdsFormat {
-    epoch: CdsEpoch,
+    epoch: Epoch,
     day: CdsDayLen,
     subms: CdsSubMs,
     tail: PFieldTail,
@@ -136,7 +127,7 @@ pub struct CdsFormat {
 impl CdsFormat {
     /// A format; every combination of day length and resolution is valid (301.0 §3.3.2, TIME-020).
     #[must_use]
-    pub const fn new(epoch: CdsEpoch, day: CdsDayLen, subms: CdsSubMs) -> Self {
+    pub const fn new(epoch: Epoch, day: CdsDayLen, subms: CdsSubMs) -> Self {
         Self {
             epoch,
             day,
@@ -153,7 +144,7 @@ impl CdsFormat {
 
     /// The epoch (301.0 §3.3.2, TIME-020).
     #[must_use]
-    pub const fn epoch(&self) -> CdsEpoch {
+    pub const fn epoch(&self) -> Epoch {
         self.epoch
     }
 
@@ -200,8 +191,8 @@ impl CdsFormat {
     #[must_use]
     pub fn pfield(&self) -> PField {
         let epoch = match self.epoch {
-            CdsEpoch::Ccsds1958 => 0,
-            CdsEpoch::Agency => 0b1000,
+            Epoch::Ccsds1958 => 0,
+            Epoch::Agency => 0b1000,
         };
         let day = match self.day {
             CdsDayLen::Bits16 => 0,
@@ -235,9 +226,9 @@ impl CdsFormat {
         };
         Ok(Self {
             epoch: if first & 0b1000 == 0 {
-                CdsEpoch::Ccsds1958
+                Epoch::Ccsds1958
             } else {
-                CdsEpoch::Agency
+                Epoch::Agency
             },
             day: if first & 0b0100 == 0 {
                 CdsDayLen::Bits16
@@ -291,14 +282,14 @@ pub struct Cds {
 }
 
 impl Cds {
-    /// A CDS code from a format and a value that fits it. The fields of `value` are valid by
-    /// construction; only the fit to `format` is checked here (301.0 §3.3.1; TIME-020, TIME-021).
+    /// A CDS code from its epoch, day segment length, and value. The submillisecond resolution
+    /// of the format is derived from `value.subms`, so format and value can never disagree
+    /// (301.0 §3.3.1; TIME-020, TIME-021, RS-020).
     ///
     /// # Errors
-    /// `OutOfRange` (`cds_day`) if the day does not fit the 16- or 24-bit day segment;
-    /// `InvalidField` (`subms`) if the value's submillisecond resolution is not the format's.
-    pub const fn new(format: CdsFormat, value: CdsValue) -> Result<Self> {
-        let max_day = match format.day {
+    /// `OutOfRange` (`cds_day`) if `value.day` does not fit the 16- or 24-bit day segment.
+    pub const fn new(epoch: Epoch, day_len: CdsDayLen, value: CdsValue) -> Result<Self> {
+        let max_day = match day_len {
             CdsDayLen::Bits16 => 0xFFFF,
             CdsDayLen::Bits24 => 0xFF_FFFF,
         };
@@ -309,15 +300,17 @@ impl Cds {
                 wide(value.day),
             ));
         }
-        if !matches!(
-            (value.subms, format.subms),
-            (SubMillis::None, CdsSubMs::None)
-                | (SubMillis::Micros(_), CdsSubMs::Micros)
-                | (SubMillis::Picos(_), CdsSubMs::Picos)
-        ) {
-            return Err(Error::new(ErrorKind::InvalidField).with_field(field::SUBMS));
-        }
+        let format = CdsFormat::new(epoch, day_len, value.subms.resolution());
         Ok(Self { format, value })
+    }
+
+    /// The same code with undefined P-field octets after octet 1 (301.0 §3.3.2, TIME-005).
+    #[must_use]
+    pub const fn with_tail(self, tail: PFieldTail) -> Self {
+        Self {
+            format: self.format.with_tail(tail),
+            value: self.value,
+        }
     }
 
     /// The format (301.0 §3.3, TIME-020, TIME-021).
@@ -384,11 +377,11 @@ impl Cds {
 #[cfg_attr(coverage_nightly, coverage(off))]
 mod tests {
     use super::{
-        Cds, CdsDayLen, CdsEpoch, CdsFormat, CdsSubMs, CdsValue, MAX_MS_OF_DAY, Micros, MsOfDay,
-        Picos, SubMillis,
+        Cds, CdsDayLen, CdsFormat, CdsSubMs, CdsValue, MAX_MS_OF_DAY, Micros, MsOfDay, Picos,
+        SubMillis,
     };
     use crate::field;
-    use crate::pfield::{PField, PFieldTail};
+    use crate::pfield::{Epoch, PField, PFieldTail};
     use ccsds_core::{ErrorDetail, ErrorKind};
 
     const SUBMS: [CdsSubMs; 3] = [CdsSubMs::None, CdsSubMs::Micros, CdsSubMs::Picos];
@@ -405,7 +398,7 @@ mod tests {
     fn formats_round_trip_through_the_pfield() {
         // req: TIME-020, TIME-001
         let tail = PFieldTail::new(&[0x7F]).unwrap();
-        for epoch in [CdsEpoch::Ccsds1958, CdsEpoch::Agency] {
+        for epoch in [Epoch::Ccsds1958, Epoch::Agency] {
             for day in [CdsDayLen::Bits16, CdsDayLen::Bits24] {
                 for subms in SUBMS {
                     let f = CdsFormat::new(epoch, day, subms);
@@ -416,7 +409,7 @@ mod tests {
                 }
             }
         }
-        let f = CdsFormat::new(CdsEpoch::Ccsds1958, CdsDayLen::Bits24, CdsSubMs::Picos);
+        let f = CdsFormat::new(Epoch::Ccsds1958, CdsDayLen::Bits24, CdsSubMs::Picos);
         assert_eq!(
             (f.t_len(), f.tail(), f.pfield().first()),
             (11, PFieldTail::EMPTY, 0x46)
@@ -469,18 +462,18 @@ mod tests {
     #[test]
     fn value_must_fit_the_format() {
         // req: TIME-020, TIME-021
-        let f16 = CdsFormat::new(CdsEpoch::Ccsds1958, CdsDayLen::Bits16, CdsSubMs::Micros);
-        let f24 = CdsFormat::new(CdsEpoch::Ccsds1958, CdsDayLen::Bits24, CdsSubMs::None);
+        let f16 = CdsFormat::new(Epoch::Ccsds1958, CdsDayLen::Bits16, CdsSubMs::Micros);
         let ms = MsOfDay::new(MAX_MS_OF_DAY).unwrap();
         let ok = CdsValue {
             day: 0xFFFF,
             ms_of_day: ms,
             subms: max_subms(CdsSubMs::Micros),
         };
-        let c = Cds::new(f16, ok).unwrap();
+        let c = Cds::new(Epoch::Ccsds1958, CdsDayLen::Bits16, ok).unwrap();
         assert_eq!((c.format(), c.value()), (f16, ok));
         let e = Cds::new(
-            f16,
+            Epoch::Ccsds1958,
+            CdsDayLen::Bits16,
             CdsValue {
                 day: 0x1_0000,
                 ..ok
@@ -503,12 +496,15 @@ mod tests {
             subms: SubMillis::None,
         };
         assert_eq!(
-            Cds::new(f24, none).unwrap_err().kind(),
+            Cds::new(Epoch::Ccsds1958, CdsDayLen::Bits24, none)
+                .unwrap_err()
+                .kind(),
             ErrorKind::OutOfRange
         );
         assert!(
             Cds::new(
-                f24,
+                Epoch::Ccsds1958,
+                CdsDayLen::Bits24,
                 CdsValue {
                     day: 0xFF_FFFF,
                     ..none
@@ -516,32 +512,13 @@ mod tests {
             )
             .is_ok()
         );
-        for (format, subms) in [
-            (f16, SubMillis::None),
-            (f24, max_subms(CdsSubMs::Picos)),
-            (f16, max_subms(CdsSubMs::Picos)),
-        ] {
-            let e = Cds::new(
-                format,
-                CdsValue {
-                    day: 1,
-                    ms_of_day: ms,
-                    subms,
-                },
-            )
-            .unwrap_err();
-            assert_eq!(
-                (e.kind(), e.field()),
-                (ErrorKind::InvalidField, Some(field::SUBMS))
-            );
-        }
     }
 
     #[test]
     fn decoding_parses_every_segment() {
         // req: TIME-021, GEN-041
-        let fu = CdsFormat::new(CdsEpoch::Ccsds1958, CdsDayLen::Bits16, CdsSubMs::Micros);
-        let fp = CdsFormat::new(CdsEpoch::Ccsds1958, CdsDayLen::Bits16, CdsSubMs::Picos);
+        let fu = CdsFormat::new(Epoch::Ccsds1958, CdsDayLen::Bits16, CdsSubMs::Micros);
+        let fp = CdsFormat::new(Epoch::Ccsds1958, CdsDayLen::Bits16, CdsSubMs::Picos);
         for (f, t, field, expected, found) in [
             (
                 fu,
@@ -577,13 +554,13 @@ mod tests {
         // req: TIME-020, API-020
         for day in [CdsDayLen::Bits16, CdsDayLen::Bits24] {
             for subms in SUBMS {
-                let f = CdsFormat::new(CdsEpoch::Agency, day, subms);
+                let f = CdsFormat::new(Epoch::Agency, day, subms);
                 let v = CdsValue {
                     day: 0xBEEF,
                     ms_of_day: MsOfDay::new(86_399_999).unwrap(),
                     subms: max_subms(subms),
                 };
-                let c = Cds::new(f, v).unwrap();
+                let c = Cds::new(Epoch::Agency, day, v).unwrap();
                 let t = c.t_octets();
                 assert_eq!(Cds::from_t(f, &t[..f.t_len()]), Ok(c));
             }

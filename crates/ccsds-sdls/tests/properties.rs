@@ -8,8 +8,8 @@ use ccsds_core::error::{Error, ErrorKind, Result};
 use ccsds_core::ids::{MapId, SpacecraftId, VcId};
 use ccsds_core::security::{FrameCtx, SecuredFields, SecurityHook};
 use ccsds_sdls::{
-    AeadProvider, AntiReplayWindow, FreshNonce, HeaderFormat, IvLen, KeyId, MAX_AAD_LEN, PlLen,
-    SaConfig, SdlsEngine, SecurityHeaderView, SequenceNumber, SnLen, Spi, build_aad, encode_header,
+    AeadProvider, AntiReplayWindow, FreshNonce, HeaderFormat, IvLen, KeyId, MAX_AAD_LEN, SaConfig,
+    SdlsEngine, SecurityHeaderView, SequenceNumber, SnLen, Spi, build_aad, encode_header,
 };
 use ccsds_testkit::strategies::proptest;
 use ccsds_testkit::strategies::proptest::prelude::*;
@@ -83,28 +83,24 @@ proptest! {
         spi_raw in 1_u16..=65_534_u16,
         iv_len in 0_u8..=32_u8,
         sn_len in arb_sn_len(),
-        pl_len in 0_u8..=2_u8,
         iv_seed in any::<u8>(),
         sn_seed in any::<u8>(),
-        pl_seed in any::<u8>(),
     ) {
         // req: API-070, API-071, VER-023, VER-054
         let spi = Spi::new(spi_raw).unwrap();
         let fmt = HeaderFormat::new(
             IvLen::new(iv_len).unwrap(),
             SnLen::new(sn_len).unwrap(),
-            PlLen::new(pl_len).unwrap(),
         );
         let iv: Vec<u8> = (0..iv_len).map(|i| iv_seed.wrapping_add(i)).collect();
         let sn: Vec<u8> = (0..sn_len).map(|i| sn_seed.wrapping_add(i)).collect();
-        let pl: Vec<u8> = (0..pl_len).map(|i| pl_seed.wrapping_add(i)).collect();
         let mut buf = vec![0_u8; fmt.total_len()];
-        encode_header(&mut buf, fmt, spi, &iv, &sn, &pl).unwrap();
-        let view = SecurityHeaderView::decode(&buf, fmt).unwrap();
+        let n = encode_header(fmt, spi, &iv, &sn, &mut buf).unwrap();
+        prop_assert_eq!(n, fmt.total_len());
+        let view = SecurityHeaderView::decode(&buf[..n], fmt).unwrap();
         prop_assert_eq!(view.spi(), spi);
         prop_assert_eq!(view.iv(), iv.as_slice());
         prop_assert_eq!(view.sn(), sn.as_slice());
-        prop_assert_eq!(view.pad_len(), pl.as_slice());
     }
 
     #[test]
@@ -169,8 +165,7 @@ proptest! {
         };
         let fields = SecuredFields::adjacent(hdr_start, 14, 2, 0);
         let mut aad = [0xFF_u8; MAX_AAD_LEN];
-        let n = build_aad(&ctx, &prefix, &fields, HeaderFormat::BASELINE_GCM.iv_range(), &mut aad)
-            .unwrap();
+        let n = build_aad(&ctx, &prefix, &fields, HeaderFormat::BASELINE_GCM, &mut aad).unwrap();
         prop_assert_eq!(n, hdr_start + 14);
         // SPI octets are authenticated (0xFF mask); IV octets are masked to 0x00.
         prop_assert_eq!(&aad[hdr_start..hdr_start + 2], &prefix[hdr_start..hdr_start + 2]);

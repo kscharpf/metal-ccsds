@@ -14,8 +14,7 @@ use ccsds_spp::{
     SpacePacketWriter, SppAnomaly, SppConfig, Status, TimeHeaderLayout, Tracked, encode,
 };
 use ccsds_time::{
-    CcsFormat, CcsVariation, CdsDayLen, CdsEpoch, CdsFormat, CdsSubMs, CucEpoch, CucFormat,
-    TimeFormat,
+    CcsFormat, CcsVariation, CdsDayLen, CdsFormat, CdsSubMs, CucFormat, Epoch, TimeFormat,
 };
 
 use crate::exercise::Tally;
@@ -83,22 +82,16 @@ fn encoders(t: &mut Tally) {
     };
     t.check(cfg.max_packet_len() == 16);
     let mut out = [0_u8; 16];
-    match cfg.packet(f, bb(&[0xA0]), bb(&[1, 2])) {
-        Ok(p) => {
-            t.check(p.fields() == f && p.secondary_header() == [0xA0] && p.user_data() == [1, 2]);
-            t.check(p.packet_len() == 9);
-            t.check(
-                encode(&p, &mut out).is_ok_and(|n| n == 9 && out.get(..2) == Some(&[0x19, 0x23])),
-            );
-            t.check(
-                encode(&p, bb(&mut out[..8])).is_err_and(|e| e.kind() == ErrorKind::BufferTooSmall),
-            );
-        }
-        Err(_) => t.check(false),
-    }
     t.check(
-        cfg.packet(f, &[], &[])
-            .is_err_and(|e| e.kind() == ErrorKind::InvalidField),
+        encode(&cfg, f, bb(&[0xA0]), bb(&[1, 2]), &mut out)
+            .is_ok_and(|n| n == 9 && out.get(..2) == Some(&[0x19, 0x23])),
+    );
+    t.check(
+        encode(&cfg, f, bb(&[0xA0]), bb(&[1, 2]), bb(&mut out[..8]))
+            .is_err_and(|e| e.kind() == ErrorKind::BufferTooSmall),
+    );
+    t.check(
+        encode(&cfg, f, &[], &[], &mut out).is_err_and(|e| e.kind() == ErrorKind::InvalidField),
     );
     let mut two = [0_u8; 16];
     match SpacePacketWriter::begin(&mut two, &cfg, f, bb(1), bb(4)) {
@@ -187,9 +180,8 @@ fn push_one(
     fields: PacketFields,
     user: &[u8],
 ) -> Option<Outcome> {
-    let packet = cfg.packet(fields, &[], user).ok()?;
     let mut out = [0_u8; 16];
-    let n = encode(&packet, &mut out).ok()?;
+    let n = encode(&cfg, fields, &[], user, &mut out).ok()?;
     let p = SpacePacket::decode(out.get(..n)?).ok()?;
     ra.push(&p.header(), p.data_field()).ok()
 }
@@ -279,7 +271,7 @@ fn suspended(t: &mut Tally, cfg: SppConfig, apid: Apid, sdu: &[u8]) {
 }
 
 fn time_header(t: &mut Tally) {
-    let Ok(cuc) = CucFormat::new(CucEpoch::Tai1958, bb(4), bb(2)) else {
+    let Ok(cuc) = CucFormat::new(Epoch::Ccsds1958, bb(4), bb(2)) else {
         t.check(false);
         return;
     };
@@ -388,8 +380,18 @@ fn encode_case(case: &Case, out: &mut Out, scratch: &mut Scratch) -> Run {
     let p = case.params;
     let cfg = spp_config(case)?;
     let (sec, user) = (p.bytes("secondary_header_hex")?, p.bytes("user_data_hex")?);
-    let packet = cfg.packet(packet_fields(p)?, bb(sec), bb(user))?;
-    let n = encode(&packet, bb(fresh(&mut scratch.a, packet.packet_len())?))?;
+    let len = need(
+        ccsds_spp::PRIMARY_HEADER_LEN
+            .checked_add(sec.len())
+            .and_then(|l| l.checked_add(user.len())),
+    )?;
+    let n = encode(
+        &cfg,
+        packet_fields(p)?,
+        bb(sec),
+        bb(user),
+        bb(fresh(&mut scratch.a, len)?),
+    )?;
     // The two-phase writer must produce the same octets (API-020).
     let mut w = SpacePacketWriter::begin(
         bb(fresh(&mut scratch.b, n)?),
@@ -559,9 +561,9 @@ fn time_format(f: Map) -> Result<TimeFormat, Fail> {
         "cuc" => TimeFormat::Cuc(
             CucFormat::new(
                 if f.flag("level2")? {
-                    CucEpoch::Agency
+                    Epoch::Agency
                 } else {
-                    CucEpoch::Tai1958
+                    Epoch::Ccsds1958
                 },
                 f.num("coarse")?,
                 f.num("fine")?,
@@ -570,9 +572,9 @@ fn time_format(f: Map) -> Result<TimeFormat, Fail> {
         ),
         "cds" => TimeFormat::Cds(CdsFormat::new(
             if f.flag("agency_epoch")? {
-                CdsEpoch::Agency
+                Epoch::Agency
             } else {
-                CdsEpoch::Ccsds1958
+                Epoch::Ccsds1958
             },
             if f.flag("day24")? {
                 CdsDayLen::Bits24

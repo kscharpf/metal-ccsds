@@ -7,7 +7,7 @@
 //! the checks of function code and arguments happen at execution (§2.3).
 
 use metal_ccsds::core::ids::SeqCount;
-use metal_ccsds::time::{CucEpoch, CucFormat, TimeCode, TimeFormat, decode_implicit};
+use metal_ccsds::time::{CucFormat, Epoch, TimeCode, TimeFormat};
 use refapp_scenario::generated::time;
 use refapp_scenario::{Crc16, Instant};
 
@@ -190,12 +190,12 @@ fn timing(mode: u8, t_field: &[u8]) -> Option<Timing> {
 /// The time tag in `t_field`, a CUC T-field of §5.
 fn time_tag(t_field: &[u8]) -> Option<Timing> {
     let format = CucFormat::new(
-        CucEpoch::Tai1958,
+        Epoch::Ccsds1958,
         time::CUC_COARSE_OCTETS,
         time::CUC_FINE_OCTETS,
     )
     .ok()?;
-    let decoded = decode_implicit(t_field, &TimeFormat::Cuc(format)).ok()?;
+    let decoded = TimeCode::decode_implicit(t_field, &TimeFormat::Cuc(format)).ok()?;
     let TimeCode::Cuc(cuc) = decoded.code() else {
         return None;
     };

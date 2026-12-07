@@ -268,7 +268,7 @@ pub unsafe extern "C" fn ccsds_epp_validate(
             || EncapsulationPacket::decode(bytes),
             || EncapsulationPacket::decode_lenient(bytes),
         )?;
-        packet.validate(&config).map(drop)
+        packet.validate(&config)
     })
 }
 
@@ -308,7 +308,7 @@ pub unsafe extern "C" fn ccsds_epp_check(
         } else {
             None
         };
-        config.check(epi, extension, data_len).map(|_| ())
+        config.check(epi, extension, data_len)
     })
 }
 
@@ -364,8 +364,7 @@ pub unsafe extern "C" fn ccsds_epp_encode(
         // checks NULL, alignment, and overlap.
         let out_len =
             unsafe { abi::out_disjoint(out_len, &[(data, data_len), (out.cast_const(), cap)]) }?;
-        let unit = config.data_unit(fields, data_bytes)?;
-        out_len.set(encode(&unit, size, &mut out_buf)?);
+        out_len.set(encode(&config, fields, size, data_bytes, &mut out_buf)?);
         Ok(())
     })
 }

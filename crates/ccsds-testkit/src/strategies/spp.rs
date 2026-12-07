@@ -9,7 +9,7 @@
 
 use ccsds_core::ids::{Apid, PacketVersion, SeqCount};
 use ccsds_spp::{
-    IdlePacket, MAX_PACKET_LEN, MIN_PACKET_LEN, PacketData, PacketFields, PacketType,
+    IdlePacket, MAX_PACKET_LEN, MIN_PACKET_LEN, PRIMARY_HEADER_LEN, PacketFields, PacketType,
     SequenceFlags, SppConfig, encode,
 };
 use proptest::prelude::*;
@@ -75,7 +75,7 @@ pub fn max_packet_len_out_of_range() -> BoxedStrategy<usize> {
     .boxed()
 }
 
-/// A Space Packet built by `SppConfig::packet` and `encode`, with the parts it was built from
+/// A Space Packet built by `encode`, with the parts it was built from
 /// (133.0 §4.1; SPP-002, SPP-005, API-020, API-021).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct EncodedSpacePacket {
@@ -92,17 +92,6 @@ pub struct EncodedSpacePacket {
 }
 
 impl EncodedSpacePacket {
-    /// The checked parts, as `encode` takes them (SPP-005, RS-020).
-    ///
-    /// # Panics
-    /// Never for a packet from these strategies, whose parts were checked when it was built.
-    #[must_use]
-    pub fn data(&self) -> PacketData<'_> {
-        self.config
-            .packet(self.fields, &self.secondary_header, &self.user_data)
-            .expect("checked when built")
-    }
-
     /// The Packet Data Field: the secondary header followed by the user data (133.0 §4.1.4).
     #[must_use]
     pub fn data_field(&self) -> Vec<u8> {
@@ -150,9 +139,15 @@ fn build(
     secondary_header: Vec<u8>,
     user_data: Vec<u8>,
 ) -> Option<EncodedSpacePacket> {
-    let data = config.packet(fields, &secondary_header, &user_data).ok()?;
-    let mut out = vec![0_u8; data.packet_len()];
-    let n = encode(&data, out.as_mut_slice()).ok()?;
+    let mut out = vec![0_u8; PRIMARY_HEADER_LEN + secondary_header.len() + user_data.len()];
+    let n = encode(
+        &config,
+        fields,
+        &secondary_header,
+        &user_data,
+        out.as_mut_slice(),
+    )
+    .ok()?;
     out.truncate(n);
     Some(EncodedSpacePacket {
         config,
@@ -338,7 +333,6 @@ mod tests {
             prop_assert_eq!(d.header().fields(), p.fields);
             let data_field = p.data_field();
             prop_assert_eq!(d.data_field(), data_field.as_slice());
-            prop_assert_eq!(p.data().packet_len(), p.octets.len());
             prop_assert!(SpacePacket::decode(&idle).unwrap().is_idle());
         }
 

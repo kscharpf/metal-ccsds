@@ -133,36 +133,6 @@ impl SnLen {
     }
 }
 
-/// Transmitted Pad Length field length in octets, 0..=2 (355.0-B-2 §4.1.1.5, Table 6-1;
-/// API-071, RS-020).
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Default)]
-pub struct PlLen(u8);
-
-impl PlLen {
-    /// Absent Pad Length field (0 octets; AES-GCM requires no padding, 355.0-B-2 Annex E1.2; API-071).
-    pub const NONE: Self = Self(0);
-    /// Maximum Pad Length field width (355.0-B-2 Table 6-1; API-071).
-    pub const MAX: u8 = 2;
-
-    /// Constructs a validated Pad Length field width (355.0-B-2 §4.1.1.5, Table 6-1; API-071,
-    /// API-082, RS-020).
-    ///
-    /// # Errors
-    /// `InvalidConfig` (`pl_len`) if `len > 2`.
-    pub const fn new(len: u8) -> Result<Self> {
-        if len > Self::MAX {
-            return Err(Error::new(ErrorKind::InvalidConfig).with_field(field::PL_LEN));
-        }
-        Ok(Self(len))
-    }
-
-    /// Length in octets (355.0-B-2 §4.1.1.5; API-071).
-    #[must_use]
-    pub const fn get(self) -> usize {
-        u8_to_usize(self.0)
-    }
-}
-
 /// Transmitted MAC (Security Trailer) length in octets, 0 or 8..=64 (355.0-B-2 §4.1.2, Table 6-1;
 /// API-071, RS-020).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Default)]

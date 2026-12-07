@@ -79,9 +79,15 @@ fn packet(
         sequence_flags: flags,
         sequence_count: SeqCount::new(count).unwrap(),
     };
-    let data = SppConfig::DEFAULT.packet(fields, secondary, user).unwrap();
-    let mut out = vec![0; data.packet_len()];
-    let n = encode(&data, out.as_mut_slice()).unwrap();
+    let mut out = vec![0; 6 + secondary.len() + user.len()];
+    let n = encode(
+        &SppConfig::DEFAULT,
+        fields,
+        secondary,
+        user,
+        out.as_mut_slice(),
+    )
+    .unwrap();
     out.truncate(n);
     out
 }

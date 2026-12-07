@@ -410,12 +410,19 @@ impl EncapsulationHeader {
         })
     }
 
-    /// Parses the header at the start of `bytes` (133.1 §4.1.2). Checks the version
-    /// (EPP-001), the EPI of a 1-octet header (EPP-004), EPI `110` in a 2-octet header
-    /// (EPP-012), Packet Length ≥ header length (EPP-003), and the idle EPI when the data field
-    /// is absent (EPP-005). Does not check the extension or the CCSDS Defined Field, which are
-    /// mode-dependent, or that the data field is present in `bytes`.
-    pub(crate) fn parse(bytes: &[u8]) -> Result<Self> {
+    /// Decodes the header at the start of `bytes` (133.1 §4.1.2; EPP-001…EPP-005, EPP-012,
+    /// API-014). Checks the version (EPP-001), the EPI of a 1-octet header (EPP-004), EPI `110` in
+    /// a 2-octet header (EPP-012), Packet Length ≥ header length (EPP-003), and the idle EPI when
+    /// the data field is absent (EPP-005). Does not check the extension or the CCSDS Defined
+    /// Field, which are mode-dependent, or that the data field is present in `bytes`.
+    ///
+    /// # Errors
+    /// - `Incomplete` (`needed` = 1 or the header length) if `bytes` is shorter than the header.
+    /// - `UnsupportedVersion` if the version is not `111` (EPP-001).
+    /// - `InvalidField` (`epi`) for a 1-octet header or an empty data field whose EPI is not
+    ///   idle, or for EPI `110` in a 2-octet header (EPP-004, EPP-005, EPP-012).
+    /// - `LengthMismatch` if the Packet Length is below the header length (EPP-003).
+    pub fn decode(bytes: &[u8]) -> Result<Self> {
         let Some(&octet0) = bytes.first() else {
             return Err(Error::incomplete(1));
         };
@@ -868,7 +875,7 @@ mod tests {
     fn encode_zeroes_reserved_fields_of_a_lenient_header() {
         // req: GEN-052, EPP-006, EPP-007
         let bytes = [0xE7, 0x01, 0x00, 0x01, 0, 0, 0, 9, 0xAB];
-        let h = EncapsulationHeader::parse(&bytes).unwrap();
+        let h = EncapsulationHeader::decode(&bytes).unwrap();
         assert_eq!(
             (h.extension().map(EpiExtension::get), h.ccsds_defined()),
             (Some(1), Some(1))
@@ -877,7 +884,7 @@ mod tests {
         assert_eq!(h.encode(&mut out), Ok(8));
         assert_eq!(out, [0xE7, 0x00, 0x00, 0x00, 0, 0, 0, 9]);
         // EPI 110 keeps its extension; the CCSDS Defined Field is still zeroed.
-        let h = EncapsulationHeader::parse(&[0xFB, 0x51, 0xBE, 0xEF, 0, 0, 0, 9, 0xAB]).unwrap();
+        let h = EncapsulationHeader::decode(&[0xFB, 0x51, 0xBE, 0xEF, 0, 0, 0, 9, 0xAB]).unwrap();
         assert_eq!(h.encode(&mut out), Ok(8));
         assert_eq!(out, [0xFB, 0x51, 0x00, 0x00, 0, 0, 0, 9]);
     }
@@ -890,14 +897,14 @@ mod tests {
             &[0xE6, 0x00, 0x00, 0x04],
             &[0xE7, 0, 0, 0, 0, 0, 0, 8],
         ] {
-            let e = EncapsulationHeader::parse(bytes).unwrap_err();
+            let e = EncapsulationHeader::decode(bytes).unwrap_err();
             assert_eq!(
                 (e.kind(), e.field()),
                 (ErrorKind::InvalidField, Some(field::EPI))
             );
         }
         assert_eq!(
-            EncapsulationHeader::parse(&[0xE1, 0x02]).map(|h| h.packet_len()),
+            EncapsulationHeader::decode(&[0xE1, 0x02]).map(|h| h.packet_len()),
             Ok(2)
         );
     }
@@ -905,7 +912,7 @@ mod tests {
     #[test]
     fn parse_reports_the_found_version() {
         // req: EPP-001, GEN-041
-        let e = EncapsulationHeader::parse(&[0x20]).unwrap_err();
+        let e = EncapsulationHeader::decode(&[0x20]).unwrap_err();
         assert_eq!(e.kind(), ErrorKind::UnsupportedVersion);
         assert_eq!(e.field(), Some(field::PACKET_VERSION));
         assert_eq!(
@@ -915,7 +922,7 @@ mod tests {
                 found: 1
             }
         );
-        let e = EncapsulationHeader::parse(&[0xE1, 0x01]).unwrap_err();
+        let e = EncapsulationHeader::decode(&[0xE1, 0x01]).unwrap_err();
         assert_eq!(
             e.detail(),
             ErrorDetail::Expected {

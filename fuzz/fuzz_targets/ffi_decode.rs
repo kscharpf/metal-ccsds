@@ -72,7 +72,7 @@ use ccsds_ffi::tm::{
 };
 use ccsds_ffi::{CCSDS_MODE_LENIENT, CCSDS_MODE_STRICT, CCSDS_OK, ccsds_error_detail_t};
 use ccsds_spp::SpacePacket;
-use ccsds_time::{AsciiOptions, AsciiTime, PField, decode_with_pfield, decode_with_pfield_lenient};
+use ccsds_time::{AsciiTime, PField, TimeCode};
 use ccsds_tm::{
     DataFieldContent, DataFieldStatus, FshLen, NoSdls, PacketPointer, TmAnomaly, TmFrame,
     TmMasterChannelConfig, TmPhysicalChannelConfig, TmPrimaryHeader, TmVirtualChannelConfig,
@@ -211,8 +211,8 @@ fn epp(data: &[u8], mode: DecodeMode, c_mode: u32) {
 #[expect(unsafe_code, reason = "calls the C ABI with valid pointers")]
 fn time(data: &[u8], mode: DecodeMode, c_mode: u32) {
     let rust = mode.dispatch(
-        || decode_with_pfield(data),
-        || decode_with_pfield_lenient(data),
+        || TimeCode::decode_with_pfield(data),
+        || TimeCode::decode_with_pfield_lenient(data),
     );
     let mut d = ccsds_time_decoded_t::default();
     let mut detail = ccsds_error_detail_t::default();
@@ -268,7 +268,7 @@ fn time(data: &[u8], mode: DecodeMode, c_mode: u32) {
             (r.id().bits(), r.id().is_reserved())
         );
     }
-    let rust = AsciiTime::parse(data, &AsciiOptions::DEFAULT);
+    let rust = AsciiTime::parse(data);
     let options = ccsds_time_ascii_options_t {
         max_fraction_digits: 12,
     };

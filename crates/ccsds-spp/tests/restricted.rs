@@ -77,9 +77,8 @@ proptest! {
         // req: SPP-006, GEN-060, API-020, VER-023, VER-054
         let max = config.max_packet_len();
         let user = vec![0x5A_u8; max - 6];
-        let data = config.packet(fields, &[], &user).unwrap();
         let mut out = vec![0_u8; max];
-        prop_assert_eq!(encode(&data, out.as_mut_slice()), Ok(max));
+        prop_assert_eq!(encode(&config, fields, &[], &user, out.as_mut_slice()), Ok(max));
         let p = SpacePacket::decode(&out).unwrap();
         prop_assert_eq!(p.len(), max);
         prop_assert_eq!(p.data_field(), user.as_slice());
@@ -89,7 +88,11 @@ proptest! {
             u64::try_from(max).unwrap(),
             u64::try_from(max + 1).unwrap(),
         );
-        prop_assert_eq!(config.packet(fields, &[], &longer).err(), Some(too_long));
+        let mut longer_out = vec![0_u8; max + 1];
+        prop_assert_eq!(
+            encode(&config, fields, &[], &longer, longer_out.as_mut_slice()).err(),
+            Some(too_long)
+        );
         prop_assert_eq!(
             SppConfig::new(bad),
             Err(Error::new(ErrorKind::InvalidConfig).with_field(ccsds_spp::field::MAX_PACKET_LEN))
@@ -117,8 +120,8 @@ mod time {
     use ccsds_testkit::strategies::spp::user_packet_fields;
     use ccsds_testkit::strategies::{self, octets};
     use ccsds_time::{
-        AgencyFormat, CcsFormat, CcsVariation, CdsDayLen, CdsEpoch, CdsFormat, CdsSubMs, CucEpoch,
-        CucFormat, TimeFormat,
+        AgencyFormat, CcsFormat, CcsVariation, CdsDayLen, CdsFormat, CdsSubMs, CucFormat, Epoch,
+        TimeFormat,
     };
 
     use super::REGRESSIONS;
@@ -128,7 +131,7 @@ mod time {
     /// variations), and each agency-defined format (T-field of 1–16 octets).
     fn every_format() -> Vec<TimeFormat> {
         let mut out = Vec::new();
-        for epoch in [CucEpoch::Tai1958, CucEpoch::Agency] {
+        for epoch in [Epoch::Ccsds1958, Epoch::Agency] {
             for coarse in 0..=u8::MAX {
                 for fine in 0..=u8::MAX {
                     if let Ok(f) = CucFormat::new(epoch, coarse, fine) {
@@ -137,7 +140,7 @@ mod time {
                 }
             }
         }
-        for epoch in [CdsEpoch::Ccsds1958, CdsEpoch::Agency] {
+        for epoch in [Epoch::Ccsds1958, Epoch::Agency] {
             for day in [CdsDayLen::Bits16, CdsDayLen::Bits24] {
                 for subms in [CdsSubMs::None, CdsSubMs::Micros, CdsSubMs::Picos] {
                     out.push(TimeFormat::Cds(CdsFormat::new(epoch, day, subms)));
@@ -210,11 +213,15 @@ mod time {
         }
         code.resize(code.len() + format.t_len(), 0);
         let secondary = [code.as_slice(), ancillary].concat();
-        let data = SppConfig::DEFAULT
-            .packet(fields, &secondary, &[0xC3])
-            .unwrap();
-        let mut out = vec![0_u8; data.packet_len()];
-        encode(&data, out.as_mut_slice()).unwrap();
+        let mut out = vec![0_u8; ccsds_spp::PRIMARY_HEADER_LEN + secondary.len() + 1];
+        encode(
+            &SppConfig::DEFAULT,
+            fields,
+            &secondary,
+            &[0xC3],
+            out.as_mut_slice(),
+        )
+        .unwrap();
         (out, code)
     }
 

@@ -8,15 +8,15 @@
 
 use ccsds_core::DecodeMode;
 use ccsds_spp::{SecondaryHeaderLayout, SpacePacket, TimeHeaderLayout};
-use ccsds_time::{CdsDayLen, CdsEpoch, CdsFormat, CdsSubMs, CucEpoch, CucFormat, TimeFormat};
+use ccsds_time::{CdsDayLen, CdsFormat, CdsSubMs, CucFormat, Epoch, TimeFormat};
 use libfuzzer_sys::fuzz_target;
 
 fn format(selector: u8) -> TimeFormat {
     if selector & 0x80 == 0 {
         let epoch = if selector & 0x40 == 0 {
-            CucEpoch::Tai1958
+            Epoch::Ccsds1958
         } else {
-            CucEpoch::Agency
+            Epoch::Agency
         };
         let coarse = (selector & 0x07) % 7 + 1;
         let fine = (selector >> 3) & 0x07;
@@ -33,9 +33,9 @@ fn format(selector: u8) -> TimeFormat {
             CdsDayLen::Bits24
         };
         let epoch = if selector & 0x08 == 0 {
-            CdsEpoch::Ccsds1958
+            Epoch::Ccsds1958
         } else {
-            CdsEpoch::Agency
+            Epoch::Agency
         };
         TimeFormat::Cds(CdsFormat::new(epoch, day, subms))
     }
