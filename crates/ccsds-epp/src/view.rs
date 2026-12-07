@@ -1,5 +1,5 @@
 //! Zero-copy Encapsulation Packet view (133.1 §4.1; EPP-001…EPP-007, EPP-011, API-010, API-011,
-//! API-013, API-014, API-016, GEN-013, GEN-043).
+//! API-013, API-014, GEN-013, GEN-043).
 
 use ccsds_core::{AnomalySet, DecodeMode, Error, ErrorDetail, ErrorKind, FieldId, Lenient, Result};
 
