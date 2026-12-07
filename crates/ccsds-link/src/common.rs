@@ -105,6 +105,16 @@ impl Occupancy {
     }
 }
 
+/// Whether a channel-scoped operation, slot, or report belongs to the Master Channel or to a
+/// Virtual Channel (LNK-033, LNK-051, LNK-052).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum ChannelScope {
+    /// The master channel (the MC Frame Count, the `MC_OCF`, the `MC_FSH`).
+    MasterChannel,
+    /// A virtual channel (0–7 on TM, 0–63 on TC/AOS/USLP).
+    VirtualChannel(u8),
+}
+
 /// The quality of service of a transfer: sequence-controlled or expedited (232.0 §4.1.2.3.1;
 /// 732.1 §4.1.2.8; LNK-043).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]

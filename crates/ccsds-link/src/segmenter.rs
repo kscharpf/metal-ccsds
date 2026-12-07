@@ -674,6 +674,7 @@ pub struct MapSegmenter<const M: usize, const Q: usize> {
 }
 
 /// Everything of a [`MapSegmenter`] but its queue.
+#[doc(hidden)]
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct MapSegmenterHead<const M: usize> {
     config: MapSegmenterConfig<M>,
@@ -682,6 +683,7 @@ pub struct MapSegmenterHead<const M: usize> {
 }
 
 /// The queue of a [`MapSegmenter`]: `Q` octets, valid when all zero, which is the empty state
+#[doc(hidden)]
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct MapSegmenterBuffers<const Q: usize> {
     queue: [u8; Q],
@@ -722,6 +724,7 @@ impl<const M: usize, const Q: usize> MapSegmenter<M, Q> {
     ///
     /// # Errors
     /// As [`Self::new`].
+    #[doc(hidden)]
     pub const fn new_head(config: MapSegmenterConfig<M>) -> Result<MapSegmenterHead<M>> {
         if let Err(e) = Self::check_capacity(&config) {
             return Err(e);

@@ -7,10 +7,13 @@ use ccsds_core::ids::FrameSeqNum;
 use ccsds_core::time::Duration;
 use core::num::NonZeroU8;
 
+use ccsds_cop1::farm1_table::{
+    EVENT_COUNT as FARM1_EVENT_COUNT, FARM1_TABLE, Farm1Action, Farm1Cell,
+    STATE_COUNT as FARM1_STATE_COUNT,
+};
 use ccsds_cop1::{
-    Alert, AlertReason, Directive, DirectiveNotification, DirectiveNotify, FARM1_EVENT_COUNT,
-    FARM1_STATE_COUNT, FARM1_TABLE, Farm1Action, Farm1Cell, Farm1Event, Farm1State, Fop1Event,
-    Fop1State, TimeoutType, TransferNotification, TransferNotify,
+    Alert, AlertReason, Directive, Farm1Event, Farm1State, Fop1Event, Fop1State, Notification,
+    Notify, TimeoutType,
 };
 
 const fn state_idx(s: Farm1State) -> usize {
@@ -536,25 +539,25 @@ fn test_notify_types() {
     assert_eq!(alert.prior_state, Fop1State::RetransmitWithoutWait);
 
     // Notifications
-    let t_notif = TransferNotification::PositiveConfirm;
-    assert_eq!(t_notif, TransferNotification::PositiveConfirm);
-    assert_ne!(t_notif, TransferNotification::NegativeConfirm);
+    let t_notif = Notification::PositiveConfirm;
+    assert_eq!(t_notif, Notification::PositiveConfirm);
+    assert_ne!(t_notif, Notification::NegativeConfirm);
 
-    let t_notify = TransferNotify {
+    let t_notify = Notify {
         handle: 123u32,
-        status: TransferNotification::Accept,
+        status: Notification::Accept,
     };
     assert_eq!(t_notify.handle, 123);
-    assert_eq!(t_notify.status, TransferNotification::Accept);
+    assert_eq!(t_notify.status, Notification::Accept);
 
-    let d_notif = DirectiveNotification::PositiveConfirm;
-    assert_eq!(d_notif, DirectiveNotification::PositiveConfirm);
-    assert_ne!(d_notif, DirectiveNotification::Reject);
+    let d_notif = Notification::PositiveConfirm;
+    assert_eq!(d_notif, Notification::PositiveConfirm);
+    assert_ne!(d_notif, Notification::Reject);
 
-    let d_notify = DirectiveNotify {
+    let d_notify = Notify {
         handle: 456u32,
-        status: DirectiveNotification::PositiveConfirm,
+        status: Notification::PositiveConfirm,
     };
     assert_eq!(d_notify.handle, 456);
-    assert_eq!(d_notify.status, DirectiveNotification::PositiveConfirm);
+    assert_eq!(d_notify.status, Notification::PositiveConfirm);
 }

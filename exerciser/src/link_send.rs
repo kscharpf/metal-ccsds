@@ -21,11 +21,11 @@ use ccsds_link::bitstream::{
 };
 use ccsds_link::common::Qos;
 use ccsds_link::mux::{
-    AosChannel, AosVc, CHANNEL_MUX_MAX_ACTIONS, ChannelMux, ChannelMuxConfig, Cop, FrameClass, Fsh,
-    MAX_FSH_DATA, MuxChannel, MuxInput, MuxOfferMeta, MuxOutput, MuxVcParams, Offer, Scope,
-    TmChannel, TmOffer, TmVc, UslpChannel, UslpOffer, UslpVc, VcConfig,
+    AosChannel, AosVc, CHANNEL_MUX_MAX_ACTIONS, ChannelMux, ChannelMuxConfig, ChannelScope, Cop,
+    FrameClass, Fsh, MAX_FSH_DATA, MuxChannel, MuxInput, MuxOfferMeta, MuxOutput, MuxVcParams,
+    Offer, TmChannel, TmOffer, TmVc, UslpChannel, UslpOffer, UslpVc, VcConfig,
 };
-use ccsds_link::policy::{MuxPolicy, Selector, Weight};
+use ccsds_link::policy::{MuxPolicy, Weight};
 use ccsds_link::protocol::{Route, UslpParams};
 use ccsds_tm::{DataFieldContent, FirstHeaderPointer, TmVirtualChannelConfig};
 use ccsds_uslp::{
@@ -175,7 +175,7 @@ fn tm(t: &mut Tally, policy: MuxPolicy) {
         kinds(
             &mut mux,
             MuxInput::SetOcf {
-                scope: Scope::Mc,
+                scope: ChannelScope::MasterChannel,
                 ocf: [bb(1); 4],
             },
             &mut out,
@@ -186,7 +186,7 @@ fn tm(t: &mut Tally, policy: MuxPolicy) {
         kinds(
             &mut mux,
             MuxInput::SetOcf {
-                scope: Scope::Vc(v1.get()),
+                scope: ChannelScope::VirtualChannel(v1.get()),
                 ocf: [1; 4],
             },
             &mut out,
@@ -197,7 +197,7 @@ fn tm(t: &mut Tally, policy: MuxPolicy) {
         kinds(
             &mut mux,
             MuxInput::SetFsh {
-                scope: Scope::Vc(v1.get()),
+                scope: ChannelScope::VirtualChannel(v1.get()),
                 data: &fsh_new,
             },
             &mut out,
@@ -208,7 +208,7 @@ fn tm(t: &mut Tally, policy: MuxPolicy) {
         kinds(
             &mut mux,
             MuxInput::SetFsh {
-                scope: Scope::Mc,
+                scope: ChannelScope::MasterChannel,
                 data: &[1],
             },
             &mut out,
@@ -319,7 +319,7 @@ fn aos(t: &mut Tally) {
     t.check(
         mux.step(
             MuxInput::SetOcf {
-                scope: Scope::Vc(vc.get()),
+                scope: ChannelScope::VirtualChannel(vc.get()),
                 ocf: [bb(2); 4],
             },
             &mut out,
@@ -456,25 +456,8 @@ fn uslp(t: &mut Tally) {
 
 /// The policies on their own.
 fn policies(t: &mut Tally) {
-    for i in 0..3 {
-        let mut s = Selector::new();
-        let policy = policy_of(i);
-        let two = Weight::new(bb(2)).unwrap_or(Weight::ONE);
-        let weight = move |_: usize| two;
-        let first = s.select(
-            policy,
-            3,
-            |p| p != 0,
-            |p| u8::try_from(p).unwrap_or(0),
-            weight,
-        );
-        t.check(first == Some(2) || first == Some(1));
-        t.check(s.select(policy, 3, |_| false, |_| 0, weight).is_none());
-        s.forfeit();
-    }
     t.check(Weight::new(bb(0)).is_err() && Weight::ONE.get() == 1);
     t.check(MuxPolicy::default() == MuxPolicy::FixedPriority);
-    t.check(Selector::default() == Selector::new());
 }
 
 /// The Access generator for each protocol.

@@ -15,8 +15,8 @@
 //! the request still gets its `TransmitDone` and no frame leaves (APP-144, §4.5.1 step 4(b)).
 
 use metal_ccsds::cop1::{
-    Alert, AlertReason, DirectiveNotification, DirectiveNotify, Fop1Event, Fop1Input, Fop1Output,
-    Fop1State, FrameKind, HeldKind, TransferNotification, TransferNotify,
+    Alert, AlertReason, Fop1Event, Fop1Input, Fop1Output, Fop1State, FrameKind, HeldKind,
+    Notification, Notify,
 };
 use metal_ccsds::core::time::Instant;
 use metal_ccsds::core::{Error, ErrorKind};
@@ -210,23 +210,23 @@ impl<P: UplinkProtocol, const M: usize, const F: usize> FrameUplink<P, M, F> {
     /// The notification of a transfer request (§4.4.2): the last request is answered by any
     /// notification; Reject, Positive, and Negative Confirm are `fop1_transfer`, the Accept is
     /// not an event (APP-145, §7.4).
-    fn transferred(&mut self, notify: TransferNotify<u32>, out: &mut dyn Output) {
+    fn transferred(&mut self, notify: Notify, out: &mut dyn Output) {
         if let Some(ad) = &mut self.ad
             && notify.handle.wrapping_add(1) == ad.next_request
         {
             ad.unanswered = false;
         }
         let notification = match notify.status {
-            TransferNotification::Accept => return,
-            TransferNotification::Reject => 2,
-            TransferNotification::PositiveConfirm => 3,
-            TransferNotification::NegativeConfirm => 4,
+            Notification::Accept => return,
+            Notification::Reject => 2,
+            Notification::PositiveConfirm => 3,
+            Notification::NegativeConfirm => 4,
         };
         out.app_event(FOP1_TRANSFER, &[notification, u64::from(notify.handle)]);
     }
 
     /// The notification of a directive (§4.2) as `fop1_directive` with its type and qualifier.
-    fn directive_notified(&mut self, notify: DirectiveNotify<u32>, out: &mut dyn Output) {
+    fn directive_notified(&mut self, notify: Notify, out: &mut dyn Output) {
         let directive = usize::try_from(notify.handle)
             .ok()
             .and_then(|i| self.ad.as_ref().and_then(|ad| ad.directives.get(i)));
@@ -234,10 +234,10 @@ impl<P: UplinkProtocol, const M: usize, const F: usize> FrameUplink<P, M, F> {
             return self.refuse(out, STAGE_FOP1, Error::new(ErrorKind::InternalError), 0);
         };
         let notification = match notify.status {
-            DirectiveNotification::Accept => 1,
-            DirectiveNotification::Reject => 2,
-            DirectiveNotification::PositiveConfirm => 3,
-            DirectiveNotification::NegativeConfirm => 4,
+            Notification::Accept => 1,
+            Notification::Reject => 2,
+            Notification::PositiveConfirm => 3,
+            Notification::NegativeConfirm => 4,
         };
         out.app_event(
             FOP1_DIRECTIVE,

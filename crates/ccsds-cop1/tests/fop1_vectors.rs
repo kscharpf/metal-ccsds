@@ -8,8 +8,8 @@
 )]
 
 use ccsds_cop1::{
-    Directive, DirectiveNotification, Fop1, Fop1Config, Fop1Event, Fop1Input, Fop1Output,
-    Fop1State, Fop1Target, FrameKind, TimeoutType, fop1_max_actions,
+    Directive, Fop1, Fop1Config, Fop1Event, Fop1Input, Fop1Output, Fop1State, Fop1Target,
+    FrameKind, Notification, TimeoutType, fop1_max_actions,
 };
 use ccsds_core::ids::FrameSeqNum;
 use ccsds_core::time::{Duration, Instant};
@@ -422,7 +422,7 @@ fn the_action_bound_target_and_classification_at_run_time() {
     assert_eq!(actions.len(), 1);
     assert!(matches!(
         actions.get(0),
-        Some(Fop1Output::Directive(n)) if n.handle == 3 && n.status == DirectiveNotification::Reject
+        Some(Fop1Output::Directive(n)) if n.handle == 3 && n.status == Notification::Reject
     ));
     assert_eq!(h, f);
     // An FDU longer than the frame allows is refused before any cell runs.

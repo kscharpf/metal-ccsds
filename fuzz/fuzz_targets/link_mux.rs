@@ -14,9 +14,9 @@ use ccsds_core::ErrorKind;
 use ccsds_core::ids::{MapId, SpacecraftId, VcId};
 use ccsds_link::common::Qos;
 use ccsds_link::mux::{
-    AosChannel, AosVc, CHANNEL_MUX_MAX_ACTIONS, ChannelMux, ChannelMuxConfig, MuxChannel, MuxInput,
-    MuxOfferMeta, MuxOutput, MuxVcParams, Offer, Scope, TmChannel, TmOffer, TmVc, UslpChannel,
-    UslpOffer, UslpVc, VcConfig,
+    AosChannel, AosVc, CHANNEL_MUX_MAX_ACTIONS, ChannelMux, ChannelMuxConfig, ChannelScope,
+    MuxChannel, MuxInput, MuxOfferMeta, MuxOutput, MuxVcParams, Offer, TmChannel, TmOffer, TmVc,
+    UslpChannel, UslpOffer, UslpVc, VcConfig,
 };
 use ccsds_link::policy::MuxPolicy;
 use ccsds_tm::{
@@ -168,15 +168,15 @@ fn walk(
             4 | 5 => MuxInput::Opportunity,
             6 => MuxInput::SetOcf {
                 scope: if u.arbitrary()? {
-                    Scope::Mc
+                    ChannelScope::MasterChannel
                 } else {
-                    Scope::Vc(u.int_in_range(0..=7)?)
+                    ChannelScope::VirtualChannel(u.int_in_range(0..=7)?)
                 },
                 ocf,
             },
             7 => MuxInput::SetInsert(&field_octets[..field_octets.len().min(4)]),
             8 => MuxInput::SetFsh {
-                scope: Scope::Vc(u.int_in_range(0..=7)?),
+                scope: ChannelScope::VirtualChannel(u.int_in_range(0..=7)?),
                 data: &field_octets[..field_octets.len().min(4)],
             },
             _ => {

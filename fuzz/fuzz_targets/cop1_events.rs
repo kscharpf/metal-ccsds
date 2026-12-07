@@ -9,10 +9,12 @@
 
 // req: COP-041, COP-001, COP-002, COP-005, COP-006, COP-017, API-058, GEN-020, VER-022
 
+use ccsds_cop1::farm1_table::FARM1_TABLE;
+use ccsds_cop1::fop1_table::FOP1_TABLE;
 use ccsds_cop1::{
-    AlertReason, Directive, FARM1_MAX_ACTIONS, FARM1_TABLE, FOP1_TABLE, Farm1, Farm1Config,
-    Farm1Input, Farm1State, Farm1Window, Fop1, Fop1Config, Fop1Input, Fop1Output, Fop1State,
-    Fop1Target, FrameKind, TimeoutType, fop1_max_actions,
+    AlertReason, Directive, FARM1_MAX_ACTIONS, Farm1, Farm1Config, Farm1Input, Farm1State,
+    Farm1Window, Fop1, Fop1Config, Fop1Input, Fop1Output, Fop1State, Fop1Target, FrameKind,
+    TimeoutType, fop1_max_actions,
 };
 use ccsds_core::ErrorKind;
 use ccsds_core::ids::FrameSeqNum;
@@ -294,9 +296,8 @@ fn farm1(u: &mut Unstructured<'_>) -> Result<()> {
         let before = f.state();
         let mut area = [0_u8; 8];
         let mut again = [0_u8; 8];
-        let at = Instant::from_micros(0);
-        let first = f.step(input, at, &mut area);
-        assert_eq!(first, f.step(input, at, &mut again));
+        let first = f.step(input, &mut area);
+        assert_eq!(first, f.step(input, &mut again));
         if foreign && class <= 3 {
             assert_eq!(
                 first.map(|_| ()).unwrap_err().kind(),

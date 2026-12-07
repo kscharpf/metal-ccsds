@@ -6,7 +6,6 @@ The CCSDS 232.1-B-2 Communications Operation Procedure-1 as sans-I/O engines: FO
 use ccsds_cop1::{Farm1, Farm1Config, Farm1Input, Farm1Window};
 use ccsds_core::{
     DecodeMode, SecuritySlices, ids::FrameSeqNum, security::{NoSecurity, SecurityLayout},
-    time::Instant,
 };
 use ccsds_tc::{
     ClcwStatus, FrameData, FrameFields, FrameType, PhysicalChannelConfig, SegmentHeaderUse,
@@ -44,7 +43,7 @@ let config = Farm1Config {
 let farm = Farm1::new(config, FrameSeqNum::new(0));
 let input = Farm1Input::from_tc(&plain, true);
 let mut out = [0_u8; 16];
-let (farm, actions) = farm.step(input, Instant::from_micros(0), &mut out)?;
+let (farm, actions) = farm.step(input, &mut out)?;
 assert_eq!(farm.clcw().report_value, FrameSeqNum::new(1));
 assert_eq!(actions.len(), 1); // Deliver: the FDU is in `out`
 # Ok(())

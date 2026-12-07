@@ -32,7 +32,7 @@ use ccsds_uslp::Upid;
 const T0: Instant = Instant::from_micros(0);
 
 type Gen = PacketGenerator<24, 64>;
-type Ext = PacketExtractor<100, 24>;
+type Ext = PacketExtractor<100>;
 
 /// A Space Packet of `total` octets (at least 7), APID 1, count 0, data `fill`.
 fn spp(total: usize, fill: u8) -> Vec<u8> {
@@ -354,12 +354,6 @@ fn the_extractor_refuses_what_it_cannot_take() {
     );
     let err = e.step(field_in(&field, 24), &mut out).unwrap_err();
     assert_eq!(err.kind(), ErrorKind::Malformed);
-    let long = [0u8; 25];
-    let err = e.step(field_in(&long, 0), &mut out).unwrap_err();
-    assert_eq!(
-        (err.kind(), err.field()),
-        (ErrorKind::CapacityExceeded, Some(field::FIELD_LEN))
-    );
     assert_eq!(e, before);
     // The area of exactly max_packet_len - 1 plus the zone is enough.
     let mut exact = [0u8; 63];
@@ -386,19 +380,19 @@ fn no_packet_starts_in_a_field_that_follows_a_packet_boundary() {
 fn the_extractor_capacities_are_checked() {
     // req: LNK-074, GEN-011
     let c = ext_config();
-    assert!(PacketExtractor::<7, 24>::new(c).is_err());
-    assert!(PacketExtractor::<39, 24>::new(c).is_err());
+    assert!(PacketExtractor::<7>::new(c).is_err());
+    assert!(PacketExtractor::<39>::new(c).is_err());
     // The in-place head makes the same check (#240), and one instantiation both refuses and
     // accepts, through `new` and through `new_head`.
-    assert!(PacketExtractor::<39, 24>::new_head(c).is_err());
-    assert!(PacketExtractor::<7, 24>::new_head(c).is_err());
-    assert!(PacketExtractor::<40, 24>::new_head(c).is_ok());
-    assert!(PacketExtractor::<40, 24>::new(c).is_ok());
+    assert!(PacketExtractor::<39>::new_head(c).is_err());
+    assert!(PacketExtractor::<7>::new_head(c).is_err());
+    assert!(PacketExtractor::<40>::new_head(c).is_ok());
+    assert!(PacketExtractor::<40>::new(c).is_ok());
     let eight = PacketExtractorConfig::new(PacketProtocolConfig::Tm, ValidPvns::SPACE, 8).unwrap();
-    assert!(PacketExtractor::<8, 24>::new(eight).is_ok());
+    assert!(PacketExtractor::<8>::new(eight).is_ok());
     let over = PacketExtractorConfig::new(PacketProtocolConfig::Tm, ValidPvns::SPACE, 41).unwrap();
-    assert!(PacketExtractor::<40, 24>::new(over).is_err());
-    assert!(PacketExtractor::<40, 24>::new_head(over).is_err());
+    assert!(PacketExtractor::<40>::new(over).is_err());
+    assert!(PacketExtractor::<40>::new_head(over).is_err());
     assert_eq!(EXTRACTOR_MAX_ACTIONS, 4);
     assert_eq!(c.min_packet_len(), 3);
     assert_eq!(
@@ -1132,7 +1126,7 @@ fn the_codec_errors_of_the_data_fields_pass_through() {
     // req: LNK-060, LNK-064
     let mut out = [0u8; 100];
     let aos5 = AosParams::default();
-    let mut aos_ext = PacketExtractor::<40, 24>::new(
+    let mut aos_ext = PacketExtractor::<40>::new(
         PacketExtractorConfig::new(PacketProtocolConfig::Aos(aos5), ValidPvns::BOTH, 40).unwrap(),
     )
     .unwrap();
@@ -1158,7 +1152,7 @@ fn the_codec_errors_of_the_data_fields_pass_through() {
         Qos::SequenceControlled,
     )
     .unwrap();
-    let mut uslp_ext = PacketExtractor::<40, 24>::new(
+    let mut uslp_ext = PacketExtractor::<40>::new(
         PacketExtractorConfig::new(PacketProtocolConfig::Uslp(uslp), ValidPvns::BOTH, 40).unwrap(),
     )
     .unwrap();

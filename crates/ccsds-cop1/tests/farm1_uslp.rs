@@ -10,12 +10,11 @@
 )]
 
 use ccsds_cop1::{
-    Farm1, Farm1Config, Farm1Event, Farm1Frame, Farm1Input, Farm1Notify, Farm1Output, Farm1State,
-    Farm1Window,
+    CheckedFarm1Frame, Farm1, Farm1Config, Farm1Event, Farm1Input, Farm1Notify, Farm1Output,
+    Farm1State, Farm1Window,
 };
 use ccsds_core::ids::FrameSeqNum;
 use ccsds_core::security::SecurityLayout;
-use ccsds_core::time::Instant;
 use ccsds_core::{Checked, DecodeMode, ErrorKind, field};
 use ccsds_tc::{ClcwStatus, ControlCommand, TcVcId};
 use ccsds_uslp::{
@@ -25,7 +24,6 @@ use ccsds_uslp::{
     check_frame, encode, encode_truncated,
 };
 
-const NOW: Instant = Instant::from_micros(0);
 const VC: u8 = 5;
 
 const fn scid() -> UslpSpacecraftId {
@@ -138,7 +136,7 @@ fn by_hand<'a>(checked: &Checked<UslpFrame<'a>>) -> Option<HandFrame<'a>> {
     })
 }
 
-const fn as_hand(frame: Farm1Frame<'_>) -> HandFrame<'_> {
+const fn as_hand(frame: CheckedFarm1Frame<'_>) -> HandFrame<'_> {
     match frame.kind() {
         ccsds_tc::FrameType::Ad => HandFrame::Ad {
             sequence_number: frame.sequence_number().unwrap(),
@@ -187,26 +185,20 @@ fn a_sequence_controlled_frame_is_a_type_ad_frame_with_the_vcf_count_as_n_s() {
     );
     let checked = check(&table, &octets);
     let tfdf_octets: &[u8] = &octets[7 + 1..octets.len() - 2];
-    let got = Farm1Frame::from_uslp(&checked).unwrap();
+    let Farm1Input::Frame(got) = Farm1Input::from_uslp(&checked, true).unwrap() else {
+        panic!("expected Frame input");
+    };
     assert_eq!(got.kind(), ccsds_tc::FrameType::Ad);
     assert_eq!(got.sequence_number(), Some(FrameSeqNum::new(7)));
     assert_eq!(got.data(), Some(tfdf_octets));
     assert_eq!(got.control_command(), None);
     assert_eq!(tfdf_octets.len(), 1 + 3, "the TFDF Header and the TFDZ");
-    let Farm1Input::Frame(checked_input) = Farm1Input::from_uslp(&checked, true).unwrap() else {
-        panic!("expected Frame input");
-    };
-    assert_eq!(checked_input.vc_id(), TcVcId::new(VC).unwrap());
-    assert_eq!(checked_input.frame(), got);
-    assert!(checked_input.buffer_available());
+    assert_eq!(got.vc_id(), TcVcId::new(VC).unwrap());
+    assert!(got.buffer_available());
     // The frame is accepted at N(S) = V(R), E1, and the input of E2 differs by the flag only.
     let mut out = [0_u8; 16];
     let (next, actions) = farm()
-        .step(
-            Farm1Input::from_uslp(&checked, true).unwrap(),
-            NOW,
-            &mut out,
-        )
+        .step(Farm1Input::from_uslp(&checked, true).unwrap(), &mut out)
         .unwrap();
     assert!(
         actions
@@ -232,18 +224,16 @@ fn an_expedited_frame_is_a_type_bd_frame_with_the_tfdf() {
     );
     let checked = check(&table, &octets);
     let tfdf_octets: &[u8] = &octets[7..octets.len() - 2];
-    let got = Farm1Frame::from_uslp(&checked).unwrap();
+    let Farm1Input::Frame(got) = Farm1Input::from_uslp(&checked, true).unwrap() else {
+        panic!("expected Frame input");
+    };
     assert_eq!(got.kind(), ccsds_tc::FrameType::Bd);
     assert_eq!(got.sequence_number(), None);
     assert_eq!(got.data(), Some(tfdf_octets));
     assert_eq!(got.control_command(), None);
     let mut out = [0_u8; 16];
     let (_, actions) = farm()
-        .step(
-            Farm1Input::from_uslp(&checked, true).unwrap(),
-            NOW,
-            &mut out,
-        )
+        .step(Farm1Input::from_uslp(&checked, true).unwrap(), &mut out)
         .unwrap();
     assert!(
         actions
@@ -262,7 +252,9 @@ fn a_protocol_control_frame_with_one_command_is_a_type_bc_frame() {
     ] {
         let octets = bc_frame(cop1(), command.to_octets().as_slice());
         let checked = check(&table, &octets);
-        let got = Farm1Frame::from_uslp(&checked).unwrap();
+        let Farm1Input::Frame(got) = Farm1Input::from_uslp(&checked, true).unwrap() else {
+            panic!("expected Frame input");
+        };
         assert_eq!(got.kind(), ccsds_tc::FrameType::Bc);
         assert_eq!(got.sequence_number(), None);
         assert_eq!(got.data(), None);
@@ -296,21 +288,15 @@ fn a_type_bc_frame_that_is_not_one_command_is_refused_and_gives_event_e9() {
     for (header, tfdz) in cases {
         let octets = bc_frame(header, &tfdz);
         let checked = check(&table, &octets);
-        for err in [
-            Farm1Frame::from_uslp(&checked).unwrap_err(),
-            Farm1Input::from_uslp(&checked, true).unwrap_err(),
-        ] {
-            assert_eq!(
-                (err.kind(), err.field()),
-                (ErrorKind::ReservedValue, Some(field::CONTROL_COMMAND))
-            );
-        }
+        let err = Farm1Input::from_uslp(&checked, true).unwrap_err();
+        assert_eq!(
+            (err.kind(), err.field()),
+            (ErrorKind::ReservedValue, Some(field::CONTROL_COMMAND))
+        );
         assert_eq!(by_hand(&checked), None);
         // Rejecting the frame feeds FARM-1 the invalid-frame input (E9; OI-100 (a)).
         let mut out = [0_u8; 16];
-        let (next, actions) = farm()
-            .step(Farm1Input::InvalidFrame, NOW, &mut out)
-            .unwrap();
+        let (next, actions) = farm().step(Farm1Input::InvalidFrame, &mut out).unwrap();
         assert!(actions.iter().any(|a| matches!(
             a,
             Farm1Output::Notify(Farm1Notify::FrameDiscarded {
@@ -351,7 +337,7 @@ fn a_foreign_vcid_is_refused_by_farm1() {
     let input = Farm1Input::from_uslp(&checked, true).unwrap();
     assert!(matches!(input, Farm1Input::Frame(f) if f.vc_id() == TcVcId::new(VC).unwrap()));
     let mut out = [0_u8; 16];
-    let err = other.step(input, NOW, &mut out).unwrap_err();
+    let err = other.step(input, &mut out).unwrap_err();
     assert_eq!(
         (err.kind(), err.field()),
         (ErrorKind::UnknownChannel, Some(field::VC_ID))
@@ -386,18 +372,14 @@ fn a_truncated_frame_is_refused() {
     .unwrap();
     let checked = check(&table, &out[..n]);
     assert!(checked.is_truncated());
-    for err in [
-        Farm1Frame::from_uslp(&checked).unwrap_err(),
-        Farm1Input::from_uslp(&checked, true).unwrap_err(),
-    ] {
-        assert_eq!(
-            (err.kind(), err.field()),
-            (
-                ErrorKind::InvalidField,
-                Some(field::END_OF_FRAME_PRIMARY_HEADER_FLAG)
-            )
-        );
-    }
+    let err = Farm1Input::from_uslp(&checked, true).unwrap_err();
+    assert_eq!(
+        (err.kind(), err.field()),
+        (
+            ErrorKind::InvalidField,
+            Some(field::END_OF_FRAME_PRIMARY_HEADER_FLAG)
+        )
+    );
 }
 
 #[test]
@@ -445,12 +427,11 @@ fn the_constructor_equals_the_input_built_by_hand() {
     for octets in &frames {
         let checked = check(&table, octets);
         let hand = by_hand(checked.as_frame());
-        assert_eq!(Farm1Frame::from_uslp(&checked).ok().map(as_hand), hand);
         assert_eq!(
             Farm1Input::from_uslp(&checked, false)
                 .ok()
                 .map(|i| match i {
-                    Farm1Input::Frame(f) => (f.vc_id(), as_hand(f.frame()), f.buffer_available()),
+                    Farm1Input::Frame(f) => (f.vc_id(), as_hand(f), f.buffer_available()),
                     Farm1Input::InvalidFrame
                     | Farm1Input::BufferReleased
                     | Farm1Input::SetPhysicalFlags { .. } => panic!("expected Frame input"),

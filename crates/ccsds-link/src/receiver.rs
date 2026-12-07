@@ -121,15 +121,7 @@ impl DeliveryService {
     }
 }
 
-/// The channel an action is about: the master channel or one virtual channel (LNK-051,
-/// LNK-053).
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub enum ChannelScope {
-    /// The master channel (the MC Frame Count, the `MC_OCF`, the `MC_FSH`).
-    MasterChannel,
-    /// A virtual channel (0–7 on TM, 0–63 on TC/AOS/USLP).
-    VirtualChannel(u8),
-}
+pub use crate::common::ChannelScope;
 
 /// Why a frame was discarded (LNK-050, LNK-080; docs/04-engines.md §5).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]

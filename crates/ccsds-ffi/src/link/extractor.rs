@@ -16,7 +16,7 @@
 //! buffer of `CCSDS_LINK_PACKET_QUEUE_OCTETS` octets and takes a data field of
 //! `CCSDS_LINK_MAX_FRAME_OCTETS` at most (CABI-030).
 
-use metal_ccsds::core::Result;
+use metal_ccsds::core::{Error, ErrorKind, Result, field};
 use metal_ccsds::link::extractor::{
     EXTRACTOR_MAX_ACTIONS, ExtractionError, ExtractorActions, ExtractorInput, ExtractorOutput,
     FieldIn, PacketExtractor, PacketExtractorBuffers, PacketExtractorConfig, PacketExtractorHead,
@@ -56,7 +56,7 @@ const _: () = assert!(
 );
 
 /// The `PacketExtractor` of the protocol chosen at `ccsds_packet_extractor_init` (LNK-001).
-pub(crate) type PacketExtractorState = PacketExtractor<M, D>;
+pub(crate) type PacketExtractorState = PacketExtractor<M>;
 
 /// The kind of an `ccsds_packet_extractor_input_t` (LNK-060…LNK-064, LNK-003; API-057).
 #[repr(u32)]
@@ -257,7 +257,7 @@ fn pe_config(c: &ccsds_packet_extractor_config_t) -> Result<PacketExtractorConfi
 
 // SAFETY: `head` and `bufs` are the only fields of `PacketExtractor`, offsets come from
 // `offset_of!`, and `PacketExtractorBuffers` is plain octet arrays, valid when zeroed (OI-91).
-handle::impl_in_place!(unsafe <const NM: usize, const ND: usize> PacketExtractor<NM, ND> {
+handle::impl_in_place!(unsafe <const NM: usize> PacketExtractor<NM> {
     Head = PacketExtractorHead;
     Buffers = PacketExtractorBuffers<NM>;
 });
@@ -271,6 +271,9 @@ fn pe_run(
 ) -> Result<ExtractorActions> {
     let input = match parse::<ccsds_packet_extractor_input>(input.kind)? {
         ccsds_packet_extractor_input::CCSDS_PACKET_EXTRACTOR_INPUT_DATA_FIELD => {
+            if data.len() > D {
+                return Err(Error::new(ErrorKind::CapacityExceeded).with_field(field::FIELD_LEN));
+            }
             ExtractorInput::DataField(FieldIn {
                 field: data,
                 header_pointer: flag(input.header_pointer_present)?.then_some(input.header_pointer),
@@ -346,7 +349,7 @@ pub unsafe extern "C" fn ccsds_packet_extractor_init(
         // SAFETY: `cfg` is valid for a read as `# Safety` states; `abi::read` checks NULL and
         // alignment.
         let cfg = unsafe { abi::read(cfg) }?;
-        let head = PacketExtractor::<M, D>::new_head(pe_config(&cfg)?)?;
+        let head = PacketExtractor::<M>::new_head(pe_config(&cfg)?)?;
         // SAFETY: `storage` is valid for writes as `# Safety` states; `handle::init_engine` checks
         // NULL and alignment.
         unsafe { handle::init_engine(storage, head) }

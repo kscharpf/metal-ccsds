@@ -16,9 +16,9 @@ use ccsds_core::security::SecurityLayout;
 use ccsds_core::{Error, ErrorKind, field};
 use ccsds_link::common::Qos;
 use ccsds_link::mux::{
-    AosChannel, AosVc, ChannelMux, ChannelMuxConfig, Cop, FrameClass, Fsh, MuxChannel, MuxInput,
-    MuxOfferMeta, MuxOutput, MuxVcParams, Offer, Scope, TmChannel, TmOffer, TmVc, UslpChannel,
-    UslpOffer, UslpVc, VcConfig,
+    AosChannel, AosVc, ChannelMux, ChannelMuxConfig, ChannelScope, Cop, FrameClass, Fsh,
+    MuxChannel, MuxInput, MuxOfferMeta, MuxOutput, MuxVcParams, Offer, TmChannel, TmOffer, TmVc,
+    UslpChannel, UslpOffer, UslpVc, VcConfig,
 };
 use ccsds_link::policy::{MuxPolicy, Weight};
 use ccsds_link::protocol::{LinkProtocol, Route};
@@ -312,10 +312,10 @@ fn meta(
     }
 }
 
-fn scope(v: &Value) -> Scope {
+fn scope(v: &Value) -> ChannelScope {
     match v["scope"].as_str().unwrap() {
-        "mc" => Scope::Mc,
-        "vc" => Scope::Vc(small(&v["vc"])),
+        "mc" => ChannelScope::MasterChannel,
+        "vc" => ChannelScope::VirtualChannel(small(&v["vc"])),
         other => panic!("unknown scope {other}"),
     }
 }

@@ -65,7 +65,7 @@ const FIELD: usize = 211;
 const EXTRACT_AREA: usize = ASSEMBLY - 1 + FIELD;
 
 /// The extractor of one VC.
-type Extractor = PacketExtractor<ASSEMBLY, FIELD>;
+type Extractor = PacketExtractor<ASSEMBLY>;
 
 /// The frame-level downlink of the ground node for the variant `P` (APP-036, APP-174).
 #[derive(Debug, Clone)]

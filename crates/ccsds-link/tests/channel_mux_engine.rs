@@ -17,9 +17,9 @@ use ccsds_core::security::SecurityLayout;
 use ccsds_core::{ErrorKind, field};
 use ccsds_link::common::Qos;
 use ccsds_link::mux::{
-    AosChannel, AosVc, CHANNEL_MUX_MAX_ACTIONS, ChannelMux, ChannelMuxConfig, Cop, FrameClass, Fsh,
-    MuxChannel, MuxInput, MuxOfferMeta, MuxOutput, MuxVcParams, Offer, Scope, TmChannel, TmOffer,
-    TmVc, UslpChannel, UslpOffer, UslpVc, VcConfig,
+    AosChannel, AosVc, CHANNEL_MUX_MAX_ACTIONS, ChannelMux, ChannelMuxConfig, ChannelScope, Cop,
+    FrameClass, Fsh, MuxChannel, MuxInput, MuxOfferMeta, MuxOutput, MuxVcParams, Offer, TmChannel,
+    TmOffer, TmVc, UslpChannel, UslpOffer, UslpVc, VcConfig,
 };
 use ccsds_link::policy::{MuxPolicy, Weight};
 use ccsds_link::protocol::Route;
@@ -771,7 +771,7 @@ fn a_slot_update_the_configuration_cannot_take_is_refused() {
     let mut tm = Mux::new(tm_config(MuxPolicy::FixedPriority)).unwrap();
     let invalid = |f| named(ErrorKind::InvalidField, f);
     // No MC_OCF, no VC_OCF, no Secondary Header, no Insert Zone configured.
-    for scope in [Scope::Mc, Scope::Vc(1)] {
+    for scope in [ChannelScope::MasterChannel, ChannelScope::VirtualChannel(1)] {
         assert_eq!(
             failure(tm.step(MuxInput::SetOcf { scope, ocf: [0; 4] }, &mut out)),
             invalid(field::OCF_FLAG)
@@ -788,7 +788,7 @@ fn a_slot_update_the_configuration_cannot_take_is_refused() {
     assert_eq!(
         kind_of(tm.step(
             MuxInput::SetOcf {
-                scope: Scope::Vc(5),
+                scope: ChannelScope::VirtualChannel(5),
                 ocf: [0; 4]
             },
             &mut out
@@ -798,7 +798,7 @@ fn a_slot_update_the_configuration_cannot_take_is_refused() {
     assert_eq!(
         kind_of(tm.step(
             MuxInput::SetFsh {
-                scope: Scope::Vc(5),
+                scope: ChannelScope::VirtualChannel(5),
                 data: &[1]
             },
             &mut out
@@ -815,7 +815,7 @@ fn a_slot_update_the_configuration_cannot_take_is_refused() {
     assert_eq!(
         failure(tm.step(
             MuxInput::SetFsh {
-                scope: Scope::Mc,
+                scope: ChannelScope::MasterChannel,
                 data: &[1]
             },
             &mut out
@@ -825,7 +825,7 @@ fn a_slot_update_the_configuration_cannot_take_is_refused() {
     assert!(
         tm.step(
             MuxInput::SetFsh {
-                scope: Scope::Mc,
+                scope: ChannelScope::MasterChannel,
                 data: &[8, 9]
             },
             &mut out
@@ -845,7 +845,7 @@ fn a_slot_update_the_configuration_cannot_take_is_refused() {
     assert_eq!(
         failure(aos.step(
             MuxInput::SetOcf {
-                scope: Scope::Vc(1),
+                scope: ChannelScope::VirtualChannel(1),
                 ocf: [0; 4]
             },
             &mut out
@@ -855,7 +855,7 @@ fn a_slot_update_the_configuration_cannot_take_is_refused() {
     assert_eq!(
         failure(aos.step(
             MuxInput::SetOcf {
-                scope: Scope::Mc,
+                scope: ChannelScope::MasterChannel,
                 ocf: [0; 4]
             },
             &mut out
@@ -1044,7 +1044,7 @@ proptest! {
                     continue;
                 }
                 Op::Opportunity => MuxInput::Opportunity,
-                Op::SetOcf(vc) => MuxInput::SetOcf { scope: Scope::Vc(vc), ocf: [vc; 4] },
+                Op::SetOcf(vc) => MuxInput::SetOcf { scope: ChannelScope::VirtualChannel(vc), ocf: [vc; 4] },
                 Op::SetInsert => MuxInput::SetInsert(&[1]),
             };
             match mux.step(input, &mut out) {
@@ -1237,7 +1237,7 @@ fn a_reconfiguration_puts_the_slots_back_to_the_configured_values() {
     let mut out = [0; F];
     mux.step(
         MuxInput::SetOcf {
-            scope: Scope::Mc,
+            scope: ChannelScope::MasterChannel,
             ocf: [0xB2; 4],
         },
         &mut out,
@@ -1251,7 +1251,7 @@ fn a_reconfiguration_puts_the_slots_back_to_the_configured_values() {
     assert_eq!(&out[18..22], [0xA1; 4]);
     mux.step(
         MuxInput::SetOcf {
-            scope: Scope::Mc,
+            scope: ChannelScope::MasterChannel,
             ocf: [0xC3; 4],
         },
         &mut out,
@@ -1275,7 +1275,7 @@ fn place_slots_restores_the_slots_that_new_makes() {
     let mut tm = Mux::new(config()).unwrap();
     tm.step(
         MuxInput::SetOcf {
-            scope: Scope::Mc,
+            scope: ChannelScope::MasterChannel,
             ocf: [0xB2; 4],
         },
         &mut out,

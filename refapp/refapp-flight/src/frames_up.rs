@@ -36,7 +36,6 @@ use metal_ccsds::cop1::farm1::{
 };
 use metal_ccsds::cop1::farm1_table::{Farm1Event, Farm1State};
 use metal_ccsds::core::ids::{FrameSeqNum, VcId};
-use metal_ccsds::core::time::Instant as CoreInstant;
 use metal_ccsds::core::{Error, ErrorKind, Result};
 use metal_ccsds::link::reassembler::{
     FduIn, MapReassembler, MapReassemblerConfig, ReassemblerInput, ReassemblerOutput,
@@ -295,19 +294,18 @@ impl<P: UpProtocol> FrameUplink<P> {
     /// reassembler delivers goes to `deliver`, in order (APP-131).
     pub fn accept(
         &mut self,
-        now: Instant,
+        _now: Instant,
         octets: &[u8],
         out: &mut dyn Output,
         deliver: &mut dyn FnMut(&[u8], &mut dyn Output),
     ) {
-        let now = CoreInstant::from_micros(now.as_micros());
         let admitted = match P::admit(&self.table, octets, self.delivery.has_room()) {
             Ok(admitted) => admitted,
             Err(refusal) => {
                 // The FECF failure is the caller's discard (LNK-080). A rejected frame (232.0
                 // §4.4.9.3.2) is FARM-1's event E9, which discards it and changes nothing in
                 // any state (232.1 Table 6-1).
-                return self.reject_frame(now, refusal.fecf, refusal.kind, out);
+                return self.reject_frame(refusal.fecf, refusal.kind, out);
             }
         };
         let mut area = [0_u8; FRAME_AREA];
@@ -320,11 +318,11 @@ impl<P: UpProtocol> FrameUplink<P> {
                     return;
                 }
             }
-            Err(e) => return self.reject_frame(now, false, e.kind(), out),
+            Err(e) => return self.reject_frame(false, e.kind(), out),
         }
-        let (farm, actions) = match self.farm.step(admitted.farm, now, &mut area) {
+        let (farm, actions) = match self.farm.step(admitted.farm, &mut area) {
             Ok(stepped) => stepped,
-            Err(e) => return self.reject_frame(now, false, e.kind(), out),
+            Err(e) => return self.reject_frame(false, e.kind(), out),
         };
         self.farm = farm;
         let mut fdu = None;
@@ -381,13 +379,7 @@ impl<P: UpProtocol> FrameUplink<P> {
     /// writes an octet or fails with these inputs, but if one does, its error is the one raised,
     /// because it says the engine is out of step with the node, which the frame's own error
     /// does not. Otherwise the event carries the error of the frame.
-    fn reject_frame(
-        &mut self,
-        now: CoreInstant,
-        fecf: bool,
-        mut kind: ErrorKind,
-        out: &mut dyn Output,
-    ) {
+    fn reject_frame(&mut self, fecf: bool, mut kind: ErrorKind, out: &mut dyn Output) {
         let mut none = [0_u8; 0];
         if fecf
             && let Err(e) = self.receiver.step(
@@ -397,7 +389,7 @@ impl<P: UpProtocol> FrameUplink<P> {
         {
             kind = e.kind();
         }
-        match self.farm.step(Farm1Input::InvalidFrame, now, &mut none) {
+        match self.farm.step(Farm1Input::InvalidFrame, &mut none) {
             Ok((farm, _)) => self.farm = farm,
             Err(e) => kind = e.kind(),
         }

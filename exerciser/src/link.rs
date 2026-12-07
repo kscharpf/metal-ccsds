@@ -24,8 +24,7 @@ use ccsds_link::generator::{
     PacketGeneratorConfig,
 };
 use ccsds_link::protocol::{
-    AosParams, IdleField, LinkProtocol, PacketChannel, PacketProtocolConfig, Pointer, Route,
-    UslpParams,
+    AosParams, LinkProtocol, PacketChannel, PacketProtocolConfig, Route, UslpParams,
 };
 use ccsds_link::receiver::{
     AosChannel, AosContent, AosVc, CallerDiscardReason, DeliveryService, DiscardReason,
@@ -128,7 +127,7 @@ fn trip(
     t.check(ext_config.valid_pvns() == ValidPvns::BOTH && ext_config.max_packet_len() == 48);
     t.check(ext_config.deliver_incomplete() && !ext_config.deliver_idle());
     t.check(ext_config.min_packet_len() == 3);
-    let Ok(mut extractor) = PacketExtractor::<M, D>::new(ext_config) else {
+    let Ok(mut extractor) = PacketExtractor::<M>::new(ext_config) else {
         t.check(false);
         return;
     };
@@ -160,7 +159,7 @@ fn trip(
 fn flow(
     t: &mut Tally,
     generator: &mut PacketGenerator<D, Q>,
-    extractor: &mut PacketExtractor<M, D>,
+    extractor: &mut PacketExtractor<M>,
     packets: &[Packet; 3],
     proto: PacketProtocolConfig,
 ) {
@@ -291,7 +290,7 @@ fn refusals(t: &mut Tally, generator: &mut PacketGenerator<D, Q>, config: Packet
 /// The extractor takes a gap, refuses an area that is too small, counts, and reconfigures.
 fn extractor_refusals(
     t: &mut Tally,
-    extractor: &mut PacketExtractor<M, D>,
+    extractor: &mut PacketExtractor<M>,
     ext_config: PacketExtractorConfig,
     no_start: Option<u16>,
 ) {
@@ -362,7 +361,6 @@ fn common(t: &mut Tally) {
     t.check(IdlePolicy::default() == IdlePolicy::Oid);
     t.check(PacketProtocolConfig::Tm.protocol() == LinkProtocol::Tm);
     t.check(PacketProtocolConfig::Aos(AosParams::default()).protocol() == LinkProtocol::Aos);
-    t.check(Pointer::NoStart != Pointer::OnlyIdle && IdleField::Packets != IdleField::Pattern);
     t.check(VcId::<3>::try_from(bb(8)).is_err());
     t.check(VcId::<6>::try_from(bb(63)).is_ok());
     t.check(ExtractionError::PacketTooLong != ExtractionError::InvalidPvn);

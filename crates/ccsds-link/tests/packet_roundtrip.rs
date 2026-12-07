@@ -127,13 +127,13 @@ struct Trip {
 }
 
 /// Feeds the field of a `DataField` action to the extractor, as the `FrameReceiver` would.
-fn extract<const EM: usize, const ED: usize>(
-    extractor: &mut PacketExtractor<EM, ED>,
+fn extract<const EM: usize>(
+    extractor: &mut PacketExtractor<EM>,
     field: &[u8],
     pointer: Option<u16>,
     trip: &mut Trip,
 ) {
-    let mut area = vec![0u8; EM + ED];
+    let mut area = vec![0u8; EM + field.len()];
     let input = ExtractorInput::DataField(FieldIn {
         field,
         header_pointer: pointer,
@@ -162,7 +162,7 @@ fn extract<const EM: usize, const ED: usize>(
 /// a field, which the extractor takes. Returns whether a field came out.
 fn flush(
     generator: &mut PacketGenerator<D, Q>,
-    extractor: &mut PacketExtractor<M, D>,
+    extractor: &mut PacketExtractor<M>,
     now: &mut u64,
     trip: &mut Trip,
 ) -> bool {
@@ -204,7 +204,7 @@ fn round_trip(
         .with_release_deadline(DEADLINE);
     let mut generator = PacketGenerator::<D, Q>::new(config).unwrap();
     let ext_config = PacketExtractorConfig::new(proto, pvns, MAX_PACKET).unwrap();
-    let mut extractor = PacketExtractor::<M, D>::new(ext_config).unwrap();
+    let mut extractor = PacketExtractor::<M>::new(ext_config).unwrap();
     let mut trip = Trip {
         sent: Vec::new(),
         received: Vec::new(),
@@ -362,7 +362,7 @@ proptest! {
                     ccsds_link::extractor::IdlePackets::Drop
                 },
             );
-        let mut extractor = PacketExtractor::<M, 24>::new(config).unwrap();
+        let mut extractor = PacketExtractor::<M>::new(config).unwrap();
         let mut area = vec![0u8; M + 24];
         for (field, pointer, gap) in &fields {
             let input = ExtractorInput::DataField(FieldIn {

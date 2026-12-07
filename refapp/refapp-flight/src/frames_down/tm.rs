@@ -9,7 +9,7 @@ use metal_ccsds::core::crc::write_fecf;
 use metal_ccsds::core::ids::{SpacecraftId, VcId};
 use metal_ccsds::core::{Error, ErrorKind, Result};
 use metal_ccsds::link::mux::{
-    ChannelMux, ChannelMuxConfig, MuxChannel, MuxInput, MuxOfferMeta, MuxVcParams, Scope,
+    ChannelMux, ChannelMuxConfig, ChannelScope, MuxChannel, MuxInput, MuxOfferMeta, MuxVcParams,
     TmChannel, TmOffer, TmVc, VcConfig,
 };
 use metal_ccsds::link::policy::MuxPolicy;
@@ -88,7 +88,7 @@ impl DownProtocol for Tm {
     fn set_ocf(mux: &mut Mux, ocf: [u8; 4]) -> Result<()> {
         none(mux.step(
             MuxInput::SetOcf {
-                scope: Scope::Mc,
+                scope: ChannelScope::MasterChannel,
                 ocf,
             },
             &mut [],

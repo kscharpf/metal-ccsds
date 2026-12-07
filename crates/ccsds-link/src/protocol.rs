@@ -85,7 +85,7 @@ impl LinkProtocol {
 /// What a First Header Pointer says about the packets of a data field (132.0 §4.1.2.7.6; 732.0
 /// §4.1.4.2.2; 732.1 §4.1.4.2.4; LNK-011, LNK-064).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub enum Pointer {
+pub(crate) enum Pointer {
     /// The first packet that starts in the field starts at this octet of the packet zone,
     /// counted from 0.
     StartsAt(usize),
@@ -96,7 +96,7 @@ pub enum Pointer {
 
 /// The packet zone of a data field and its pointer, as an extractor reads it (LNK-060).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct ParsedField<'a> {
+pub(crate) struct ParsedField<'a> {
     pub pointer: Pointer,
     /// The octets after the data field header (TM data field, AOS Packet Zone, USLP TFDZ).
     pub zone: &'a [u8],
@@ -111,7 +111,7 @@ pub struct Route {
 
 /// How a protocol builds the field that holds only idle data (LNK-014).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub enum IdleField {
+pub(crate) enum IdleField {
     /// A field of idle packets with the pointer to the first (TM, USLP).
     Packets,
     /// A field whose packet zone is the idle pattern and whose pointer says "only idle data"

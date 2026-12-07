@@ -151,13 +151,7 @@ impl Fsh {
     }
 }
 
-/// The master channel or a VC, as the owner of a slot (LNK-033, LNK-076).
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub enum Scope {
-    Mc,
-    /// The Virtual Channel with this VCID (`VC_OCF`, `VC_FSH`: 0–7 on TM, 0–63 on AOS/USLP).
-    Vc(u8),
-}
+pub use crate::common::ChannelScope;
 
 /// The block that COP-1 gives with a field (LNK-032, LNK-076; 732.1 §4.1.2.12.5, §4.2.7.4
 /// notes 2–3).
@@ -271,14 +265,14 @@ pub enum MuxInput<'a, const V: usize> {
     /// Replace the OCF slot of the MC or a VC (LNK-033).
     SetOcf {
         /// Whose slot.
-        scope: Scope,
+        scope: ChannelScope,
         /// The four octets of the OCF.
         ocf: [u8; OCF_LEN],
     },
     /// Replace the Secondary Header slot of the MC or a VC (TM, LNK-033).
     SetFsh {
         /// Whose slot.
-        scope: Scope,
+        scope: ChannelScope,
         /// The data octets, of the configured length.
         data: &'a [u8],
     },
@@ -1185,6 +1179,7 @@ pub struct ChannelMux<const V: usize, const F: usize> {
 }
 
 /// Everything of a [`ChannelMux`] but its octet buffers.
+#[doc(hidden)]
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ChannelMuxHead<const V: usize> {
     config: ChannelMuxConfig<V>,
@@ -1199,6 +1194,7 @@ pub struct ChannelMuxHead<const V: usize> {
 /// All zero is the empty state of the slots and the counts. The Insert Zone slot starts at the
 /// configured idle pattern (LNK-034): [`with_idle`](Self::with_idle) builds the buffers that
 /// way. An in-place build zeroes the buffers and then calls [`ChannelMux::place_slots`].
+#[doc(hidden)]
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ChannelMuxBuffers<const V: usize, const F: usize> {
     slots: [[u8; F]; V],
@@ -1292,6 +1288,7 @@ impl<const V: usize, const F: usize> ChannelMux<V, F> {
     ///
     /// # Errors
     /// As [`Self::new`].
+    #[doc(hidden)]
     pub const fn new_head(config: ChannelMuxConfig<V>) -> Result<ChannelMuxHead<V>> {
         if let Err(e) = Self::check_capacity(&config) {
             return Err(e);
@@ -1347,6 +1344,7 @@ impl<const V: usize, const F: usize> ChannelMux<V, F> {
     /// Counts a refused offer that an adapter could not form as an [`Offer`] of this protocol
     /// (the C ABI's flat input carries a route that a TM offer has no member for) and returns
     /// `error`, so that `refused` counts what the engine would have refused (LNK-002, LNK-076).
+    #[doc(hidden)]
     #[must_use]
     pub const fn refuse(&mut self, error: Error) -> Error {
         self.head.kernel.status.refused.incr();
@@ -1481,10 +1479,10 @@ impl<const V: usize, const F: usize> ChannelMux<V, F> {
     }
 
     /// The position of the VC of `scope` (`None` for the MC).
-    fn scope_pos(&self, scope: Scope) -> Result<Option<usize>> {
+    fn scope_pos(&self, scope: ChannelScope) -> Result<Option<usize>> {
         match scope {
-            Scope::Mc => Ok(None),
-            Scope::Vc(id) => self
+            ChannelScope::MasterChannel => Ok(None),
+            ChannelScope::VirtualChannel(id) => self
                 .head
                 .config
                 .find(id)

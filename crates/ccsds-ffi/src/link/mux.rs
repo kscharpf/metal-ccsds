@@ -47,9 +47,9 @@ use metal_ccsds::link::mux::UslpOffer;
 #[cfg(feature = "uslp")]
 use metal_ccsds::link::mux::UslpVc;
 use metal_ccsds::link::mux::{
-    CHANNEL_MUX_MAX_ACTIONS, ChannelMux, ChannelMuxBuffers, ChannelMuxConfig, ChannelMuxHead, Cop,
-    FrameClass, Fsh, MAX_FSH_DATA, MuxActions, MuxChannel, MuxInput, MuxOfferMeta, MuxOutput,
-    MuxVcParams, Offer, Scope, VcConfig,
+    CHANNEL_MUX_MAX_ACTIONS, ChannelMux, ChannelMuxBuffers, ChannelMuxConfig, ChannelMuxHead,
+    ChannelScope, Cop, FrameClass, Fsh, MAX_FSH_DATA, MuxActions, MuxChannel, MuxInput,
+    MuxOfferMeta, MuxOutput, MuxVcParams, Offer, VcConfig,
 };
 use metal_ccsds::link::policy::{MuxPolicy, Weight};
 use metal_ccsds::link::protocol::{LinkProtocol, Route};
@@ -799,10 +799,12 @@ handle::impl_in_place!(unsafe <const NV: usize, const NF: usize> ChannelMux<NV, 
 });
 
 /// The scope of an input that names one (LNK-033).
-fn scope(input: &ccsds_channel_mux_input_t) -> Result<Scope> {
+fn scope(input: &ccsds_channel_mux_input_t) -> Result<ChannelScope> {
     Ok(match parse::<ccsds_link_scope>(input.scope)? {
-        ccsds_link_scope::CCSDS_LINK_SCOPE_MASTER_CHANNEL => Scope::Mc,
-        ccsds_link_scope::CCSDS_LINK_SCOPE_VIRTUAL_CHANNEL => Scope::Vc(input.vc_id),
+        ccsds_link_scope::CCSDS_LINK_SCOPE_MASTER_CHANNEL => ChannelScope::MasterChannel,
+        ccsds_link_scope::CCSDS_LINK_SCOPE_VIRTUAL_CHANNEL => {
+            ChannelScope::VirtualChannel(input.vc_id)
+        }
     })
 }
 

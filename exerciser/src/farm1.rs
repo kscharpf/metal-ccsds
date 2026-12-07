@@ -3,13 +3,13 @@
 
 use core::hint::black_box as bb;
 
+use ccsds_cop1::farm1_table::FARM1_TABLE;
 use ccsds_cop1::{
-    Actions, FARM1_MAX_ACTIONS, FARM1_TABLE, Farm1, Farm1Config, Farm1Event, Farm1Frame,
-    Farm1Input, Farm1Notify, Farm1Output, Farm1State, Farm1Window, FduKind, OutRange,
+    Actions, FARM1_MAX_ACTIONS, Farm1, Farm1Config, Farm1Event, Farm1Input, Farm1Notify,
+    Farm1Output, Farm1State, Farm1Window, FduKind, OutRange,
 };
 use ccsds_core::ids::FrameSeqNum;
 use ccsds_core::security::{NoSecurity, SecurityLayout};
-use ccsds_core::time::Instant;
 use ccsds_core::{DecodeMode, ErrorKind, Plain, SecuritySlices, field};
 use ccsds_tc::{
     ClcwStatus, ControlCommand, CopInEffect, FrameData, FrameFields, FrameType,
@@ -20,14 +20,12 @@ use ccsds_tc::{
 use crate::exercise::Tally;
 use crate::vectors::{Case, Fail, Run};
 
-const NOW: Instant = Instant::from_micros(0);
-
 /// The successful result of a step: the next state and its actions.
 type Step = (Farm1, Actions<Farm1Output, FARM1_MAX_ACTIONS>);
 
 /// The result of a step that succeeded, or `None`.
 fn step(f: &Farm1, input: Farm1Input<'_>, out: &mut [u8]) -> Option<Step> {
-    f.step(bb(input), NOW, out).ok()
+    f.step(bb(input), out).ok()
 }
 
 /// A Type-AD, Type-BD, and Type-BC TC frame mapped to FARM-1 frames.
@@ -78,7 +76,10 @@ fn tc_group(t: &mut Tally) {
             t.check(false);
             continue;
         };
-        let mapped = Farm1Frame::from_tc(&plain);
+        let Farm1Input::Frame(mapped) = Farm1Input::from_tc(&plain, true) else {
+            t.check(false);
+            continue;
+        };
         t.check(mapped.segment_header().is_none());
         t.check(match frame_type {
             FrameType::Ad => {
@@ -186,22 +187,24 @@ fn check_uslp_farm1(
     let is_reserved_cmd = |e: ccsds_core::Error| {
         e.kind() == ErrorKind::ReservedValue && e.field() == Some(field::CONTROL_COMMAND)
     };
-    let frame = Farm1Frame::from_uslp(plain);
-    t.check(match (kind, is_bad_bc, frame) {
-        (u::FrameKind::SequenceControlled, _, Ok(f)) => {
-            f.kind() == FrameType::Ad && f.sequence_number() == Some(FrameSeqNum::new(7))
+    let input = Farm1Input::from_uslp(plain, bb(true));
+    t.check(match (kind, is_bad_bc, input) {
+        (u::FrameKind::SequenceControlled, _, Ok(Farm1Input::Frame(f))) => {
+            f.vc_id().get() == 5
+                && f.buffer_available()
+                && f.kind() == FrameType::Ad
+                && f.sequence_number() == Some(FrameSeqNum::new(7))
         }
-        (u::FrameKind::Expedited, _, Ok(f)) => f.kind() == FrameType::Bd,
-        (u::FrameKind::ProtocolControl, false, Ok(f)) => {
-            f.kind() == FrameType::Bc && f.control_command() == Some(set)
+        (u::FrameKind::Expedited, _, Ok(Farm1Input::Frame(f))) => {
+            f.vc_id().get() == 5 && f.buffer_available() && f.kind() == FrameType::Bd
+        }
+        (u::FrameKind::ProtocolControl, false, Ok(Farm1Input::Frame(f))) => {
+            f.vc_id().get() == 5
+                && f.buffer_available()
+                && f.kind() == FrameType::Bc
+                && f.control_command() == Some(set)
         }
         (u::FrameKind::ProtocolControl, true, Err(e)) => is_reserved_cmd(e),
-        _ => false,
-    });
-    let input = Farm1Input::from_uslp(plain, bb(true));
-    t.check(match (is_bad_bc, input) {
-        (true, Err(e)) => is_reserved_cmd(e),
-        (false, Ok(Farm1Input::Frame(f))) => f.vc_id().get() == 5 && f.buffer_available(),
         _ => false,
     });
 }
@@ -267,7 +270,7 @@ fn step_tc(
         .ok_or(ccsds_core::Error::new(ErrorKind::InternalError))?;
     let checked = check_frame(bb(slice), &table, DecodeMode::Lenient).map_err(|r| r.error())?;
     let plain = checked.into_view().into_plain(NoSecurity)?;
-    f.step(bb(Farm1Input::from_tc(&plain, buffer_available)), NOW, out)
+    f.step(bb(Farm1Input::from_tc(&plain, buffer_available)), out)
 }
 
 /// The accepted FDU: E1.

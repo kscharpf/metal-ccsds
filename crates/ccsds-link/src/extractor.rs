@@ -387,8 +387,7 @@ impl<B: OutputBuffer + ?Sized> Cx<'_, B> {
 /// The `PacketExtractor` of one VC (LNK-060…LNK-064).
 ///
 /// `M` is the capacity of the assembly buffer in octets, which is the longest packet it can
-/// assemble (at least [`MIN_ASSEMBLY`]); and `D` the longest data field it is given,
-/// header included (GEN-011).
+/// assemble (at least [`MIN_ASSEMBLY`]; GEN-011).
 ///
 /// A caller builds the engine in place in its own storage, without an engine on the stack, from
 /// [`new_head`](Self::new_head) and all-zero buffers, the empty state (CABI-040, GEN-012).
@@ -396,7 +395,7 @@ impl<B: OutputBuffer + ?Sized> Cx<'_, B> {
 /// of the two fields.
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct PacketExtractor<const M: usize, const D: usize> {
+pub struct PacketExtractor<const M: usize> {
     head: PacketExtractorHead,
     bufs: PacketExtractorBuffers<M>,
 }
@@ -405,7 +404,8 @@ pub struct PacketExtractor<const M: usize, const D: usize> {
 /// configuration (LNK-060…LNK-064).
 ///
 /// Holding all extraction state and non-generic slice methods here compiles the packet reassembly
-/// and resynchronisation logic once instead of once per `<const M: usize, const D: usize>`.
+/// and resynchronisation logic once instead of once per `<const M: usize>`.
+#[doc(hidden)]
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PacketExtractorHead {
     config: PacketExtractorConfig,
@@ -694,6 +694,7 @@ impl PacketExtractorHead {
 
 /// The octet buffer of a [`PacketExtractor`]: the assembly buffer (`M` octets). A plain array of
 /// octets, valid when all zero, which is the empty state.
+#[doc(hidden)]
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PacketExtractorBuffers<const M: usize> {
     buf: [u8; M],
@@ -704,7 +705,7 @@ impl<const M: usize> PacketExtractorBuffers<M> {
     pub const ZERO: Self = Self { buf: [0; M] };
 }
 
-impl<const M: usize, const D: usize> PacketExtractor<M, D> {
+impl<const M: usize> PacketExtractor<M> {
     /// An extractor that has not yet synchronised: it skips the octets before the first pointer
     /// (LNK-061).
     ///
@@ -735,6 +736,7 @@ impl<const M: usize, const D: usize> PacketExtractor<M, D> {
     ///
     /// # Errors
     /// As [`Self::new`].
+    #[doc(hidden)]
     pub const fn new_head(config: PacketExtractorConfig) -> Result<PacketExtractorHead> {
         if let Err(e) = Self::check_capacity(&config) {
             return Err(e);
@@ -770,9 +772,8 @@ impl<const M: usize, const D: usize> PacketExtractor<M, D> {
     /// - `DataField`: the codec errors of the data field: `InvalidField`
     ///   (`first_header_pointer`) for a TM field without a pointer, `Malformed`
     ///   (`first_header_pointer` or `fhp_lvo_pointer`) for a pointer outside the zone, and the
-    ///   header errors of AOS and USLP; `CapacityExceeded` (`field_len`) for a zone longer
-    ///   than `D`; `BufferTooSmall` if `out` is shorter than `max_packet_len − 1` plus the
-    ///   zone (LNK-075).
+    ///   header errors of AOS and USLP; `BufferTooSmall` if `out` is shorter than
+    ///   `max_packet_len − 1` plus the zone (LNK-075).
     /// - `Reconfigure`: `InvalidConfig` (`link_protocol`) for another protocol (LNK-003),
     ///   `CapacityExceeded` as for [`new`](Self::new).
     pub fn step(
@@ -787,11 +788,6 @@ impl<const M: usize, const D: usize> PacketExtractor<M, D> {
                     .config
                     .protocol
                     .parse(input.header_pointer, input.field)?;
-                if input.field.len() > D {
-                    return Err(
-                        Error::new(ErrorKind::CapacityExceeded).with_field(field::FIELD_LEN)
-                    );
-                }
                 self.head.data_field(
                     &mut self.bufs.buf,
                     pointer,

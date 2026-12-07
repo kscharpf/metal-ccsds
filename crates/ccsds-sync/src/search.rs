@@ -255,9 +255,9 @@ impl Phase {
 /// [module](self) for their meaning. A type is built as
 /// `AsmSearch<64, 128, { max_actions(128) }>`.
 ///
-/// The engine is its [`AsmSearchHead`] and its [`AsmSearchBuffers`]. The fields are public so that
-/// a caller can build it in place, in storage it owns (CABI-040, GEN-012): the partial-unit
-/// storage of a `FRAME` of 65536 octets would otherwise pass through the stack.
+/// The engine is split into a small head and its partial-unit storage so that a caller can build
+/// it in place, in storage it owns (CABI-040, GEN-012): the partial-unit storage of a `FRAME` of
+/// 65536 octets would otherwise pass through the stack.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct AsmSearch<const FRAME: usize, const CHUNK: usize, const ACTIONS: usize> {
     head: AsmSearchHead,
@@ -266,6 +266,7 @@ pub struct AsmSearch<const FRAME: usize, const CHUNK: usize, const ACTIONS: usiz
 
 /// Everything of an [`AsmSearch`] but its partial-unit storage: the configuration, the phase,
 /// and the counters (see [`AsmSearch`]).
+#[doc(hidden)]
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct AsmSearchHead {
     config: SyncConfig,
@@ -276,6 +277,7 @@ pub struct AsmSearchHead {
 
 /// The partial-unit storage of an [`AsmSearch`]: `FRAME` octets, valid when all zero, which is
 /// the empty state (see [`AsmSearch`]).
+#[doc(hidden)]
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct AsmSearchBuffers<const FRAME: usize> {
     partial: [u8; FRAME],
@@ -339,6 +341,7 @@ impl<const FRAME: usize, const CHUNK: usize, const ACTIONS: usize>
     ///
     /// # Errors
     /// As [`Self::new`].
+    #[doc(hidden)]
     pub const fn new_head(config: SyncConfig) -> Result<AsmSearchHead> {
         let () = Self::BOUND_HOLDS;
         if let Err(e) = Self::check_capacity(&config) {

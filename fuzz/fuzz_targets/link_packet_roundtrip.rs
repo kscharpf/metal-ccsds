@@ -93,7 +93,7 @@ struct Trip {
 
 /// Feeds a field to the extractor, as the `FrameReceiver` would.
 fn extract(
-    extractor: &mut PacketExtractor<M, D>,
+    extractor: &mut PacketExtractor<M>,
     field: &[u8],
     pointer: Option<u16>,
     trip: &mut Trip,
@@ -118,7 +118,7 @@ fn extract(
 /// takes. Returns whether a field came out.
 fn flush(
     generator: &mut PacketGenerator<D, Q>,
-    extractor: &mut PacketExtractor<M, D>,
+    extractor: &mut PacketExtractor<M>,
     now: &mut u64,
     trip: &mut Trip,
 ) -> bool {
@@ -186,7 +186,7 @@ fn round_trip(
         .with_release_deadline(DEADLINE);
     let mut generator = PacketGenerator::<D, Q>::new(config).unwrap();
     let ext_config = PacketExtractorConfig::new(ext_protocol, pvns, MAX_PACKET).unwrap();
-    let mut extractor = PacketExtractor::<M, D>::new(ext_config).unwrap();
+    let mut extractor = PacketExtractor::<M>::new(ext_config).unwrap();
     let mut trip = Trip {
         sent: Vec::new(),
         received: Vec::new(),
@@ -249,7 +249,7 @@ fn extractor_inputs(u: &mut Unstructured<'_>) -> Result<()> {
                 ccsds_link::extractor::IdlePackets::Drop
             },
         );
-    let mut extractor = PacketExtractor::<M, 24>::new(config).unwrap();
+    let mut extractor = PacketExtractor::<M>::new(config).unwrap();
     let mut area = vec![0u8; M + 24];
     for _ in 0..u.int_in_range(1..=30)? {
         let n = u.int_in_range(1..=24)?.min(u.len());

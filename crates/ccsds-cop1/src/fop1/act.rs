@@ -18,10 +18,7 @@ use super::{
     Sent, SentKind, Waiting,
 };
 use crate::fop1_table::{BcCommand, Fop1Action, Fop1Event, Fop1State, FrameKind, SuspendState};
-use crate::notify::{
-    Alert, AlertReason, Directive, DirectiveNotification, DirectiveNotify, TransferNotification,
-    TransferNotify,
-};
+use crate::notify::{Alert, AlertReason, Directive, Notification, Notify};
 
 impl<const Q: usize, const F: usize, const N: usize, P: Fop1Format> Draft<'_, Q, F, N, P> {
     /// Executes one action token of a cell (232.1 §5.2).
@@ -118,16 +115,14 @@ impl<const Q: usize, const F: usize, const N: usize, P: Fop1Format> Draft<'_, Q,
                     return Err(Error::new(ErrorKind::InvalidState));
                 };
                 if matches!(self.core.suspend_state, SuspendState::NotSuspended) {
-                    self.actions
-                        .push(directive(handle, DirectiveNotification::Accept))?;
+                    self.actions.push(directive(handle, Notification::Accept))?;
                     let next = super::kernel::step_set_vs(self.core_state(), v_s.get());
                     self.core.v_s = FrameSeqNum::new(next.v_s);
                     self.core.nn_r = FrameSeqNum::new(next.nn_r);
                     self.actions
-                        .push(directive(handle, DirectiveNotification::PositiveConfirm))?;
+                        .push(directive(handle, Notification::PositiveConfirm))?;
                 } else {
-                    self.actions
-                        .push(directive(handle, DirectiveNotification::Reject))?;
+                    self.actions.push(directive(handle, Notification::Reject))?;
                 }
             }
             Fop1Action::SetSlidingWindowWidth => {
@@ -175,7 +170,7 @@ impl<const Q: usize, const F: usize, const N: usize, P: Fop1Format> Draft<'_, Q,
             Fop1Action::TransferNotify(status) => {
                 if let Some(handle) = ctx.handle {
                     self.actions
-                        .push(Fop1Output::Transfer(TransferNotify { handle, status }))?;
+                        .push(Fop1Output::Transfer(Notify { handle, status }))?;
                 }
             }
             Fop1Action::DirectiveNotify(status) => {
@@ -247,7 +242,7 @@ impl<const Q: usize, const F: usize, const N: usize, P: Fop1Format> Draft<'_, Q,
             .filter_map(Sent::handle)
         {
             self.actions
-                .push(transfer(handle, TransferNotification::PositiveConfirm))?;
+                .push(transfer(handle, Notification::PositiveConfirm))?;
         }
         let mut kept = [None; Q];
         for (slot, sent) in kept
@@ -268,7 +263,7 @@ impl<const Q: usize, const F: usize, const N: usize, P: Fop1Format> Draft<'_, Q,
         let next = super::kernel::step_purge_sent(self.core_state());
         for handle in self.core.sent.iter().flatten().filter_map(Sent::handle) {
             self.actions
-                .push(transfer(handle, TransferNotification::NegativeConfirm))?;
+                .push(transfer(handle, Notification::NegativeConfirm))?;
         }
         self.core.sent = [None; Q];
         self.core.nn_r = FrameSeqNum::new(next.nn_r);
@@ -279,7 +274,7 @@ impl<const Q: usize, const F: usize, const N: usize, P: Fop1Format> Draft<'_, Q,
     fn purge_wait(&mut self) -> Result<()> {
         if let Some(waiting) = self.core.wait.take() {
             self.actions
-                .push(transfer(waiting.handle, TransferNotification::Reject))?;
+                .push(transfer(waiting.handle, Notification::Reject))?;
         }
         Ok(())
     }
@@ -292,7 +287,7 @@ impl<const Q: usize, const F: usize, const N: usize, P: Fop1Format> Draft<'_, Q,
         self.purge_wait()?;
         if let Some(handle) = self.core.pending_initiate.take() {
             self.actions
-                .push(directive(handle, DirectiveNotification::NegativeConfirm))?;
+                .push(directive(handle, Notification::NegativeConfirm))?;
         }
         self.actions.push(Fop1Output::Alert(Alert {
             reason,
@@ -342,7 +337,7 @@ impl<const Q: usize, const F: usize, const N: usize, P: Fop1Format> Draft<'_, Q,
             return Ok(());
         };
         self.actions
-            .push(transfer(waiting.handle, TransferNotification::Accept))?;
+            .push(transfer(waiting.handle, Notification::Accept))?;
         self.transmit_ad(base, waiting, now, out)
     }
 
@@ -541,11 +536,11 @@ const fn is_directive(event: Fop1Event) -> bool {
 }
 
 /// The transfer notification `status` for `handle`.
-const fn transfer(handle: Handle, status: TransferNotification) -> Fop1Output {
-    Fop1Output::Transfer(TransferNotify { handle, status })
+const fn transfer(handle: Handle, status: Notification) -> Fop1Output {
+    Fop1Output::Transfer(Notify { handle, status })
 }
 
 /// The directive notification `status` for `handle`.
-const fn directive(handle: Handle, status: DirectiveNotification) -> Fop1Output {
-    Fop1Output::Directive(DirectiveNotify { handle, status })
+const fn directive(handle: Handle, status: Notification) -> Fop1Output {
+    Fop1Output::Directive(Notify { handle, status })
 }
