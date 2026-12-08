@@ -1419,17 +1419,6 @@ impl<const Q: usize, const F: usize, const N: usize, P: Fop1Format> Fop1<Q, F, N
         now: Instant,
         out: &mut (impl ccsds_core::OutputBuffer + ?Sized),
     ) -> Result<Fop1Actions<N>> {
-        let decision = self.decide_event_inner(event, input, now, out.as_target())?;
-        Ok(decision.commit())
-    }
-
-    fn decide_event_inner<'e, 'a, B: ccsds_core::OutputBuffer + ?Sized>(
-        &'e mut self,
-        event: Fop1Event,
-        input: Fop1Input<'a, P::Fdu<'a>>,
-        now: Instant,
-        out: &mut B,
-    ) -> Result<Fop1Decision<'e, 'a, Q, F, N, P>> {
         let mut ctx = Context {
             event,
             now,
@@ -1457,8 +1446,8 @@ impl<const Q: usize, const F: usize, const N: usize, P: Fop1Format> Fop1<Q, F, N
             Fop1Input::InvalidClcw | Fop1Input::Timeout => {}
         }
         let mut decision = Fop1Decision::start(self, ctx.fdu);
-        decision.run(event, &ctx, out)?;
-        Ok(decision)
+        decision.run(event, &ctx, out.as_target())?;
+        Ok(decision.commit())
     }
 }
 
