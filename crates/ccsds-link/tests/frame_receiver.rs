@@ -2035,6 +2035,12 @@ fn receiver_table_constructors() {
     let aos_rx = FrameReceiverConfig::<4>::from_aos_table(&aos_table).unwrap();
     assert_eq!(aos_rx.vcs().count(), 4);
     assert_eq!(
+        FrameReceiverConfig::<0>::from_aos_table(&aos_table)
+            .unwrap_err()
+            .kind(),
+        ErrorKind::CapacityExceeded
+    );
+    assert_eq!(
         AosVc::from_config(&aos_vc0, false).content(),
         AosContent::Unserved
     );
@@ -2075,18 +2081,37 @@ fn receiver_table_constructors() {
         1
     );
     assert_eq!(
+        FrameReceiverConfig::<0>::from_tc_table(&tc_table)
+            .unwrap_err()
+            .kind(),
+        ErrorKind::CapacityExceeded
+    );
+    assert_eq!(
         ReceiverChannel::from(TcChannel::from(tc_phys)).link_protocol(),
         LinkProtocol::Tc
     );
 
-    // USLP table -> FrameReceiverConfig (skips OID VC 63).
+    // USLP table -> FrameReceiverConfig (skips OID VC 63; filters MAPs by SCID and VCID).
     let scid16 = SpacecraftId::<16>::new(7).unwrap();
+    let other_scid16 = SpacecraftId::<16>::new(8).unwrap();
     let uslp_phys =
         ccsds_uslp::PhysicalChannelConfig::new(ccsds_uslp::TransferFrameType::Fixed, LEN, 0, false)
             .unwrap();
     let uslp_chan = ccsds_uslp::VcConfig::new(
         scid16,
         VcId::<6>::new(0).unwrap(),
+        ccsds_uslp::VcParams::new(ccsds_uslp::TransferFrameType::Fixed),
+    )
+    .unwrap();
+    let uslp_chan1 = ccsds_uslp::VcConfig::new(
+        scid16,
+        VcId::<6>::new(1).unwrap(),
+        ccsds_uslp::VcParams::new(ccsds_uslp::TransferFrameType::Fixed),
+    )
+    .unwrap();
+    let uslp_other_scid_vc = ccsds_uslp::VcConfig::new(
+        other_scid16,
+        VcId::<6>::new(2).unwrap(),
         ccsds_uslp::VcParams::new(ccsds_uslp::TransferFrameType::Fixed),
     )
     .unwrap();
@@ -2102,10 +2127,26 @@ fn receiver_table_constructors() {
         MapId::<4>::new(0).unwrap(),
         SecurityLayout::NONE,
     );
-    let uslp_table =
-        ccsds_uslp::VcTable::<2, 1>::new(uslp_phys, &[uslp_chan, uslp_oid], &[uslp_map]).unwrap();
+    let uslp_map1 = ccsds_uslp::MapConfig::new(
+        scid16,
+        VcId::<6>::new(1).unwrap(),
+        MapId::<4>::new(1).unwrap(),
+        SecurityLayout::NONE,
+    );
+    let uslp_map_other = ccsds_uslp::MapConfig::new(
+        other_scid16,
+        VcId::<6>::new(2).unwrap(),
+        MapId::<4>::new(2).unwrap(),
+        SecurityLayout::NONE,
+    );
+    let uslp_table = ccsds_uslp::VcTable::<4, 3>::new(
+        uslp_phys,
+        &[uslp_chan, uslp_chan1, uslp_other_scid_vc, uslp_oid],
+        &[uslp_map, uslp_map1, uslp_map_other],
+    )
+    .unwrap();
     assert_eq!(
-        FrameReceiverConfig::<2>::from_uslp_table(
+        FrameReceiverConfig::<4>::from_uslp_table(
             &uslp_table,
             DeliveryService::None,
             CopInEffect::Disabled,
@@ -2113,7 +2154,35 @@ fn receiver_table_constructors() {
         .unwrap()
         .vcs()
         .count(),
-        1
+        3
+    );
+    // Multi-SCID table with duplicate VCID is rejected by from_entries.
+    let dup_vc = ccsds_uslp::VcConfig::new(
+        other_scid16,
+        VcId::<6>::new(0).unwrap(),
+        ccsds_uslp::VcParams::new(ccsds_uslp::TransferFrameType::Fixed),
+    )
+    .unwrap();
+    let dup_table = ccsds_uslp::VcTable::<2, 0>::new(uslp_phys, &[uslp_chan, dup_vc], &[]).unwrap();
+    assert_eq!(
+        FrameReceiverConfig::<2>::from_uslp_table(
+            &dup_table,
+            DeliveryService::None,
+            CopInEffect::Disabled,
+        )
+        .unwrap_err()
+        .kind(),
+        ErrorKind::InvalidConfig
+    );
+    assert_eq!(
+        FrameReceiverConfig::<0>::from_uslp_table(
+            &uslp_table,
+            DeliveryService::None,
+            CopInEffect::Disabled,
+        )
+        .unwrap_err()
+        .kind(),
+        ErrorKind::CapacityExceeded
     );
     assert_eq!(
         ReceiverChannel::from(UslpChannel::new(uslp_phys, DeliveryService::None).unwrap())
@@ -2121,6 +2190,52 @@ fn receiver_table_constructors() {
         LinkProtocol::Uslp
     );
     let tm_physical = ccsds_tm::PhysicalChannelConfig::new(LEN, false).unwrap();
+    let tm_vc_plain = ccsds_tm::VcConfig::new(
+        VcId::<3>::new(0).unwrap(),
+        ccsds_tm::DataFieldContent::Packets,
+    );
+    let tm_fsh_len = ccsds_tm::FshLen::new(4).unwrap();
+    // MC-level OCF and MC-level FSH (DeliveryService::Mc).
+    let tm_mc_both =
+        ccsds_tm::TmMasterChannelConfig::new(tm_physical, scid10, Some(tm_fsh_len), true)
+            .with_vc(tm_vc_plain)
+            .unwrap();
+    assert_eq!(
+        FrameReceiverConfig::<1>::from_tm_master(&tm_mc_both)
+            .unwrap()
+            .vcs()
+            .count(),
+        1
+    );
+    // Neither MC nor VC has OCF or FSH (DeliveryService::None).
+    let tm_mc_none = ccsds_tm::TmMasterChannelConfig::new(tm_physical, scid10, None, false)
+        .with_vc(tm_vc_plain)
+        .unwrap();
+    assert_eq!(
+        FrameReceiverConfig::<1>::from_tm_master(&tm_mc_none)
+            .unwrap()
+            .vcs()
+            .count(),
+        1
+    );
+    // VC-level OCF and VC-level FSH (DeliveryService::Vc).
+    let vc_with_ocf_fsh = tm_vc_plain.with_ocf().with_fsh(tm_fsh_len);
+    let tm_mc_vc = ccsds_tm::TmMasterChannelConfig::new(tm_physical, scid10, None, false)
+        .with_vc(vc_with_ocf_fsh)
+        .unwrap();
+    assert_eq!(
+        FrameReceiverConfig::<1>::from_tm_master(&tm_mc_vc)
+            .unwrap()
+            .vcs()
+            .count(),
+        1
+    );
+    assert_eq!(
+        FrameReceiverConfig::<0>::from_tm_master(&tm_mc_none)
+            .unwrap_err()
+            .kind(),
+        ErrorKind::CapacityExceeded
+    );
     assert_eq!(
         ReceiverChannel::from(TmChannel::new(
             tm_physical,

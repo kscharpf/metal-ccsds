@@ -133,8 +133,17 @@ mod tests {
         assert!(lenient.anomalies().contains(AosAnomaly::Issue4SpareSet));
         assert_eq!(lenient.vc_id(), vcid);
 
-        // Unconfigured VCID fails in lenient mode too.
+        // Unconfigured VCID fails in both strict and lenient modes; bad length fails lenient decode.
+        assert_eq!(
+            check_frame_lenient(&bytes[..4], &table).unwrap_err().kind(),
+            ErrorKind::LengthMismatch
+        );
+        bytes[5] = 0x00;
         bytes[1] = ((0x15 & 0x03) << 6) | 2;
+        assert_eq!(
+            check_frame(&bytes, &table).unwrap_err().kind(),
+            ErrorKind::UnknownChannel
+        );
         assert_eq!(
             check_frame_lenient(&bytes, &table).unwrap_err().kind(),
             ErrorKind::UnknownChannel

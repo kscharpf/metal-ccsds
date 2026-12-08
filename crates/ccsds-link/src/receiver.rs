@@ -764,40 +764,16 @@ impl<const V: usize> FrameReceiverConfig<V> {
         })
     }
 
-    /// Builds a configuration from `channel` and an iterator of `VcEntry` items, applying the
-    /// same checks as [`Self::new`].
+    /// Builds a configuration from a validated codec `channel` and its `VcEntry` iterator.
     #[cfg(any(feature = "tm", feature = "tc", feature = "aos", feature = "uslp"))]
     fn from_entries(
         channel: ReceiverChannel,
         entries: impl IntoIterator<Item = VcEntry>,
     ) -> Result<Self> {
-        let bad_len = Error::new(ErrorKind::InvalidConfig).with_field(field::FRAME_LEN);
-        let frame_len = channel.frame_len();
-        let proto = channel.link_protocol();
         let mut table: [Option<VcEntry>; V] = [None; V];
         let mut count = 0usize;
         for entry in entries {
-            if !entry.params.link_protocol().eq(proto) {
-                return Err(Error::new(ErrorKind::InvalidConfig).with_field(field::LINK_PROTOCOL));
-            }
-            if table
-                .iter()
-                .take(count)
-                .any(|slot| slot.is_some_and(|e| e.vc == entry.vc))
-            {
-                return Err(Error::new(ErrorKind::InvalidConfig).with_field(field::VC_ID));
-            }
-            if !channel.agrees(entry.vc, &entry.params) {
-                return Err(Error::new(ErrorKind::InvalidConfig).with_field(field::VC_ID));
-            }
-            if !channel.fits(frame_len, Some(&entry.params)) {
-                return Err(bad_len);
-            }
-            let Some(slot) = table.get_mut(count) else {
-                return Err(Error::new(ErrorKind::CapacityExceeded).with_field(field::VC_ID));
-            };
-            *slot = Some(entry);
-            count = count.saturating_add(1);
+            push_vc_entry(&mut table, &mut count, entry)?;
         }
         Ok(Self {
             channel,
@@ -881,7 +857,7 @@ impl<const V: usize> FrameReceiverConfig<V> {
         ocf: DeliveryService,
         cop: CopInEffect,
     ) -> Result<Self> {
-        let channel = ReceiverChannel::Uslp(UslpChannel::new(table.physical(), ocf)?);
+        let channel = ReceiverChannel::Uslp(UslpChannel::from_validated(table.physical(), ocf));
         Self::from_entries(
             channel,
             table
@@ -935,6 +911,25 @@ impl<const V: usize> FrameReceiverConfig<V> {
     pub const fn area_len(&self) -> usize {
         self.frame_len()
     }
+}
+
+/// Appends `entry` into `table[..*count]`, rejecting duplicate VCIDs and overflow (VER-024:
+/// non-generic in capacity `V` and iterator type).
+#[cfg(any(feature = "tm", feature = "tc", feature = "aos", feature = "uslp"))]
+fn push_vc_entry(table: &mut [Option<VcEntry>], count: &mut usize, entry: VcEntry) -> Result<()> {
+    if table
+        .iter()
+        .take(*count)
+        .any(|slot| slot.is_some_and(|e| e.vc == entry.vc))
+    {
+        return Err(Error::new(ErrorKind::InvalidConfig).with_field(field::VC_ID));
+    }
+    let Some(slot) = table.get_mut(*count) else {
+        return Err(Error::new(ErrorKind::CapacityExceeded).with_field(field::VC_ID));
+    };
+    *slot = Some(entry);
+    *count = count.saturating_add(1);
+    Ok(())
 }
 
 /// What a count showed.

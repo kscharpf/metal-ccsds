@@ -154,18 +154,17 @@ pub(super) const fn fits(frame_len: usize, channel: &TmChannel, vc: Option<&TmVc
     let fixed = PRIMARY_HEADER_LEN
         .saturating_add(if fecf { 2 } else { 0 })
         .saturating_add(1);
-    let has_ocf = matches!(channel.ocf, DeliveryService::Mc)
-        || match vc {
-            Some(v) => v.ocf(),
-            None => false,
-        };
-    let fsh = match vc {
-        Some(v) => match v.fsh_len() {
-            Some(n) => n,
-            None => 0,
-        },
-        None => 0,
+    let (fsh, vc_ocf) = match vc {
+        Some(v) => (
+            match v.fsh_len() {
+                Some(n) => n,
+                None => 0,
+            },
+            v.ocf(),
+        ),
+        None => (0, false),
     };
+    let has_ocf = matches!(channel.ocf, DeliveryService::Mc) || vc_ocf;
     let own = fsh.saturating_add(if has_ocf { 4 } else { 0 });
     frame_len >= fixed.saturating_add(own)
 }
