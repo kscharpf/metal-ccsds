@@ -259,7 +259,7 @@ pub struct Offer<'a> {
 
 /// An input of the `ChannelMux` (docs/04-engines.md §4).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum MuxInput<'a, const V: usize> {
+pub enum MuxInput<'a> {
     /// A data field for a VC (LNK-076).
     Offer(Offer<'a>),
     /// Replace the OCF slot of the MC or a VC (LNK-033).
@@ -280,8 +280,6 @@ pub enum MuxInput<'a, const V: usize> {
     SetInsert(&'a [u8]),
     /// Build the next frame (LNK-030).
     Opportunity,
-    /// Replace the configuration between data units (LNK-003, GEN-061).
-    Reconfigure(ChannelMuxConfig<V>),
 }
 
 /// Whether a frame carries data of a VC or only idle data (LNK-030).
@@ -316,11 +314,6 @@ pub enum MuxOutput {
     /// The Insert Zone holds the value of the frame before: no `IN_SDU` arrived since (LNK-034,
     /// OI-68).
     InsertSduRepeated,
-    /// `Reconfigure` discarded the offered fields, with this many octets (LNK-003).
-    Discarded {
-        /// The octets of the fields.
-        octets: usize,
-    },
 }
 
 /// The actions of one input of the `ChannelMux` (LNK-074).
@@ -1341,6 +1334,17 @@ impl<const V: usize, const F: usize> ChannelMux<V, F> {
         &self.head.kernel.status
     }
 
+    /// Whether Virtual Channel `vc` currently has an offered data field waiting in its slot
+    /// (LNK-076). Returns `false` if `vc` is not configured or its slot is empty.
+    #[must_use]
+    pub fn is_slot_occupied(&self, vc: u8) -> bool {
+        self.head
+            .config
+            .vcs()
+            .zip(self.head.held.iter())
+            .any(|(cfg, held)| cfg.vc() == vc && held.is_some())
+    }
+
     /// Counts a refused offer that an adapter could not form as an [`Offer`] of this protocol
     /// (the C ABI's flat input carries a route that a TM offer has no member for) and returns
     /// `error`, so that `refused` counts what the engine would have refused (LNK-002, LNK-076).
@@ -1368,19 +1372,49 @@ impl<const V: usize, const F: usize> ChannelMux<V, F> {
     /// - `SetInsert`: `InvalidField` (`insert_zone_len`) without an Insert Zone, `LengthMismatch`
     ///   (`insert_zone_len`).
     /// - `Opportunity`: `BufferTooSmall` if `out` is shorter than the frame (LNK-075).
-    /// - `Reconfigure`: `InvalidConfig` (`link_protocol`) if the protocol differs (LNK-003),
-    ///   `CapacityExceeded` as for [`new`](Self::new).
     pub fn step(
         &mut self,
-        input: MuxInput<'_, V>,
+        input: MuxInput<'_>,
         out: &mut (impl ccsds_core::OutputBuffer + ?Sized),
     ) -> Result<MuxActions> {
         self.step_inner(input, out.as_target())
     }
 
+    /// Replaces the configuration between data units, discarding any offered fields and returning
+    /// the number of discarded octets (LNK-003, GEN-061).
+    ///
+    /// On error, the slots, counts, policy, and OID generator are left unchanged (API-058).
+    ///
+    /// # Errors
+    /// - `InvalidConfig` (`link_protocol`) if the protocol differs (LNK-003).
+    /// - `CapacityExceeded` as for [`new`](Self::new).
+    pub fn reconfigure(&mut self, config: ChannelMuxConfig<V>) -> Result<usize> {
+        self.head
+            .config
+            .channel
+            .link_protocol()
+            .check_same(config.channel.link_protocol())?;
+        Self::check_capacity(&config)?;
+        let octets = self.held_octets();
+        let mut new_counts = [VcCounts::ZERO; V];
+        for (dst, vc_cfg) in new_counts.iter_mut().zip(config.vcs()) {
+            for (old_vc, &old_count) in self.head.config.vcs().zip(&self.bufs.counts) {
+                if old_vc.vc() == vc_cfg.vc() {
+                    *dst = old_count;
+                }
+            }
+        }
+        self.bufs.counts = new_counts;
+        self.head.config = config;
+        self.head.held = [None; V];
+        self.init_slots();
+        self.head.kernel.record_reconfigure(octets);
+        Ok(octets)
+    }
+
     fn step_inner<B: ccsds_core::OutputBuffer + ?Sized>(
         &mut self,
-        input: MuxInput<'_, V>,
+        input: MuxInput<'_>,
         out: &mut B,
     ) -> Result<MuxActions> {
         let mut actions = MuxActions::new();
@@ -1404,31 +1438,6 @@ impl<const V: usize, const F: usize> ChannelMux<V, F> {
                     .set_insert(&mut self.bufs.insert, len, data)?;
             }
             MuxInput::Opportunity => self.opportunity(out, &mut actions)?,
-            MuxInput::Reconfigure(config) => {
-                self.head
-                    .config
-                    .channel
-                    .link_protocol()
-                    .check_same(config.channel.link_protocol())?;
-                Self::check_capacity(&config)?;
-                let octets = self.held_octets();
-                let mut new_counts = [VcCounts::ZERO; V];
-                for (dst, vc_cfg) in new_counts.iter_mut().zip(config.vcs()) {
-                    for (old_vc, &old_count) in self.head.config.vcs().zip(&self.bufs.counts) {
-                        if old_vc.vc() == vc_cfg.vc() {
-                            *dst = old_count;
-                        }
-                    }
-                }
-                self.bufs.counts = new_counts;
-                self.head.config = config;
-                self.head.held = [None; V];
-                self.init_slots();
-                self.head.kernel.record_reconfigure(octets);
-                if octets > 0 {
-                    actions = MuxActions::one(MuxOutput::Discarded { octets });
-                }
-            }
         }
         Ok(actions)
     }
@@ -1895,7 +1904,7 @@ mod tests {
         let mut out = [0_u8; 32];
         // Reconfigure with VCs in reversed order: VC 1 moves from slot 0 to slot 1.
         let reordered = ChannelMuxConfig::new(channel, MuxPolicy::RoundRobin, &[vc2, vc1]).unwrap();
-        let _r1 = m.step(MuxInput::Reconfigure(reordered), &mut out).unwrap();
+        let _r1 = m.reconfigure(reordered).unwrap();
         assert_eq!(next(&mut m).0, 2);
         // Reconfigure introducing a brand-new VC (VC 3) that was not in the previous config.
         let vc3 = VcConfig::new(MuxVcParams::Aos(AosVc::new(
@@ -1907,8 +1916,10 @@ mod tests {
             .unwrap(),
         )));
         let with_new = ChannelMuxConfig::new(channel, MuxPolicy::RoundRobin, &[vc1, vc3]).unwrap();
-        let _r2 = m.step(MuxInput::Reconfigure(with_new), &mut out).unwrap();
+        let _r2 = m.reconfigure(with_new).unwrap();
         assert_eq!(next(&mut m).0, 3);
+        assert!(!m.is_slot_occupied(1));
+        assert!(!m.is_slot_occupied(99));
 
         // StateIntegrity / GuardedState check (GEN-015)
         let mut g = ccsds_core::integrity::GuardedState::new(m);
@@ -1923,6 +1934,7 @@ mod tests {
                 }),
                 &mut out,
             )?;
+            assert!(mux.is_slot_occupied(1));
             Ok(())
         })
         .unwrap();

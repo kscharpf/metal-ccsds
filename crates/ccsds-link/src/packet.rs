@@ -6,12 +6,7 @@
 //! packet of its PVN is "not a packet the engines delimit" (LNK-010, GEN-009).
 
 use ccsds_core::ErrorKind;
-#[cfg(any(
-    feature = "tm",
-    feature = "aos",
-    all(feature = "uslp", feature = "epp"),
-    test
-))]
+use ccsds_core::engine::OutRange;
 use ccsds_core::ids::PacketVersion;
 #[cfg(feature = "epp")]
 use ccsds_epp::EncapsulationPacket;
@@ -84,14 +79,47 @@ pub(crate) const fn kind_of(first: u8) -> Option<Kind> {
 
 /// The PVN in the first octet (133.0 §4.1.3.2, 133.1 §4.1.2.2): its top three bits, so it is
 /// in range by construction.
-#[cfg(any(
-    feature = "tm",
-    feature = "aos",
-    all(feature = "uslp", feature = "epp"),
-    test
-))]
 pub(crate) const fn pvn(first: u8) -> PacketVersion {
     first_octet::Pvn::packet_version(&[first])
+}
+
+/// Iterator over the packets of a `Packets` action run (133.0 §4.1.3.5, 133.1 §4.1.2.8).
+///
+/// Used for `ExtractorOutput::Packets` and `ReassemblerOutput::Packets`: each packet is as long
+/// as its own length field says, so the run needs no table of lengths.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PacketRun<'a> {
+    rest: &'a [u8],
+}
+
+impl<'a> PacketRun<'a> {
+    /// The Packet Version Number of a packet of a run, read from its header (133.0 §4.1.3.2,
+    /// 133.1 §4.1.2.2; API-061, LNK-060, LNK-071); `None` for an empty packet.
+    #[must_use]
+    pub fn pvn(packet: &[u8]) -> Option<PacketVersion> {
+        packet.first().map(|&b| pvn(b))
+    }
+
+    /// The packets in `run`, a range of `area` that a `Packets` action named; `None` if `run`
+    /// does not lie inside `area`, which is the wrong area.
+    #[must_use]
+    pub fn new(run: OutRange, area: &'a [u8]) -> Option<Self> {
+        run.slice(area).map(|rest| PacketRun { rest })
+    }
+}
+
+impl<'a> Iterator for PacketRun<'a> {
+    type Item = &'a [u8];
+
+    fn next(&mut self) -> Option<&'a [u8]> {
+        let kind = kind_of(*self.rest.first()?)?;
+        let Length::Total(total) = length(kind, self.rest) else {
+            return None;
+        };
+        let (one, rest) = self.rest.split_at_checked(total)?;
+        self.rest = rest;
+        Some(one)
+    }
 }
 
 /// The length of the packet that starts `prefix` (not empty) of kind `kind`.

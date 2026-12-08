@@ -23,7 +23,7 @@ use crate::protocol::UslpParams;
 use crate::protocol::{LinkProtocol, Route};
 
 /// The most actions one input of the `AccessGenerator` returns: `Release` returns at most one
-/// `DataField`, `Reconfigure` at most one `Discarded` (LNK-074, docs/04-engines.md §4).
+/// `DataField` (LNK-074, docs/04-engines.md §4).
 pub const ACCESS_GENERATOR_MAX_ACTIONS: usize = 1;
 
 /// The octets that hold the length of a queued SDU.
@@ -232,8 +232,6 @@ pub enum AccessInput<'a> {
     SubmitSdu(&'a [u8]),
     /// Give out the next field (LNK-020).
     Release,
-    /// Replace the configuration between data units (LNK-003, GEN-061).
-    Reconfigure(AccessGeneratorConfig),
 }
 
 /// A data field the generator gives out, for the multiplexer's `Offer` (LNK-076, API-054).
@@ -254,11 +252,6 @@ pub struct AccessField {
 pub enum AccessOutput {
     /// A data field, in the output area (LNK-020).
     DataField(AccessField),
-    /// `Reconfigure` discarded this many octets: the SDU in progress and the queue (LNK-003).
-    Discarded {
-        /// The octets of SDUs not yet released.
-        octets: usize,
-    },
 }
 
 /// The actions of one input of the `AccessGenerator` (LNK-074).
@@ -344,25 +337,24 @@ impl AccessGeneratorHead {
                     actions = AccessActions::one(AccessOutput::DataField(field));
                 }
             }
-            AccessInput::Reconfigure(config) => {
-                self.config
-                    .channel
-                    .protocol()
-                    .check_same(config.channel.protocol())?;
-                check_capacity(&config, queue.len())?;
-                self.config = config;
-                let octets = self.octets;
-                self.queue_len = 0;
-                self.sent = 0;
-                self.octets = 0;
-                self.status.discarded_octets.add(octets);
-                self.status.queue.set(0);
-                if octets > 0 {
-                    actions = AccessActions::one(AccessOutput::Discarded { octets });
-                }
-            }
         }
         Ok(actions)
+    }
+
+    fn reconfigure(&mut self, queue_cap: usize, config: AccessGeneratorConfig) -> Result<usize> {
+        self.config
+            .channel
+            .protocol()
+            .check_same(config.channel.protocol())?;
+        check_capacity(&config, queue_cap)?;
+        self.config = config;
+        let octets = self.octets;
+        self.queue_len = 0;
+        self.sent = 0;
+        self.octets = 0;
+        self.status.discarded_octets.add(octets);
+        self.status.queue.set(0);
+        Ok(octets)
     }
 
     /// `SubmitSdu` (LNK-020).
@@ -564,14 +556,24 @@ impl<const Q: usize> AccessGenerator<Q> {
     ///   field (TM, AOS) or an empty one (USLP), `OutOfRange` (`max_sdu_len`) for a longer SDU;
     ///   `WouldBlock` if the queue cannot take the SDU whole (API-052).
     /// - `Release`: `BufferTooSmall` if `out` is shorter than the data field (LNK-075).
-    /// - `Reconfigure`: `InvalidConfig` (`link_protocol`) for another protocol (LNK-003),
-    ///   `CapacityExceeded` as for [`new`](Self::new).
     pub fn step(
         &mut self,
         input: AccessInput<'_>,
         out: &mut (impl ccsds_core::OutputBuffer + ?Sized),
     ) -> Result<AccessActions> {
         self.head.step(&mut self.bufs.queue, input, out.as_target())
+    }
+
+    /// Replaces the configuration between data units, discarding any queued or in-progress SDUs
+    /// and returning the number of discarded octets (LNK-003, GEN-061).
+    ///
+    /// On error, the queue and configuration are left unchanged (API-058).
+    ///
+    /// # Errors
+    /// - `InvalidConfig` (`link_protocol`) for another protocol (LNK-003).
+    /// - `CapacityExceeded` as for [`new`](Self::new).
+    pub fn reconfigure(&mut self, config: AccessGeneratorConfig) -> Result<usize> {
+        self.head.reconfigure(Q, config)
     }
 }
 

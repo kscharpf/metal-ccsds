@@ -42,42 +42,7 @@ pub const EXTRACTOR_MAX_ACTIONS: usize = 4;
 /// The actions of one input of a `PacketExtractor` (LNK-074).
 pub type ExtractorActions = Actions<ExtractorOutput, EXTRACTOR_MAX_ACTIONS>;
 
-/// The packets of a [`ExtractorOutput::Packets`] run, one by one: each is as long as its own
-/// length field says (133.0 §4.1.3.5, 133.1 §4.1.2.8), so the run needs no table of lengths.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct PacketRun<'a> {
-    rest: &'a [u8],
-}
-
-impl<'a> PacketRun<'a> {
-    /// The Packet Version Number of a packet of a run, read from its header (133.0 §4.1.3.2,
-    /// 133.1 §4.1.2.2; API-061, LNK-060); `None` for an empty packet.
-    #[must_use]
-    pub fn pvn(packet: &[u8]) -> Option<PacketVersion> {
-        packet.first().map(|&b| packet::pvn(b))
-    }
-
-    /// The packets in `run`, a range of `area` that a `Packets` action named; `None` if `run`
-    /// does not lie inside `area`, which is the wrong area.
-    #[must_use]
-    pub fn new(run: OutRange, area: &'a [u8]) -> Option<Self> {
-        run.slice(area).map(|rest| PacketRun { rest })
-    }
-}
-
-impl<'a> Iterator for PacketRun<'a> {
-    type Item = &'a [u8];
-
-    fn next(&mut self) -> Option<&'a [u8]> {
-        let kind = packet::kind_of(*self.rest.first()?)?;
-        let Length::Total(total) = packet::length(kind, self.rest) else {
-            return None;
-        };
-        let (one, rest) = self.rest.split_at_checked(total)?;
-        self.rest = rest;
-        Some(one)
-    }
-}
+pub use crate::packet::PacketRun;
 
 /// An extraction error (LNK-061, LNK-062; docs/04-engines.md §5).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -231,8 +196,6 @@ pub struct FieldIn<'a> {
 pub enum ExtractorInput<'a> {
     /// A data field of the VC (LNK-060).
     DataField(FieldIn<'a>),
-    /// Replace the configuration between data units (LNK-003, GEN-061).
-    Reconfigure(PacketExtractorConfig),
 }
 
 /// An action of the `PacketExtractor` (API-057).
@@ -433,19 +396,17 @@ impl PacketExtractorHead {
         self.status.assembly.set(0);
     }
 
-    /// Replaces the configuration and resets the assembly buffer and sync state on `Reconfigure`;
-    /// returns any discard action.
-    const fn reconfigure(&mut self, config: PacketExtractorConfig) -> ExtractorActions {
+    /// Replaces the configuration and resets the assembly buffer and sync state; returns the
+    /// number of discarded octets.
+    const fn reconfigure(&mut self, config: PacketExtractorConfig) -> usize {
         self.config = config;
         let octets = self.fill;
         self.clear();
         self.sync = false;
         if octets > 0 {
             self.status.discarded_octets.add(octets);
-            ExtractorActions::one(ExtractorOutput::Discarded { octets })
-        } else {
-            Actions::new()
         }
+        octets
     }
 
     /// Processes a parsed data-field zone against `buf` and writes delivered packets to `out`.
@@ -774,8 +735,6 @@ impl<const M: usize> PacketExtractor<M> {
     ///   (`first_header_pointer` or `fhp_lvo_pointer`) for a pointer outside the zone, and the
     ///   header errors of AOS and USLP; `BufferTooSmall` if `out` is shorter than
     ///   `max_packet_len − 1` plus the zone (LNK-075).
-    /// - `Reconfigure`: `InvalidConfig` (`link_protocol`) for another protocol (LNK-003),
-    ///   `CapacityExceeded` as for [`new`](Self::new).
     pub fn step(
         &mut self,
         input: ExtractorInput<'_>,
@@ -796,16 +755,25 @@ impl<const M: usize> PacketExtractor<M> {
                     out.as_target(),
                 )
             }
-            ExtractorInput::Reconfigure(config) => {
-                self.head
-                    .config
-                    .protocol
-                    .protocol()
-                    .check_same(config.protocol.protocol())?;
-                Self::check_capacity(&config)?;
-                Ok(self.head.reconfigure(config))
-            }
         }
+    }
+
+    /// Replaces the configuration between data units, resetting the assembly buffer and sync state
+    /// and returning the number of discarded octets (LNK-003, GEN-061).
+    ///
+    /// On error, the engine is left unchanged (API-058).
+    ///
+    /// # Errors
+    /// - `InvalidConfig` (`link_protocol`) for another protocol (LNK-003).
+    /// - `CapacityExceeded` as for [`new`](Self::new).
+    pub fn reconfigure(&mut self, config: PacketExtractorConfig) -> Result<usize> {
+        self.head
+            .config
+            .protocol
+            .protocol()
+            .check_same(config.protocol.protocol())?;
+        Self::check_capacity(&config)?;
+        Ok(self.head.reconfigure(config))
     }
 }
 

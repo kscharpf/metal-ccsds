@@ -12,9 +12,8 @@
 
 use ccsds_sync::{
     ASM, AsmErrors, AsmSearch, BchDecodeMode, CLTU_FILL_OCTET, CltuConfig, CltuRandomize,
-    RandomizerSequence, SearchInput, StartSeqErrors, SyncConfig, SyncProtocol, attach_asm,
-    bch_decode, bch_encode, cltu_decode, cltu_encode, cltu_encoded_len, max_actions, randomize,
-    randomize_tc,
+    RandomizerSequence, StartSeqErrors, SyncConfig, SyncProtocol, attach_asm, bch_decode,
+    bch_encode, cltu_decode, cltu_encode, cltu_encoded_len, max_actions, randomize,
 };
 use ccsds_testkit::strategies::proptest::prelude::*;
 use ccsds_testkit::strategies::{self, octets};
@@ -89,9 +88,7 @@ fn search(config: SyncConfig, stream: &[u8], cuts: &[usize]) -> Vec<(Vec<u8>, us
         while at < to {
             let end = to.min(at + CHUNK);
             let mut out = [0_u8; Engine::MAX_OUT_LEN];
-            let actions = engine
-                .step(SearchInput::Chunk(&stream[at..end]), &mut out)
-                .unwrap();
+            let actions = engine.step(&stream[at..end], &mut out).unwrap();
             for a in actions.iter() {
                 got.push((
                     a.unit().slice(&out).unwrap().to_vec(),
@@ -215,8 +212,8 @@ proptest! {
     fn tc_randomizer_is_involution(data in octets(0..=300)) {
         // req: SYNC-025, VER-023
         let mut buf = data.clone();
-        randomize_tc(&mut buf);
-        randomize_tc(&mut buf);
+        randomize(RandomizerSequence::Tc, &mut buf);
+        randomize(RandomizerSequence::Tc, &mut buf);
         prop_assert_eq!(buf, data);
     }
 

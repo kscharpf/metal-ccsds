@@ -154,9 +154,6 @@ fn outputs(o: &ReassemblerOutput, area: &[u8]) -> Vec<Value> {
                 })
                 .collect()
         }
-        ReassemblerOutput::Discarded { octets } => {
-            vec![json!({"notify": {"kind": "Discarded", "octets": octets}})]
-        }
     }
 }
 
@@ -191,13 +188,13 @@ fn run_scenario(scenario: &ccsds_testkit::ResolvedScenario<'_>) -> Vec<String> {
             }
             "reconfigure" => {
                 // The current configuration is applied again (LNK-003).
-                let again = ReassemblerInput::Reconfigure(*engine.config());
-                engine
-                    .step(again, area.as_mut_slice())
-                    .unwrap()
-                    .iter()
-                    .flat_map(|o| outputs(o, &area))
-                    .collect()
+                let again = *engine.config();
+                let octets = engine.reconfigure(again).unwrap();
+                if octets > 0 {
+                    vec![json!({"notify": {"kind": "Discarded", "octets": octets}})]
+                } else {
+                    Vec::new()
+                }
             }
             "query" => {
                 let name = v["counter"].as_str().unwrap();

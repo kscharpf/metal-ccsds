@@ -241,10 +241,7 @@ fn tm(t: &mut Tally, policy: MuxPolicy) {
         mux.step(MuxInput::Offer(offer(v3, 36, None)), &mut out)
             .is_ok_and(|a| a.is_empty()),
     );
-    t.check(
-        mux.step(MuxInput::Reconfigure(config), &mut out)
-            .is_ok_and(|a| a.get(0) == Some(&MuxOutput::Discarded { octets: 36 })),
-    );
+    t.check(mux.reconfigure(config) == Ok(36));
     t.check(CHANNEL_MUX_MAX_ACTIONS == 2);
 }
 
@@ -483,7 +480,7 @@ fn access(t: &mut Tally) {
             t.check(g.step(AccessInput::Release, &mut out).is_ok_and(|a| {
                 matches!(a.get(0), Some(AccessOutput::DataField(f)) if f.pointer.is_none() && f.route.is_none())
             }));
-            t.check(g.step(AccessInput::Reconfigure(c), &mut out).is_ok());
+            t.check(g.reconfigure(c).is_ok());
             t.check(g.status().sdus_in.get() == 1 && g.status().fields_out.get() == 1);
         } else {
             t.check(false);
@@ -529,10 +526,7 @@ fn access(t: &mut Tally) {
     ));
     t.check(g.step(AccessInput::SubmitSdu(&[]), &mut out).is_err());
     t.check(g.step(AccessInput::SubmitSdu(&sdu), &mut out).is_ok());
-    t.check(
-        g.step(AccessInput::Reconfigure(c), &mut out)
-            .is_ok_and(|a| a.len() == 1),
-    );
+    t.check(g.reconfigure(c) == Ok(12));
     t.check(g.status().discarded_octets.get() == 12 && g.status().would_block.get() == 0);
     t.check(ACCESS_GENERATOR_MAX_ACTIONS == 1);
 }
@@ -601,10 +595,7 @@ fn bitstream(t: &mut Tally) {
         )
         .is_ok(),
     );
-    t.check(
-        g.step(BitstreamInput::Reconfigure(config), &mut out)
-            .is_ok_and(|a| a.get(0) == Some(&BitstreamOutput::Discarded { octets: 1 })),
-    );
+    t.check(g.reconfigure(config) == 1);
     let s = g.status();
     t.check(s.fields_out.get() == 3 && s.idle_fields.get() == 1 && s.refused.get() == 1);
     t.check(g.config() == &config && BITSTREAM_GENERATOR_MAX_ACTIONS == 1);

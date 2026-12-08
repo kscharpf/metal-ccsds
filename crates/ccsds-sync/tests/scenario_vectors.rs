@@ -9,9 +9,7 @@
 )]
 
 use ccsds_core::{Error, ErrorDetail};
-use ccsds_sync::{
-    AsmErrors, AsmSearch, SearchInput, SearchState, SyncConfig, SyncProtocol, max_actions,
-};
+use ccsds_sync::{AsmErrors, AsmSearch, SearchState, SyncConfig, SyncProtocol, max_actions};
 use ccsds_testkit::model::ResolvedScenario;
 use ccsds_testkit::{ScenarioFile, VectorFile, hex};
 use serde_json::{Map, Value, json};
@@ -82,7 +80,7 @@ fn run_scenario<const F: usize, const C: usize, const A: usize>(
             let len = chunk.get("out_len").map_or(area.len(), |n| {
                 usize::try_from(n.as_u64().unwrap()).unwrap()
             });
-            match engine.step(SearchInput::Chunk(&data), &mut area[..len]) {
+            match engine.step(&data, &mut area[..len]) {
                 Ok(actions) => actions
                     .iter()
                     .map(|a| {
@@ -96,10 +94,7 @@ fn run_scenario<const F: usize, const C: usize, const A: usize>(
                 Err(e) => vec![error_output(&e)],
             }
         } else if step.input.contains_key("reset") {
-            let actions = engine
-                .step(SearchInput::Reset { config: None }, area.as_mut_slice())
-                .unwrap();
-            assert!(actions.is_empty());
+            engine.reset(None).unwrap();
             Vec::new()
         } else if let Some(q) = step.input.get("query") {
             let name = q["counter"].as_str().unwrap();

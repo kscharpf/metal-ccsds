@@ -208,41 +208,40 @@ fn tc(t: &mut Tally) {
             return;
         };
         for o in actions.iter() {
-            if let SegmenterOutput::Fdu(f) = o {
-                t.check(
-                    f.handle == handle
-                        && Into::<u8>::into(f.vc) == 1
-                        && f.qos == Qos::SequenceControlled,
-                );
-                t.check(matches!(
-                    f.framing,
-                    Framing::Whole | Framing::First | Framing::Continuing | Framing::Last
-                ));
-                let data = f.fdu.slice(&out).unwrap_or_default();
-                let input = ReassemblerInput::Fdu(FduIn {
-                    vc,
-                    map: 0,
-                    gap: false,
-                    data,
-                });
-                let Ok(got) = reas.step(input, &mut area) else {
-                    t.check(false);
-                    return;
-                };
-                for r in got.iter() {
-                    match *r {
-                        ReassemblerOutput::Sdu { sdu, .. } => {
-                            t.check(sdu.slice(&area).is_some_and(|s| s.len() == 20));
-                            delivered = delivered.saturating_add(1);
-                        }
-                        ReassemblerOutput::Packets { run, count, .. } => {
-                            let n = PacketRun::new(run, &area).map_or(0, Iterator::count);
-                            t.check(n == count && count == 2);
-                            delivered = delivered.saturating_add(1);
-                        }
-                        ReassemblerOutput::Event { .. }
-                        | ReassemblerOutput::StreamData { .. }
-                        | ReassemblerOutput::Discarded { .. } => t.check(false),
+            let SegmenterOutput::Fdu(f) = o;
+            t.check(
+                f.handle == handle
+                    && Into::<u8>::into(f.vc) == 1
+                    && f.qos == Qos::SequenceControlled,
+            );
+            t.check(matches!(
+                f.framing,
+                Framing::Whole | Framing::First | Framing::Continuing | Framing::Last
+            ));
+            let data = f.fdu.slice(&out).unwrap_or_default();
+            let input = ReassemblerInput::Fdu(FduIn {
+                vc,
+                map: 0,
+                gap: false,
+                data,
+            });
+            let Ok(got) = reas.step(input, &mut area) else {
+                t.check(false);
+                return;
+            };
+            for r in got.iter() {
+                match *r {
+                    ReassemblerOutput::Sdu { sdu, .. } => {
+                        t.check(sdu.slice(&area).is_some_and(|s| s.len() == 20));
+                        delivered = delivered.saturating_add(1);
+                    }
+                    ReassemblerOutput::Packets { run, count, .. } => {
+                        let n = PacketRun::new(run, &area).map_or(0, Iterator::count);
+                        t.check(n == count && count == 2);
+                        delivered = delivered.saturating_add(1);
+                    }
+                    ReassemblerOutput::Event { .. } | ReassemblerOutput::StreamData { .. } => {
+                        t.check(false);
                     }
                 }
             }
@@ -291,15 +290,9 @@ fn tc(t: &mut Tally) {
         )
         .is_ok(),
     );
-    t.check(
-        reas.step(ReassemblerInput::Reconfigure(rconfig), &mut area)
-            .is_ok_and(|a| a.get(0) == Some(&ReassemblerOutput::Discarded { octets: 2 })),
-    );
+    t.check(reas.reconfigure(rconfig) == Ok(2));
     t.check(reas.config() == &rconfig && reas.status().discarded_octets.get() == 2);
-    t.check(
-        seg.step(SegmenterInput::Reconfigure(config), now, &mut out)
-            .is_ok_and(|a| a.is_empty()),
-    );
+    t.check(seg.reconfigure(config) == Ok(0));
     t.check(seg.config() == &config);
     // A VC without a Segment Header: one implicit MAP 0, the packets and the SDU of the FDU.
     let Some(zero) = MapId::<6>::new(bb(0)) else {
@@ -521,10 +514,7 @@ fn uslp(t: &mut Tally) {
             return;
         };
         for o in actions.iter() {
-            let SegmenterOutput::Fdu(f) = o else {
-                t.check(false);
-                continue;
-            };
+            let SegmenterOutput::Fdu(f) = o;
             let Some(map) = f.map else {
                 t.check(false);
                 continue;
@@ -554,9 +544,9 @@ fn uslp(t: &mut Tally) {
                         t.check(data.slice(&area).is_some_and(|s| s.len() == 3) && !after_gap);
                         seen = seen.saturating_add(1);
                     }
-                    ReassemblerOutput::Event { .. }
-                    | ReassemblerOutput::Packets { .. }
-                    | ReassemblerOutput::Discarded { .. } => t.check(false),
+                    ReassemblerOutput::Event { .. } | ReassemblerOutput::Packets { .. } => {
+                        t.check(false);
+                    }
                 }
             }
         }
@@ -623,16 +613,10 @@ fn uslp(t: &mut Tally) {
     t.check(reas.status().gap_discards.get() == 1 && reas.status().unknown_maps.get() == 1);
     t.check(reas.status().sequence_violations.get() == 1 && reas.status().sdus_too_long.get() == 0);
     t.check(go(&mut reas, m1, false, tfdf(0b111, &[0; 7]), 8, &mut area).is_ok());
-    let mut tiny = [0u8; 2];
+    let tiny = [0u8; 2];
     t.check(go(&mut reas, m1, false, tfdf(0b111, &[1]), 2, &mut area).is_ok() && tiny.len() == 2);
-    t.check(
-        reas.step(ReassemblerInput::Reconfigure(rconfig), &mut tiny)
-            .is_ok(),
-    );
-    t.check(
-        seg.step(SegmenterInput::Reconfigure(config), at(2_000), &mut out)
-            .is_ok_and(|a| a.is_empty()),
-    );
+    t.check(reas.reconfigure(rconfig).is_ok());
+    t.check(seg.reconfigure(config) == Ok(0));
 }
 
 /// The `CltuPacker` for TC and USLP.
@@ -750,10 +734,7 @@ fn cltu(t: &mut Tally) {
     t.check(r.is_ok_and(
         |a| matches!(a.get(0), Some(CltuOutput::DataUnit(u)) if u.truncated && u.frames == 1),
     ));
-    t.check(
-        up.step(CltuInput::Reconfigure(uslp), &mut out)
-            .is_ok_and(|a| a.get(0) == Some(&CltuOutput::Discarded { octets: 8 })),
-    );
+    t.check(up.reconfigure(uslp) == Ok(8));
     let s = up.status();
     t.check(s.frames_in.get() == 2 && s.units_out.get() == 1 && s.discarded_octets.get() == 8);
     t.check(s.pending.current() == 0 && s.refused.get() == 0 && up.config() == &uslp);

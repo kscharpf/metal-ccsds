@@ -11,9 +11,9 @@
 use metal_ccsds::core::Result;
 use metal_ccsds::core::ids::VcId;
 use metal_ccsds::link::bitstream::{
-    BITSTREAM_GENERATOR_MAX_ACTIONS, BitstreamActions, BitstreamGenerator,
-    BitstreamGeneratorBuffers, BitstreamGeneratorConfig, BitstreamGeneratorHead, BitstreamInput,
-    BitstreamOutput, BitstreamStatus,
+    BITSTREAM_GENERATOR_MAX_ACTIONS, BitstreamGenerator, BitstreamGeneratorBuffers,
+    BitstreamGeneratorConfig, BitstreamGeneratorHead, BitstreamInput, BitstreamOutput,
+    BitstreamStatus,
 };
 
 use super::common::{fill_actions, range};
@@ -179,11 +179,6 @@ fn bg_action(output: &BitstreamOutput) -> ccsds_bitstream_generator_action_t {
             pointer: f.pointer.to_raw(),
             octets: 0,
         },
-        BitstreamOutput::Discarded { octets } => ccsds_bitstream_generator_action_t {
-            kind: CCSDS_BITSTREAM_GENERATOR_ACTION_DISCARDED,
-            octets: *octets,
-            ..ccsds_bitstream_generator_action_t::default()
-        },
     }
 }
 
@@ -193,7 +188,7 @@ fn bg_run(
     input: &ccsds_bitstream_generator_input_t,
     data: &[u8],
     area: &mut crate::abi::UninitBuf<'_>,
-) -> Result<BitstreamActions> {
+) -> Result<ccsds_bitstream_generator_actions_t> {
     let input = match parse::<ccsds_bitstream_generator_input>(input.kind)? {
         ccsds_bitstream_generator_input::CCSDS_BITSTREAM_GENERATOR_INPUT_SUBMIT_BITS => {
             BitstreamInput::SubmitBits {
@@ -205,10 +200,25 @@ fn bg_run(
             BitstreamInput::Release
         }
         ccsds_bitstream_generator_input::CCSDS_BITSTREAM_GENERATOR_INPUT_RECONFIGURE => {
-            BitstreamInput::Reconfigure(bg_config(&input.config)?)
+            let octets = engine.reconfigure(bg_config(&input.config)?);
+            let mut result = ccsds_bitstream_generator_actions_t::default();
+            if octets > 0
+                && let Some(slot) = result.items.first_mut()
+            {
+                result.count = 1;
+                *slot = ccsds_bitstream_generator_action_t {
+                    kind: CCSDS_BITSTREAM_GENERATOR_ACTION_DISCARDED,
+                    octets,
+                    ..ccsds_bitstream_generator_action_t::default()
+                };
+            }
+            return Ok(result);
         }
     };
-    engine.step(input, area)
+    let list = engine.step(input, area)?;
+    let mut result = ccsds_bitstream_generator_actions_t::default();
+    result.count = fill_actions(&list, &mut result.items, bg_action);
+    Ok(result)
 }
 
 fn bg_status(engine: &BitstreamGeneratorState) -> ccsds_bitstream_generator_status_t {
@@ -279,9 +289,7 @@ impl handle::Step for ccsds_bitstream_generator_t {
         area: &mut crate::abi::UninitBuf<'_>,
         actions: Out<'_, ccsds_bitstream_generator_actions_t>,
     ) -> Result<()> {
-        let list = bg_run(engine, input, data, area)?;
-        let mut result = ccsds_bitstream_generator_actions_t::default();
-        result.count = fill_actions(&list, &mut result.items, bg_action);
+        let result = bg_run(engine, input, data, area)?;
         actions.set(result);
         Ok(())
     }

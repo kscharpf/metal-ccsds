@@ -181,7 +181,10 @@ fn walk(
             },
             _ => {
                 let len = u.int_in_range(20..=F + 8)?;
-                MuxInput::Reconfigure(fresh(policy(u)?, len))
+                if let Err(e) = mux.reconfigure(fresh(policy(u)?, len)) {
+                    assert_ne!(e.kind(), ErrorKind::InternalError);
+                }
+                continue;
             }
         };
         match mux.step(input, &mut out) {

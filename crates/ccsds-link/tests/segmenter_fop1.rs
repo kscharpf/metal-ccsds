@@ -85,7 +85,7 @@ impl<P: Fop1Format> Link<P> {
     /// Steps FOP-1 and returns the frame it transmits, if any.
     fn step<'a>(&mut self, input: Fop1Input<'a, P::Fdu<'a>>) -> Option<(FrameKind, Vec<u8>)> {
         let mut out = [0_u8; F];
-        let actions = self.fop.decide(input, NOW, &mut out).unwrap().commit();
+        let actions = self.fop.step(input, NOW, &mut out).unwrap();
         actions.iter().find_map(|a| {
             if let Fop1Output::Transmit { kind, frame, .. } = a {
                 Some((*kind, frame.slice(&out).unwrap().to_vec()))

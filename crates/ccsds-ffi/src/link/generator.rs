@@ -261,7 +261,19 @@ fn pg_run(
             GeneratorInput::Timeout
         }
         ccsds_packet_generator_input::CCSDS_PACKET_GENERATOR_INPUT_RECONFIGURE => {
-            GeneratorInput::Reconfigure(pg_config(&input.config)?)
+            let octets = engine.reconfigure(pg_config(&input.config)?)?;
+            let mut result = ccsds_packet_generator_actions_t::default();
+            if octets > 0
+                && let Some(slot) = result.items.first_mut()
+            {
+                result.count = 1;
+                *slot = ccsds_packet_generator_action_t {
+                    kind: CCSDS_PACKET_GENERATOR_ACTION_DISCARDED,
+                    octets,
+                    ..ccsds_packet_generator_action_t::default()
+                };
+            }
+            return Ok(result);
         }
     };
     let list = engine.step(input, now, area)?;
@@ -290,11 +302,6 @@ fn pg_action(output: &GeneratorOutput) -> ccsds_packet_generator_action_t {
                 octets: 0,
             }
         }
-        GeneratorOutput::Discarded { octets } => ccsds_packet_generator_action_t {
-            kind: CCSDS_PACKET_GENERATOR_ACTION_DISCARDED,
-            octets: *octets,
-            ..ccsds_packet_generator_action_t::default()
-        },
     }
 }
 

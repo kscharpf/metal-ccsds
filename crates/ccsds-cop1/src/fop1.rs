@@ -4,17 +4,12 @@
 //! entry, the three Out flags, the timer T1, the `Transmission_Count`, `Suspend_State`, and the
 //! managed parameters (232.1 §5.1, §7.2), in its [`Fop1Head`], and the octets of the master
 //! copies of the Type-AD and Type-BC frames and of the queued FDU, in the [`Fop1Store`] it owns.
-//! The step of API-057 is the pair [`Fop1::decide`] and [`Fop1Decision::commit`] (API-058,
-//! RS-022), because copying the master copies for every input is too costly (OI-45): `decide`
-//! reads the engine (the head and the store), one [`Fop1Input`], and `now`, and returns a
-//! [`Fop1Decision`] with the [`Fop1Actions`] of the cell of Table 5-1 ([`FOP1_TABLE`]), in the
-//! order the cell lists them, and the change to the head. The decision holds the exclusive
-//! borrow of the engine until it is committed or dropped, so the engine takes no other input in
-//! between, and the decision can be committed to no other engine; `commit` applies it in place
-//! and cannot fail. The engine owns its store, so no `decide` or `commit` takes a store of
-//! another engine (RS-021). The transition reads the table with an exhaustive `match` and no
-//! wildcard arm (COP-003, RS-021); an error of `decide` leaves the state unchanged, and so does
-//! a decision that is dropped (API-058).
+//! The step of API-057 is [`Fop1::step`] (or [`Fop1::step_with`] for zero-move callers)
+//! (API-058, RS-022). Internally it stages the transition against a small draft of the head
+//! without copying the master copies in the store (OI-45), and applies the change in place only
+//! once every check and frame encode succeeds; an error leaves the engine unchanged (API-058).
+//! The transition reads Table 5-1 ([`FOP1_TABLE`]) with an exhaustive `match` and no wildcard
+//! arm (COP-003, RS-021).
 //!
 //! # Events and inputs
 //!
@@ -29,7 +24,7 @@
 //! | E41–E46 | [`Fop1Input::TransmitDone`] |
 //!
 //! A CLCW for another Virtual Channel is refused with `UnknownChannel` and changes nothing: it is
-//! a routing error, not a COP-1 event (cop1.md §2.2). [`Fop1::decide_event`] decides the cell of a
+//! a routing error, not a COP-1 event (cop1.md §2.2). [`Fop1::step_event`] steps the cell of a
 //! given event without classifying an input; it is the table function the conformance vectors
 //! address for the cells no input reaches (COP-005, API-058).
 //!
@@ -137,7 +132,7 @@ const fn weight(action: Fop1Action, q: usize) -> usize {
     }
 }
 
-/// The most actions one [`Fop1::decide`] can produce with a `Sent_Queue` of `sent_queue` frames,
+/// The most actions one [`Fop1::step`] can produce with a `Sent_Queue` of `sent_queue` frames,
 /// derived from the action lists of Table 5-1 (232.1 §5.3; COP-006, API-057).
 #[expect(
     clippy::indexing_slicing,
@@ -757,7 +752,7 @@ enum FduSource {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 enum Origin<M> {
     Base(usize),
-    /// A Type-AD frame that a decision builds, and that [`Fop1Decision::commit`] encodes into its
+    /// A Type-AD frame that a step builds, and that the internal commit encodes into its
     /// place.
     FreshAd(FduSource, M),
     FreshBc(ControlCommand),
@@ -942,10 +937,9 @@ struct Core<const Q: usize, M> {
 /// - `N`, the most actions one input returns, at least [`fop1_max_actions(Q)`](fop1_max_actions) (COP-006).
 ///
 /// The engine owns its octets: the [`Fop1Head`], everything small, and the [`Fop1Store`], the
-/// master copies and the `Wait_Queue` FDU, the only large part of the state. An input is decided
-/// without copying them ([`decide`](Self::decide)) and then applied in place
-/// ([`Fop1Decision::commit`]). No `decide` or `commit` takes a store, so no input is decided
-/// or committed with the store of another engine (RS-021, RS-022).
+/// master copies and the `Wait_Queue` FDU, the only large part of the state. [`step`](Self::step)
+/// stages the transition on a small draft without copying the store and commits in place once
+/// every check succeeds (API-058, RS-022).
 ///
 /// The layout is `repr(C)`, the head and then the store, and [`HEAD_OFFSET`](Self::HEAD_OFFSET)
 /// and [`BUFFERS_OFFSET`](Self::BUFFERS_OFFSET) are the offsets of the two: a caller that places an
@@ -1020,105 +1014,10 @@ struct Base<'b, const Q: usize, const F: usize, P: Fop1Format> {
 /// The actions one input of [`Fop1`] returns, at most `N` (COP-006, API-060).
 pub type Fop1Actions<const N: usize> = Actions<Fop1Output, N>;
 
-/// What [`Fop1::decide`] found for one input: the actions of the cell and the change it makes
-/// to the state, to be applied by [`commit`](Self::commit) (API-058, RS-022).
-///
-/// It holds the exclusive borrow of the [`Fop1`] that `decide` was called on, so the engine
-/// takes no other input while the decision is live, and the decision can be committed to
-/// nothing else: committing it to another engine, or after the engine has taken another input,
-/// does not compile (RS-021, RS-022, API-058; the examples below). The engine owns its store,
-/// so the decision cannot be made or committed with the store of another engine either.
-///
-/// It holds the small part of the next state and the entries of the `Sent_Queue` by reference
-/// to the engine's master copies, not the octets of the master copies. It borrows the FDU of
-/// the input, which [`commit`](Self::commit) copies to the `Wait_Queue` or into a new master
-/// copy. `Q`, `F`, and `N` are those of the [`Fop1`] that made it (`N`: the most actions, the
-/// capacity of [`Fop1Actions`]). There are two lifetimes: `'e` of the borrow of the engine,
-/// which the decision cannot outlive, and `'a` of the FDU of the input, so that an input that
-/// ends before the decision is committed is still no reason to shorten the borrow of the
-/// engine.
-///
-/// The decision is built apart from the engine, which `decide` only reads, so an input that
-/// fails drops the decision and leaves the engine as it was, and so does a decision that is
-/// dropped without a commit (API-058). A decision is not `Clone`, and [`commit`](Self::commit)
-/// takes it by value, so it is applied at most once.
-///
-/// Another engine: `commit` takes no engine, so a decision is not committed to one other than
-/// the one it borrows (RS-021, RS-022, API-058).
-///
-/// ```compile_fail,E0061
-/// use ccsds_cop1::{Fop1, Fop1Config, Fop1Input, fop1_max_actions};
-/// use ccsds_core::time::Instant;
-///
-/// const Q: usize = 4;
-/// const F: usize = 64;
-/// const N: usize = fop1_max_actions(Q);
-/// fn other(ca: Fop1Config, cb: Fop1Config, input: Fop1Input<'_>) {
-///     let mut a = Fop1::<Q, F, N>::new(ca).unwrap();
-///     let mut b = Fop1::<Q, F, N>::new(cb).unwrap();
-///     let mut out = [0u8; F];
-///     let decision = a.decide(input, Instant::from_micros(0), &mut out).unwrap();
-///     let _ = decision.commit(&mut b);
-/// }
-/// ```
-///
-/// After the engine's state changed: the decision borrows the engine until its commit, so a
-/// second input cannot reach the engine in between (RS-021, RS-022, API-058).
-///
-/// ```compile_fail,E0499
-/// use ccsds_cop1::{Fop1, Fop1Config, Fop1Input, fop1_max_actions};
-/// use ccsds_core::time::Instant;
-///
-/// const Q: usize = 4;
-/// const F: usize = 64;
-/// const N: usize = fop1_max_actions(Q);
-/// fn stale(config: Fop1Config, a: Fop1Input<'_>, b: Fop1Input<'_>) {
-///     let mut fop = Fop1::<Q, F, N>::new(config).unwrap();
-///     let mut out = [0u8; F];
-///     let old = fop.decide(a, Instant::from_micros(0), &mut out).unwrap();
-///     let _ = fop.decide(b, Instant::from_micros(1), &mut out).unwrap().commit();
-///     let _ = old.commit();
-/// }
-/// ```
-///
-/// A store that is not the engine's: `decide` takes no store, so there is none to give it
-/// (RS-021, RS-022, API-058).
-///
-/// ```compile_fail,E0061
-/// use ccsds_cop1::{Fop1, Fop1Config, Fop1Input, Fop1Store, fop1_max_actions};
-/// use ccsds_core::time::Instant;
-///
-/// const Q: usize = 4;
-/// const F: usize = 64;
-/// const N: usize = fop1_max_actions(Q);
-/// fn foreign(config: Fop1Config, input: Fop1Input<'_>) {
-///     let mut fop = Fop1::<Q, F, N>::new(config).unwrap();
-///     let mut store = Fop1Store::<Q, F>::new();
-///     let mut out = [0u8; F];
-///     let _ = fop.decide(&mut store, input, Instant::from_micros(0), &mut out);
-/// }
-/// ```
-///
-/// The decision does not outlive the engine it borrows (RS-021, RS-022, API-058).
-///
-/// ```compile_fail,E0505
-/// use ccsds_cop1::{Fop1, Fop1Config, Fop1Input, fop1_max_actions};
-/// use ccsds_core::time::Instant;
-///
-/// const Q: usize = 4;
-/// const F: usize = 64;
-/// const N: usize = fop1_max_actions(Q);
-/// fn outlives(config: Fop1Config, input: Fop1Input<'_>) {
-///     let mut fop = Fop1::<Q, F, N>::new(config).unwrap();
-///     let mut out = [0u8; F];
-///     let decision = fop.decide(input, Instant::from_micros(0), &mut out).unwrap();
-///     drop(fop);
-///     let _ = decision.commit();
-/// }
-/// ```
-#[must_use]
+/// Internal staged transition for one input, borrowing the [`Fop1`] until applied in place
+/// (API-058, RS-022).
 #[derive(Debug)]
-pub struct Fop1Decision<
+struct Fop1Decision<
     'e,
     'a,
     const Q: usize,
@@ -1131,7 +1030,7 @@ pub struct Fop1Decision<
 }
 
 /// The result of the cell, apart from the engine: the small state it leads to, its actions, and
-/// the FDU of the input. [`Fop1Decision`] adds the borrow that makes it applicable.
+/// the FDU of the input. `Fop1Decision` adds the borrow that makes it applicable.
 #[derive(Debug)]
 struct Draft<'a, const Q: usize, const F: usize, const N: usize, P: Fop1Format> {
     core: Core<Q, P::FduMeta>,
@@ -1225,7 +1124,7 @@ impl<const Q: usize, const F: usize, const N: usize, P: Fop1Format> Fop1<Q, F, N
     /// hidden offsets ([`HEAD_OFFSET`](Self::HEAD_OFFSET),
     /// [`BUFFERS_OFFSET`](Self::BUFFERS_OFFSET); CABI-040).
     ///
-    /// [`decide`](Self::decide) takes `&mut self`, so an engine that is to be driven sits in a
+    /// [`step`](Self::step) takes `&mut self`, so an engine that is to be driven sits in a
     /// cell with a `const` constructor, which gives the `&mut` with no `unsafe` in the caller:
     /// `critical_section::Mutex<RefCell<_>>` or `static_cell::ConstStaticCell` in `no_std`,
     /// `std::sync::Mutex` in the example below. This crate depends on none of them.
@@ -1267,7 +1166,7 @@ impl<const Q: usize, const F: usize, const N: usize, P: Fop1Format> Fop1<Q, F, N
     /// };
     ///
     /// // Built when the program is: the store is data of the program, not stack. The `Mutex`
-    /// // gives the `&mut` that `decide` needs.
+    /// // gives the `&mut` that `step` needs.
     /// static ENGINE: Mutex<Fop1<Q, F, N>> = Mutex::new(match Fop1::new(CONFIG) {
     ///     Ok(engine) => engine,
     ///     Err(_) => panic!("the configuration is valid"),
@@ -1281,7 +1180,7 @@ impl<const Q: usize, const F: usize, const N: usize, P: Fop1Format> Fop1<Q, F, N
     ///     directive: Directive::InitiateAdWithoutClcwCheck,
     /// };
     /// let mut out = [0u8; F];
-    /// engine.decide(input, Instant::from_micros(0), &mut out)?.commit();
+    /// engine.step(input, Instant::from_micros(0), &mut out)?;
     /// assert_eq!(engine.state(), Fop1State::Active);
     /// # Ok::<(), ccsds_core::Error>(())
     /// ```
@@ -1425,13 +1324,10 @@ impl<const Q: usize, const F: usize, const N: usize, P: Fop1Format> Fop1<Q, F, N
         self.head.core.deadline
     }
 
-    /// Decides `input` (API-058, RS-022): classifies it into its event, applies the cell of
-    /// Table 5-1 to a copy of the small part of the state, and returns the actions of the cell,
-    /// in the order of the cell, with the change to make (COP-001, COP-006). The state is not
-    /// touched, and the master copies are not copied: [`Fop1Decision::commit`] applies the
-    /// decision in place. The decision holds the exclusive borrow of the engine until it is
-    /// committed or dropped, so no other input reaches the engine in between; dropping it
-    /// changes nothing (RS-021). The store is the engine's own: there is none to pass.
+    /// Steps `input` (API-057, API-058, RS-022): classifies it into its event, executes the cell
+    /// of Table 5-1 against a small draft of the head without copying the master copies in the
+    /// store, and commits the change in place before returning the cell's actions in order
+    /// (COP-001, COP-006, COP-011).
     ///
     /// A frame to transmit goes to `out` from offset 0 (API-061); nothing else is written.
     ///
@@ -1447,21 +1343,22 @@ impl<const Q: usize, const F: usize, const N: usize, P: Fop1Format> Fop1<Q, F, N
     ///   (API-061).
     ///
     /// An error leaves the state unchanged and produces no action (API-058).
-    pub fn decide<'e, 'a>(
-        &'e mut self,
-        input: Fop1Input<'a, P::Fdu<'a>>,
+    pub fn step(
+        &mut self,
+        input: Fop1Input<'_, P::Fdu<'_>>,
         now: Instant,
         out: &mut (impl ccsds_core::OutputBuffer + ?Sized),
-    ) -> Result<Fop1Decision<'e, 'a, Q, F, N, P>> {
-        self.decide_inner(input, now, out.as_target())
+    ) -> Result<Fop1Actions<N>> {
+        let decision = self.decide_inner(input, now, out.as_target())?;
+        Ok(decision.commit())
     }
 
-    /// Decides and commits one input in place, passing the resulting actions by reference to `f`
-    /// without moving [`Fop1Decision`] or [`Fop1Actions`] across stack frames (232.1 §5.3,
-    /// Table 5-1; COP-005, COP-011, API-058, VER-011).
+    /// Steps one input in place, passing the resulting actions by reference to `f` without moving
+    /// [`Fop1Actions`] across stack frames (232.1 §5.3, Table 5-1; COP-005, COP-011, API-058,
+    /// VER-011).
     ///
     /// # Errors
-    /// As [`decide`](Self::decide). On an error, `f` is not called and the engine is unchanged.
+    /// As [`step`](Self::step). On an error, `f` is not called and the engine is unchanged.
     pub fn step_with<R>(
         &mut self,
         input: Fop1Input<'_, P::Fdu<'_>>,
@@ -1495,25 +1392,26 @@ impl<const Q: usize, const F: usize, const N: usize, P: Fop1Format> Fop1<Q, F, N
         Ok(decision)
     }
 
-    /// Decides the cell of `event` in the current state with the parameters of `input` (the
-    /// handle, the FDU, the directive, N(R)), without classifying it (COP-005, API-058).
+    /// Steps the cell of `event` in the current state with the parameters of `input` (the handle,
+    /// the FDU, the directive, N(R)), without classifying it (COP-005, API-058).
     ///
     /// This is the table function the conformance vectors and the cell checks address for the
-    /// cells that no input reaches; [`decide`](Self::decide) is the same function after the
+    /// cells that no input reaches; [`step`](Self::step) is the same function after the
     /// classification.
     ///
     /// # Errors
-    /// As [`decide`](Self::decide), and `InvalidState` when `input` lacks what the cell of
-    /// `event` needs: its directive, its handle, or a Set V(R) directive for E27.
+    /// As [`step`](Self::step), and `InvalidState` when `input` lacks what the cell of `event`
+    /// needs: its directive, its handle, or a Set V(R) directive for E27.
     #[doc(hidden)]
-    pub fn decide_event<'e, 'a>(
-        &'e mut self,
+    pub fn step_event(
+        &mut self,
         event: Fop1Event,
-        input: Fop1Input<'a, P::Fdu<'a>>,
+        input: Fop1Input<'_, P::Fdu<'_>>,
         now: Instant,
         out: &mut (impl ccsds_core::OutputBuffer + ?Sized),
-    ) -> Result<Fop1Decision<'e, 'a, Q, F, N, P>> {
-        self.decide_event_inner(event, input, now, out.as_target())
+    ) -> Result<Fop1Actions<N>> {
+        let decision = self.decide_event_inner(event, input, now, out.as_target())?;
+        Ok(decision.commit())
     }
 
     fn decide_event_inner<'e, 'a, B: ccsds_core::OutputBuffer + ?Sized>(
@@ -1636,16 +1534,6 @@ impl<'a, const Q: usize, const F: usize, const N: usize, P: Fop1Format> Draft<'a
         }
         self.core.state = next;
         Ok(())
-    }
-}
-
-impl<const Q: usize, const F: usize, const N: usize, P: Fop1Format>
-    Fop1Decision<'_, '_, Q, F, N, P>
-{
-    /// The actions of the input, in the order of the cell (API-057).
-    #[must_use]
-    pub const fn actions(&self) -> &Fop1Actions<N> {
-        &self.draft.actions
     }
 }
 
@@ -1824,9 +1712,8 @@ mod tests {
         let mut out = [0u8; F];
         let mut next = f.clone();
         let actions = next
-            .decide(input, Instant::from_micros(at), &mut out)
-            .unwrap()
-            .commit();
+            .step(input, Instant::from_micros(at), &mut out)
+            .unwrap();
         (next, actions.iter().copied().collect())
     }
 
@@ -1841,9 +1728,8 @@ mod tests {
         let mut out = [0u8; F];
         let mut next = f.clone();
         let _actions = next
-            .decide_event(event, input, Instant::from_micros(0), &mut out)
-            .map_err(|e| e.kind())?
-            .commit();
+            .step_event(event, input, Instant::from_micros(0), &mut out)
+            .map_err(|e| e.kind())?;
         Ok(next)
     }
 
@@ -1859,10 +1745,7 @@ mod tests {
     /// The frames an input transmits, as (N(S), retransmission, octets).
     fn frames_of(f: &mut Engine, input: Fop1Input<'_>, at: u64) -> Vec<(u8, bool, Vec<u8>)> {
         let mut out = [0u8; F];
-        let decision = f.decide(input, Instant::from_micros(at), &mut out).unwrap();
-        let listed: Vec<Fop1Output> = decision.actions().iter().copied().collect();
-        let committed: Vec<Fop1Output> = decision.commit().iter().copied().collect();
-        assert_eq!(listed, committed);
+        let committed = f.step(input, Instant::from_micros(at), &mut out).unwrap();
         committed
             .iter()
             .filter_map(|o| {
@@ -1903,7 +1786,7 @@ mod tests {
         let before = f.clone();
         let mut out = [0u8; F];
         let _decision = f
-            .decide(request(0), Instant::from_micros(1), &mut out)
+            .decide_inner(request(0), Instant::from_micros(1), &mut out)
             .unwrap();
         assert_eq!(f, before);
         let first = frames_of(&mut f, request(0), 1);
@@ -1961,7 +1844,7 @@ mod tests {
         // the cell has already changed its copy of the state.
         let mut tiny = [0u8; 2];
         let e = f
-            .decide(
+            .step(
                 clcw(false, false, true, 0),
                 Instant::from_micros(2),
                 &mut tiny,
@@ -1970,7 +1853,7 @@ mod tests {
         assert_eq!(e.kind(), ErrorKind::BufferTooSmall);
         assert_eq!(f, before);
         let e = f
-            .decide_event(
+            .step_event(
                 Fop1Event::E31,
                 Fop1Input::Timeout,
                 Instant::from_micros(2),
@@ -2178,7 +2061,7 @@ mod tests {
         }
         .octet();
         assert_eq!(
-            f.decide(
+            f.step(
                 Fop1Input::RequestAd {
                     handle: 2,
                     fdu: &[hdr0],
@@ -2198,7 +2081,7 @@ mod tests {
         }
         .octet();
         let err = f
-            .decide(
+            .step(
                 Fop1Input::RequestAd {
                     handle: 3,
                     fdu: &[hdr2, 0xAA],
@@ -2220,7 +2103,7 @@ mod tests {
         .octet();
         let fdu0 = [hdr0, 0xDE, 0xAD];
         let actions = f
-            .decide(
+            .step(
                 Fop1Input::RequestAd {
                     handle: 4,
                     fdu: &fdu0,
@@ -2228,8 +2111,7 @@ mod tests {
                 Instant::from_micros(2),
                 &mut area,
             )
-            .unwrap()
-            .commit();
+            .unwrap();
         let range = actions
             .iter()
             .find_map(|a| {
@@ -2245,7 +2127,7 @@ mod tests {
 
         let fdu1 = [hdr1, 0xBE, 0xEF];
         let actions = f
-            .decide(
+            .step(
                 Fop1Input::RequestBd {
                     handle: 5,
                     fdu: &fdu1,
@@ -2253,8 +2135,7 @@ mod tests {
                 Instant::from_micros(3),
                 &mut area,
             )
-            .unwrap()
-            .commit();
+            .unwrap();
         let range = actions
             .iter()
             .find_map(|a| {
@@ -2404,7 +2285,7 @@ mod tests {
         );
         let mut area = [0u8; F];
         let actions = f
-            .decide(
+            .step(
                 Fop1Input::Clcw(Clcw {
                     status: ccsds_tc::ClcwStatus::new(0).unwrap(),
                     cop_in_effect: ccsds_tc::CopInEffect::COP_1,
@@ -2420,8 +2301,7 @@ mod tests {
                 Instant::from_micros(2),
                 &mut area,
             )
-            .unwrap()
-            .commit();
+            .unwrap();
         assert_eq!((f.state(), actions.len()), (Fop1State::Active, 1));
         for fixed_rule in [
             TfdzRule::PacketsSpanningFrames(FirstHeaderPointer::from_raw(0)),
@@ -2429,7 +2309,7 @@ mod tests {
             TfdzRule::SduContinuation(LastValidOctet::from_raw(0)),
         ] {
             let err = f
-                .decide(
+                .step(
                     Fop1Input::RequestAd {
                         handle: 9,
                         fdu: UslpFdu::new(
@@ -2448,7 +2328,7 @@ mod tests {
             assert_eq!(err.field(), Some(field::TFDZ_CONSTRUCTION_RULE));
         }
         let err = f
-            .decide(
+            .step(
                 Fop1Input::RequestAd {
                     handle: 10,
                     fdu: UslpFdu::new(
@@ -2466,7 +2346,7 @@ mod tests {
             .unwrap_err();
         assert_eq!(err.field(), Some(field::UPID));
         let err = f
-            .decide(
+            .step(
                 Fop1Input::RequestAd {
                     handle: 11,
                     fdu: UslpFdu::new(UslpMapId::new(9).unwrap(), tfdf, &FDU),
@@ -2587,7 +2467,7 @@ mod tests {
             fdu: &[],
         };
         assert_eq!(
-            f.decide(empty, now, &mut out).unwrap_err().kind(),
+            f.step(empty, now, &mut out).unwrap_err().kind(),
             ErrorKind::InvalidField
         );
         let long = [0u8; F];
@@ -2596,11 +2476,11 @@ mod tests {
             fdu: &long,
         };
         assert_eq!(
-            f.decide(long, now, &mut out).unwrap_err().kind(),
+            f.step(long, now, &mut out).unwrap_err().kind(),
             ErrorKind::OutOfRange
         );
         assert_eq!(
-            f.decide_event(Fop1Event::E21, long, now, &mut out)
+            f.step_event(Fop1Event::E21, long, now, &mut out)
                 .unwrap_err()
                 .kind(),
             ErrorKind::OutOfRange
@@ -2611,7 +2491,7 @@ mod tests {
         };
         let mut tiny = [0u8; 4];
         assert_eq!(
-            f.decide(request, now, &mut tiny).unwrap_err().kind(),
+            f.step(request, now, &mut tiny).unwrap_err().kind(),
             ErrorKind::BufferTooSmall
         );
         // A Timeout with no timer, or before the deadline, changes nothing (API-053).
@@ -2820,7 +2700,7 @@ mod tests {
         other.cop_in_effect = CopInEffect::COP_1;
         let mut out = [0u8; F];
         assert_eq!(
-            a.decide(Fop1Input::Clcw(other), Instant::from_micros(1), &mut out)
+            a.step(Fop1Input::Clcw(other), Instant::from_micros(1), &mut out)
                 .unwrap_err()
                 .kind(),
             ErrorKind::UnknownChannel
@@ -3297,7 +3177,7 @@ mod tests {
         let mut out = [0u8; F];
         let now = Instant::from_micros(100);
         g.try_update(|e| {
-            let d = e.decide(
+            let _a1 = e.step(
                 Fop1Input::Directive {
                     handle: 1,
                     directive: Directive::InitiateAdWithoutClcwCheck,
@@ -3305,8 +3185,7 @@ mod tests {
                 now,
                 &mut out,
             )?;
-            let _a1 = d.commit();
-            let d2 = e.decide(
+            let _a2 = e.step(
                 Fop1Input::RequestAd {
                     handle: 2,
                     fdu: &[0xAA, 0xBB],
@@ -3314,8 +3193,7 @@ mod tests {
                 now,
                 &mut out,
             )?;
-            let _a2 = d2.commit();
-            let d3 = e.decide(
+            let _a3 = e.step(
                 Fop1Input::RequestAd {
                     handle: 3,
                     fdu: &[0xCC, 0xDD],
@@ -3323,7 +3201,6 @@ mod tests {
                 now,
                 &mut out,
             )?;
-            let _a3 = d3.commit();
             Ok(())
         })
         .unwrap();
@@ -3506,7 +3383,7 @@ mod tests {
             upid: Upid::OctetStream,
         };
         let _a1 = f
-            .decide(
+            .step(
                 Fop1Input::Directive {
                     handle: 1,
                     directive: Directive::InitiateAdWithoutClcwCheck,
@@ -3514,11 +3391,10 @@ mod tests {
                 Instant::from_micros(0),
                 &mut out,
             )
-            .unwrap()
-            .commit();
+            .unwrap();
         // First AD fills the out_flag; second AD sits in Wait_Queue with its UslpFduMeta.
         let _a2 = f
-            .decide(
+            .step(
                 Fop1Input::RequestAd {
                     handle: 2,
                     fdu: UslpFdu::new(m2, tfdf, &[0x11]),
@@ -3526,10 +3402,9 @@ mod tests {
                 Instant::from_micros(1),
                 &mut out,
             )
-            .unwrap()
-            .commit();
+            .unwrap();
         let _a3 = f
-            .decide(
+            .step(
                 Fop1Input::RequestAd {
                     handle: 3,
                     fdu: UslpFdu::new(m2, tfdf, &[0x22]),
@@ -3537,8 +3412,7 @@ mod tests {
                 Instant::from_micros(2),
                 &mut out,
             )
-            .unwrap()
-            .commit();
+            .unwrap();
         assert!(f.wait_queue_occupied());
         assert_ne!(f.state_digest(), d_init);
     }

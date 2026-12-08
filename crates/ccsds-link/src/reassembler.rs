@@ -9,7 +9,7 @@
 //! §4.3.2–4): a MAP has its own SDU in progress, so FDUs of different MAPs of a VC may be
 //! interleaved. A segmented SDU is delivered once, when its last segment arrives; a whole SDU at
 //! once; the packets of a blocked FDU as one run (the same run as the `PacketExtractor`'s,
-//! [`PacketRun`](crate::extractor::PacketRun) walks it); the chunk of an octet stream as it
+//! [`PacketRun`] walks it); the chunk of an octet stream as it
 //! arrives.
 //!
 //! **Sequence (LNK-070, OI-72, OI-73).** A continuing or last segment without a first segment is
@@ -331,13 +331,13 @@ pub struct FduIn<'a> {
     pub data: &'a [u8],
 }
 
+pub use crate::packet::PacketRun;
+
 /// An input of the `MapReassembler` (docs/04-engines.md §4).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum ReassemblerInput<'a, const M: usize> {
+pub enum ReassemblerInput<'a> {
     /// An FDU or TFDF of a VC (LNK-070).
     Fdu(FduIn<'a>),
-    /// Replace the configuration between data units (LNK-003, GEN-061).
-    Reconfigure(MapReassemblerConfig<M>),
 }
 
 /// A reassembly event (LNK-070; docs/04-engines.md §5).
@@ -375,7 +375,7 @@ pub enum ReassemblerOutput {
         sdu: OutRange,
     },
     /// Complete packets, one after the other in the output area, in the order of the FDU
-    /// (LNK-071); [`PacketRun`](crate::extractor::PacketRun) splits them, and the PVN and the
+    /// (LNK-071); [`PacketRun`] splits them, and the PVN and the
     /// length of each come from its own header (API-061).
     Packets {
         /// The VC.
@@ -397,11 +397,6 @@ pub enum ReassemblerOutput {
         data: OutRange,
         /// A gap was flagged on the field that carried them.
         after_gap: bool,
-    },
-    /// `Reconfigure` discarded the SDUs in progress: this many octets (LNK-003).
-    Discarded {
-        /// The octets of partial SDUs.
-        octets: usize,
     },
 }
 
@@ -585,40 +580,46 @@ impl<const M: usize, const S: usize> MapReassembler<M, S> {
     ///   fields do not tile the packets of a blocked FDU or do not give the length of a segmented
     ///   packet; `BufferTooSmall` if `out` is shorter than `max_sdu_len − 1` plus the user data
     ///   (LNK-075).
-    /// - `Reconfigure`: `InvalidConfig` (`link_protocol`) if the protocol differs (LNK-003),
-    ///   `CapacityExceeded` as for [`new`](Self::new).
     pub fn step(
         &mut self,
-        input: ReassemblerInput<'_, M>,
+        input: ReassemblerInput<'_>,
         out: &mut (impl ccsds_core::OutputBuffer + ?Sized),
     ) -> Result<ReassemblerActions> {
         self.step_inner(input, out.as_target())
     }
 
+    /// Replaces the configuration between data units, discarding any partial SDUs in progress and
+    /// returning the number of discarded octets (LNK-003, GEN-061).
+    ///
+    /// On error, the engine is left unchanged (API-058).
+    ///
+    /// # Errors
+    /// - `InvalidConfig` (`link_protocol`) if the protocol differs (LNK-003).
+    /// - `CapacityExceeded` as for [`new`](Self::new).
+    pub fn reconfigure(&mut self, config: MapReassemblerConfig<M>) -> Result<usize> {
+        self.head
+            .config
+            .channel
+            .link_protocol()
+            .check_same(config.channel.link_protocol())?;
+        Self::check_capacity(&config)?;
+        self.head.config = config;
+        Ok(self.head.kernel.reconfigure(&mut self.head.slots))
+    }
+
+    /// Discards all partial SDUs in progress without changing the configuration, returning the
+    /// number of discarded octets (LNK-003).
+    pub fn reset(&mut self) -> usize {
+        self.head.kernel.reconfigure(&mut self.head.slots)
+    }
+
     fn step_inner<B: ccsds_core::OutputBuffer + ?Sized>(
         &mut self,
-        input: ReassemblerInput<'_, M>,
+        input: ReassemblerInput<'_>,
         out: &mut B,
     ) -> Result<ReassemblerActions> {
         match input {
             ReassemblerInput::Fdu(fdu) => self.fdu(&fdu, out),
-            ReassemblerInput::Reconfigure(config) => {
-                self.head
-                    .config
-                    .channel
-                    .link_protocol()
-                    .check_same(config.channel.link_protocol())?;
-                Self::check_capacity(&config)?;
-                self.head.config = config;
-                let octets = self.head.kernel.reconfigure(&mut self.head.slots);
-                if octets > 0 {
-                    Ok(ReassemblerActions::one(ReassemblerOutput::Discarded {
-                        octets,
-                    }))
-                } else {
-                    Ok(Actions::new())
-                }
-            }
         }
     }
 

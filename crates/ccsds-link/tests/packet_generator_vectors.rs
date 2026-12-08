@@ -81,9 +81,6 @@ fn output(o: &GeneratorOutput, area: &[u8]) -> Value {
             }
             json!({ "data_field": v })
         }
-        GeneratorOutput::Discarded { octets } => {
-            json!({"notify": {"kind": "Discarded", "octets": octets}})
-        }
     }
 }
 
@@ -94,25 +91,39 @@ fn run_scenarios<const Q: usize>(scenario: &ccsds_testkit::ResolvedScenario<'_>)
         let now = Instant::from_micros(step.at_us);
         let (key, v) = step.input.iter().next().unwrap();
         let data;
-        let input = match key.as_str() {
-            "submit_packet" => {
-                data = hex::decode(v["packet_hex"].as_str().unwrap()).unwrap();
-                GeneratorInput::SubmitPacket(&data)
-            }
-            "release" => GeneratorInput::Release,
-            "timeout" => GeneratorInput::Timeout,
-            "reconfigure" => GeneratorInput::Reconfigure(config(v["config"].as_object().unwrap())),
-            other => panic!("unknown input {other}"),
-        };
-        let got: Vec<Value> = match engine.step(input, now, area.as_mut_slice()) {
-            Ok(actions) => actions.iter().map(|o| output(o, &area)).collect(),
-            Err(e) => {
-                let mut v = Map::new();
-                v.insert("error".to_owned(), json!(e.kind().name()));
-                if let Some(f) = e.field() {
-                    v.insert("field".to_owned(), json!(f.name()));
+        let got: Vec<Value> = if key == "reconfigure" {
+            match engine.reconfigure(config(v["config"].as_object().unwrap())) {
+                Ok(0) => Vec::new(),
+                Ok(octets) => vec![json!({"notify": {"kind": "Discarded", "octets": octets}})],
+                Err(e) => {
+                    let mut v = Map::new();
+                    v.insert("error".to_owned(), json!(e.kind().name()));
+                    if let Some(f) = e.field() {
+                        v.insert("field".to_owned(), json!(f.name()));
+                    }
+                    vec![Value::Object(v)]
                 }
-                vec![Value::Object(v)]
+            }
+        } else {
+            let input = match key.as_str() {
+                "submit_packet" => {
+                    data = hex::decode(v["packet_hex"].as_str().unwrap()).unwrap();
+                    GeneratorInput::SubmitPacket(&data)
+                }
+                "release" => GeneratorInput::Release,
+                "timeout" => GeneratorInput::Timeout,
+                other => panic!("unknown input {other}"),
+            };
+            match engine.step(input, now, area.as_mut_slice()) {
+                Ok(actions) => actions.iter().map(|o| output(o, &area)).collect(),
+                Err(e) => {
+                    let mut v = Map::new();
+                    v.insert("error".to_owned(), json!(e.kind().name()));
+                    if let Some(f) = e.field() {
+                        v.insert("field".to_owned(), json!(f.name()));
+                    }
+                    vec![Value::Object(v)]
+                }
             }
         };
         let want: Vec<Value> = step.expect.iter().cloned().map(Value::Object).collect();

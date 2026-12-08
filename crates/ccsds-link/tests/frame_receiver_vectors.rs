@@ -376,10 +376,8 @@ fn run_scenario(scenario: &ccsds_testkit::ResolvedScenario<'_>) -> Option<String
                 actions.iter().flat_map(|o| output(o, &area)).collect()
             }
             "reconfigure" => {
-                let actions = engine
-                    .step(ReceiverInput::Reconfigure(config), area.as_mut_slice())
-                    .unwrap();
-                actions.iter().flat_map(|o| output(o, &area)).collect()
+                engine.reconfigure(config).unwrap();
+                Vec::new()
             }
             "query" => {
                 let name = v["counter"].as_str().unwrap();

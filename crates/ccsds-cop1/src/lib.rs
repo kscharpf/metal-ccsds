@@ -22,8 +22,8 @@ pub use farm1::{
 };
 pub use farm1_table::{Farm1Event, Farm1State};
 pub use fop1::{
-    Fop1, Fop1Actions, Fop1Config, Fop1Decision, Fop1Format, Fop1Input, Fop1InputKind, Fop1Output,
-    Fop1Target, Handle, HeldKind, TcChannel, fop1_max_actions,
+    Fop1, Fop1Actions, Fop1Config, Fop1Format, Fop1Input, Fop1InputKind, Fop1Output, Fop1Target,
+    Handle, HeldKind, TcChannel, fop1_max_actions,
 };
 #[doc(hidden)]
 pub use fop1::{Fop1Head, Fop1Store};

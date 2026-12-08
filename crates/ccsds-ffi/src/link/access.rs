@@ -215,7 +215,19 @@ fn ag_run(
         }
         ccsds_access_generator_input::CCSDS_ACCESS_GENERATOR_INPUT_RELEASE => AccessInput::Release,
         ccsds_access_generator_input::CCSDS_ACCESS_GENERATOR_INPUT_RECONFIGURE => {
-            AccessInput::Reconfigure(ag_config(&input.config)?)
+            let octets = engine.reconfigure(ag_config(&input.config)?)?;
+            let mut result = ccsds_access_generator_actions_t::default();
+            if octets > 0
+                && let Some(slot) = result.items.first_mut()
+            {
+                result.count = 1;
+                *slot = ccsds_access_generator_action_t {
+                    kind: CCSDS_ACCESS_GENERATOR_ACTION_DISCARDED,
+                    octets,
+                    ..ccsds_access_generator_action_t::default()
+                };
+            }
+            return Ok(result);
         }
     };
     let list = engine.step(input, area)?;
@@ -257,11 +269,6 @@ fn ag_action(output: &AccessOutput) -> ccsds_access_generator_action_t {
                 octets: 0,
             }
         }
-        AccessOutput::Discarded { octets } => ccsds_access_generator_action_t {
-            kind: CCSDS_ACCESS_GENERATOR_ACTION_DISCARDED,
-            octets: *octets,
-            ..ccsds_access_generator_action_t::default()
-        },
     }
 }
 

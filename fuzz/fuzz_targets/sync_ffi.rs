@@ -26,8 +26,8 @@ use ccsds_ffi::sync::{
 };
 use ccsds_ffi::{CCSDS_OK, ccsds_error_detail_t};
 use ccsds_sync::{
-    AsmErrors, AsmSearch, RandomizerSequence, SearchInput, SearchState, SyncConfig, SyncProtocol,
-    attach_asm, max_actions, randomize,
+    AsmErrors, AsmSearch, RandomizerSequence, SearchState, SyncConfig, SyncProtocol, attach_asm,
+    max_actions, randomize,
 };
 use libfuzzer_sys::arbitrary::{Result, Unstructured};
 use libfuzzer_sys::fuzz_target;
@@ -195,12 +195,7 @@ fuzz_target!(|data: &[u8]| {
                 kind = CCSDS_SYNC_SEARCH_INPUT_RECONFIGURE;
                 new = Some((c, r));
             }
-            let rust_reset = rust.step(
-                SearchInput::Reset {
-                    config: new.map(|(_, r)| r),
-                },
-                &mut [],
-            );
+            let rust_reset = rust.reset(new.map(|(_, r)| r));
             let input = ccsds_sync_search_input_t {
                 kind,
                 data: core::ptr::null(),
@@ -221,7 +216,7 @@ fuzz_target!(|data: &[u8]| {
                 )
             };
             assert_eq!(code, CCSDS_OK);
-            assert_eq!(rust_reset.unwrap().len(), 0);
+            rust_reset.unwrap();
             assert_eq!(actions.count, 0);
             if let Some((c, r)) = new {
                 c_config = c;
@@ -245,7 +240,7 @@ fuzz_target!(|data: &[u8]| {
         let before_c = snapshot(&mut storage);
         let mut rust_area = vec![0xEE_u8; area_len];
         let mut c_area = vec![0xEE_u8; area_len];
-        let rust_step = rust.step(SearchInput::Chunk(chunk), rust_area.as_mut_slice());
+        let rust_step = rust.step(chunk, rust_area.as_mut_slice());
 
         let input = ccsds_sync_search_input_t {
             kind: CCSDS_SYNC_SEARCH_INPUT_CHUNK,

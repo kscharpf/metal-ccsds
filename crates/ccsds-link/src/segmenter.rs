@@ -476,7 +476,7 @@ impl<const M: usize> MapSegmenterConfig<M> {
 
 /// An input of the `MapSegmenter` (docs/04-engines.md §4).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum SegmenterInput<'a, const M: usize> {
+pub enum SegmenterInput<'a> {
     /// A packet, whole, for a MAP (LNK-040, LNK-042). On a TC VC without a Segment Header the
     /// MAP is the implicit MAP 0.
     SubmitPacket {
@@ -511,8 +511,6 @@ pub enum SegmenterInput<'a, const M: usize> {
     /// The release deadline of the started TFDZ of a stream MAP may have passed (API-053,
     /// LNK-012).
     Timeout,
-    /// Replace the configuration between data units (LNK-003, GEN-061).
-    Reconfigure(MapSegmenterConfig<M>),
 }
 
 /// An FDU or TFDF the segmenter hands out (LNK-043, API-054).
@@ -535,12 +533,6 @@ pub struct SegmentedFdu {
 pub enum SegmenterOutput {
     /// An FDU or TFDF, in the output area (LNK-043).
     Fdu(SegmentedFdu),
-    /// `Reconfigure` discarded this many octets: the unsent octets of the SDU in progress and of
-    /// the queue (LNK-003).
-    Discarded {
-        /// The octets of SDUs, packets, and streams not yet handed out.
-        octets: usize,
-    },
 }
 
 /// The actions of one input of the `MapSegmenter` (LNK-074).
@@ -835,20 +827,37 @@ impl<const M: usize, const Q: usize> MapSegmenter<M, Q> {
     /// - `NextFdu`: `BufferTooSmall` if `out` is shorter than `max_fdu_len` (LNK-075);
     ///   `InvalidField` (`qos`) if the `QoS` differs from that of the SDU in progress, or if the
     ///   FDU needs a VCF Count that the `QoS` does not have (LNK-041, LNK-078).
-    /// - `Reconfigure`: `InvalidConfig` (`link_protocol`) if the protocol differs (LNK-003),
-    ///   `CapacityExceeded` as for [`new`](Self::new).
     pub fn step(
         &mut self,
-        input: SegmenterInput<'_, M>,
+        input: SegmenterInput<'_>,
         now: Instant,
         out: &mut (impl ccsds_core::OutputBuffer + ?Sized),
     ) -> Result<SegmenterActions> {
         self.step_inner(input, now, out.as_target())
     }
 
+    /// Replaces the configuration between data units, discarding any unsent SDUs, packets, or
+    /// stream octets and returning the number of discarded octets (LNK-003, GEN-061).
+    ///
+    /// On error, the engine is left unchanged (API-058).
+    ///
+    /// # Errors
+    /// - `InvalidConfig` (`link_protocol`) if the protocol differs (LNK-003).
+    /// - `CapacityExceeded` as for [`new`](Self::new).
+    pub fn reconfigure(&mut self, config: MapSegmenterConfig<M>) -> Result<usize> {
+        self.head
+            .config
+            .channel
+            .link_protocol()
+            .check_same(config.channel.link_protocol())?;
+        Self::check_capacity(&config)?;
+        self.head.config = config;
+        Ok(self.head.kernel.reconfigure(&mut self.head.streams))
+    }
+
     fn step_inner<B: ccsds_core::OutputBuffer + ?Sized>(
         &mut self,
-        input: SegmenterInput<'_, M>,
+        input: SegmenterInput<'_>,
         now: Instant,
         out: &mut B,
     ) -> Result<SegmenterActions> {
@@ -873,19 +882,6 @@ impl<const M: usize, const Q: usize> MapSegmenter<M, Q> {
                     if self.deadline_of(i).is_some_and(|due| now >= due) {
                         mark_stream_due(&mut self.head.streams, i);
                     }
-                }
-            }
-            SegmenterInput::Reconfigure(config) => {
-                self.head
-                    .config
-                    .channel
-                    .link_protocol()
-                    .check_same(config.channel.link_protocol())?;
-                Self::check_capacity(&config)?;
-                self.head.config = config;
-                let octets = self.head.kernel.reconfigure(&mut self.head.streams);
-                if octets > 0 {
-                    actions = SegmenterActions::one(SegmenterOutput::Discarded { octets });
                 }
             }
         }

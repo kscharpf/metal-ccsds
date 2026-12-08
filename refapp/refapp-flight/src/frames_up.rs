@@ -35,16 +35,16 @@ use metal_ccsds::cop1::farm1::{
     Farm1, Farm1Config, Farm1Input, Farm1Notify, Farm1Output, Farm1Window,
 };
 use metal_ccsds::cop1::farm1_table::{Farm1Event, Farm1State};
+use metal_ccsds::core::engine::OutRange;
 use metal_ccsds::core::ids::{FrameSeqNum, VcId};
 use metal_ccsds::core::{Error, ErrorKind, Result};
 use metal_ccsds::link::reassembler::{
-    FduIn, MapReassembler, MapReassemblerConfig, ReassemblerInput, ReassemblerOutput,
+    FduIn, MapReassembler, MapReassemblerConfig, PacketRun, ReassemblerInput, ReassemblerOutput,
     ReassemblyEvent,
 };
 use metal_ccsds::link::receiver::{
     CallerDiscardReason, DiscardReason, FrameReceiver, PlainFrame, ReceiverInput, ReceiverOutput,
 };
-use metal_ccsds::spp::SpacePacket;
 use metal_ccsds::tc::{Clcw, ClcwStatus, TcVcId};
 use refapp_scenario::generated::{self, cop1};
 use refapp_scenario::{Instant, Output};
@@ -229,8 +229,6 @@ pub struct FrameUplink<P: UpProtocol> {
     receiver: FrameReceiver<1>,
     farm: Farm1,
     reassembler: MapReassembler<2, ASSEMBLY>,
-    /// The configuration of `reassembler`, to purge it on an Unlock (D4 c).
-    reassembler_config: MapReassemblerConfig<2>,
     delivery: DeliveryBuffer,
     /// At the `cop1` level the COP-1 events and the purge apply (APP-146, APP-149).
     cop1: bool,
@@ -268,15 +266,13 @@ impl<P: UpProtocol> FrameUplink<P> {
             },
             FrameSeqNum::new(cop1::FARM_INITIAL_VR),
         );
-        let reassembler_config = P::reassembly()?;
-        let reassembler = MapReassembler::new(reassembler_config)?;
+        let reassembler = MapReassembler::new(P::reassembly()?)?;
         Ok(Self {
             table: P::table()?,
             vc,
             receiver: P::receiver()?,
             farm,
             reassembler,
-            reassembler_config,
             delivery: DeliveryBuffer::empty(),
             cop1,
             _protocol: PhantomData,
@@ -346,7 +342,7 @@ impl<P: UpProtocol> FrameUplink<P> {
         }
         if unlocked && self.cop1 {
             out.app_event(APP_FARM1_UNLOCK, &[]);
-            self.purge(out);
+            self.purge();
         }
         if let Some(range) = fdu {
             self.delivery.take();
@@ -360,15 +356,9 @@ impl<P: UpProtocol> FrameUplink<P> {
 
     /// The purge of an Unlock (232.1 §6.3.2.2 note, D4 c): the delivery buffer is empty and no
     /// SDU is in progress, so a segment sent after the Unlock does not complete an earlier one.
-    fn purge(&mut self, out: &mut dyn Output) {
+    fn purge(&mut self) {
         self.delivery.reset();
-        let mut none = [0_u8; 0];
-        let input = ReassemblerInput::Reconfigure(self.reassembler_config);
-        // Cannot happen: the configuration is the node's own, which built the reassembler.
-        // The error is still reported, not unwrapped.
-        if let Err(e) = self.reassembler.step(input, &mut none) {
-            reject_packet(out, e.kind());
-        }
+        let _ = self.reassembler.reset();
     }
 
     /// A frame the strict decode or the validation refuses: `frame_rejected` with the error code
@@ -431,12 +421,10 @@ impl<P: UpProtocol> FrameUplink<P> {
                     }
                 }
                 ReassemblerOutput::Packets { run, count, .. } => {
-                    deliver_run(run.slice(&area), *count, out, deliver);
+                    deliver_run(*run, &area, *count, out, deliver);
                 }
-                // Services the MAPs do not have, and the discard of a reconfiguration.
-                ReassemblerOutput::Sdu { .. }
-                | ReassemblerOutput::StreamData { .. }
-                | ReassemblerOutput::Discarded { .. } => {}
+                // Services the MAPs do not have.
+                ReassemblerOutput::Sdu { .. } | ReassemblerOutput::StreamData { .. } => {}
             }
         }
     }
@@ -517,24 +505,20 @@ const fn reassembly_code(event: ReassemblyEvent, gap_discard: Option<u16>) -> Op
 /// Splits the run of `count` packets the reassembler delivered and hands each to `deliver`
 /// (LNK-071). A run that does not hold them is `packet_rejected`, which the engine rules out.
 fn deliver_run(
-    run: Option<&[u8]>,
+    run: OutRange,
+    area: &[u8],
     count: usize,
     out: &mut dyn Output,
     deliver: &mut dyn FnMut(&[u8], &mut dyn Output),
 ) {
-    let mut rest = run.unwrap_or_default();
+    let Some(mut packets) = PacketRun::new(run, area) else {
+        return reject_packet(out, ErrorKind::InternalError);
+    };
     // bound: each pass takes one packet off the run, and `count` is the number of passes.
     for _ in 0..count {
-        let split = SpacePacket::peek_length(rest).and_then(|len| {
-            rest.split_at_checked(len)
-                .ok_or(Error::new(ErrorKind::InternalError))
-        });
-        match split {
-            Ok((packet, tail)) => {
-                deliver(packet, out);
-                rest = tail;
-            }
-            Err(e) => return reject_packet(out, e.kind()),
+        match packets.next() {
+            Some(packet) => deliver(packet, out),
+            None => return reject_packet(out, ErrorKind::InternalError),
         }
     }
 }

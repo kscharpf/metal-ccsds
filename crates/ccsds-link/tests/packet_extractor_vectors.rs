@@ -127,10 +127,12 @@ fn run_scenario(scenario: &ccsds_testkit::ResolvedScenario<'_>) -> Option<String
             }
             "reconfigure" => {
                 let same = *engine.config();
-                let actions = engine
-                    .step(ExtractorInput::Reconfigure(same), area.as_mut_slice())
-                    .unwrap();
-                actions.iter().flat_map(|o| outputs(o, &area)).collect()
+                let octets = engine.reconfigure(same).unwrap();
+                if octets > 0 {
+                    vec![json!({"notify": {"kind": "Discarded", "octets": octets}})]
+                } else {
+                    Vec::new()
+                }
             }
             "query" => {
                 let name = v["counter"].as_str().unwrap();

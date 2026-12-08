@@ -178,8 +178,6 @@ pub enum CltuInput<'a> {
     AddFrame(FrameIn<'a>),
     /// Return the unit in progress, if any (LNK-044).
     Flush,
-    /// Replace the configuration between data units (LNK-003, GEN-061).
-    Reconfigure(CltuPackerConfig),
 }
 
 /// A data unit for the coding sublayer (LNK-044, API-054).
@@ -198,11 +196,6 @@ pub struct DataUnit {
 pub enum CltuOutput {
     /// A data unit, in the output area (LNK-044).
     DataUnit(DataUnit),
-    /// `Reconfigure` discarded the frames of the unit in progress: this many octets (LNK-003).
-    Discarded {
-        /// The octets of the frames held.
-        octets: usize,
-    },
 }
 
 /// The actions of one input of the `CltuPacker` (LNK-074).
@@ -301,24 +294,23 @@ impl CltuPackerHead {
                     actions = CltuActions::one(CltuOutput::DataUnit(unit));
                 }
             }
-            CltuInput::Reconfigure(config) => {
-                self.config
-                    .protocol
-                    .link_protocol()
-                    .check_same(config.protocol.link_protocol())?;
-                check_capacity(&config, unit_buf.len())?;
-                self.config = config;
-                let octets = self.len;
-                self.unit = Unit::Empty;
-                self.len = 0;
-                self.status.discarded_octets.add(octets);
-                self.status.pending.set(0);
-                if octets > 0 {
-                    actions = CltuActions::one(CltuOutput::Discarded { octets });
-                }
-            }
         }
         Ok(actions)
+    }
+
+    fn reconfigure(&mut self, unit_cap: usize, config: CltuPackerConfig) -> Result<usize> {
+        self.config
+            .protocol
+            .link_protocol()
+            .check_same(config.protocol.link_protocol())?;
+        check_capacity(&config, unit_cap)?;
+        self.config = config;
+        let octets = self.len;
+        self.unit = Unit::Empty;
+        self.len = 0;
+        self.status.discarded_octets.add(octets);
+        self.status.pending.set(0);
+        Ok(octets)
     }
 
     /// `AddFrame` (LNK-044).
@@ -539,14 +531,24 @@ impl<const U: usize> CltuPacker<U> {
     ///   for a truncated frame on a protocol that has none, `BufferTooSmall` if `out` is shorter
     ///   than twice the Maximum Length of Data Unit (LNK-075).
     /// - `Flush`: `BufferTooSmall` if `out` is shorter than the Maximum Length of Data Unit.
-    /// - `Reconfigure`: `InvalidConfig` (`link_protocol`) for another protocol (LNK-003),
-    ///   `CapacityExceeded` as for [`new`](Self::new).
     pub fn step(
         &mut self,
         input: CltuInput<'_>,
         out: &mut (impl ccsds_core::OutputBuffer + ?Sized),
     ) -> Result<CltuActions> {
         self.head.step(&mut self.bufs.unit, input, out.as_target())
+    }
+
+    /// Replaces the configuration between data units, discarding any frames held in the unit in
+    /// progress and returning the number of discarded octets (LNK-003, GEN-061).
+    ///
+    /// On error, the unit in progress and configuration are left unchanged (API-058).
+    ///
+    /// # Errors
+    /// - `InvalidConfig` (`link_protocol`) for another protocol (LNK-003).
+    /// - `CapacityExceeded` as for [`new`](Self::new).
+    pub fn reconfigure(&mut self, config: CltuPackerConfig) -> Result<usize> {
+        self.head.reconfigure(U, config)
     }
 }
 

@@ -78,20 +78,6 @@ pub enum SearchState {
     Collecting,
 }
 
-/// An input of the engine (API-057).
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum SearchInput<'a> {
-    /// The next octets of the stream, read most significant bit first; at most `CHUNK` octets.
-    /// An empty chunk changes nothing (SYNC-010, SYNC-014).
-    Chunk(&'a [u8]),
-    /// Discard the partial unit and the window, restart the skipped-bit count, and keep the
-    /// counters; a new configuration takes effect only here (SYNC-015).
-    Reset {
-        /// The configuration from now on, or `None` to keep the one in force.
-        config: Option<SyncConfig>,
-    },
-}
-
 /// A unit found in the stream: an action of the engine (SYNC-011, API-054, API-061).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct SearchAction {
@@ -393,18 +379,17 @@ impl<const FRAME: usize, const CHUNK: usize, const ACTIONS: usize>
         }
     }
 
-    /// Runs one input (API-057). The engine has no timer (API-053).
+    /// Searches `chunk` (read most significant bit first; at most `CHUNK` octets) for ASMs
+    /// (API-057, SYNC-010). The engine has no timer (API-053).
     ///
-    /// A chunk is searched bit by bit; each unit it completes is written to `out`, one after
-    /// the other from offset 0, and returned as an action (SYNC-011). An input that fails
-    /// leaves the state as it was and writes no action (API-058).
+    /// An empty chunk changes nothing. Each unit completed is written to `out`, one after the
+    /// other from offset 0, and returned as an action (SYNC-011). An input that fails leaves the
+    /// state as it was and writes no action (API-058).
     ///
     /// # Errors
-    /// - `Chunk`: `OutOfRange` naming `chunk_len` for a chunk of more than `CHUNK` octets;
-    ///   `BufferTooSmall{needed}` when `out` is shorter than the units the chunk completes,
+    /// - `OutOfRange` naming `chunk_len` for a chunk of more than `CHUNK` octets.
+    /// - `BufferTooSmall{needed}` when `out` is shorter than the units the chunk completes,
     ///   `needed` being their exact length (SYNC-014).
-    /// - `Reset`: `CapacityExceeded` when the new configuration has a frame length above
-    ///   `FRAME`.
     /// - `InternalError` when a bound that holds by construction does not. It is never
     ///   returned: the output area is checked against the exact length of the units the chunk
     ///   completes before the first one is written, and the compile-time check of `ACTIONS`
@@ -412,31 +397,28 @@ impl<const FRAME: usize, const CHUNK: usize, const ACTIONS: usize>
     ///   promise above (API-058) would not hold for a chunk part-way through.
     pub fn step(
         &mut self,
-        input: SearchInput<'_>,
+        chunk: &[u8],
         out: &mut (impl ccsds_core::OutputBuffer + ?Sized),
     ) -> Result<SearchActions<ACTIONS>> {
         let mut actions = SearchActions::new();
-        self.step_inner(input, out.as_target(), &mut actions)?;
+        self.chunk(chunk, out.as_target(), &mut actions)?;
         Ok(actions)
     }
 
-    fn step_inner<B: ccsds_core::OutputBuffer + ?Sized>(
-        &mut self,
-        input: SearchInput<'_>,
-        out: &mut B,
-        actions: &mut SearchActions<ACTIONS>,
-    ) -> Result<()> {
-        match input {
-            SearchInput::Chunk(data) => self.chunk(data, out, actions),
-            SearchInput::Reset { config } => {
-                if let Some(config) = config {
-                    Self::check_capacity(&config)?;
-                    self.head.config = config;
-                }
-                self.head.phase = Phase::START;
-                Ok(())
-            }
+    /// Discards the partial unit and the window, restarts the skipped-bit count, and keeps the
+    /// counters; if `config` is `Some`, replaces the configuration (SYNC-015).
+    ///
+    /// On error, the state and configuration are left unchanged (API-058).
+    ///
+    /// # Errors
+    /// - `CapacityExceeded` when the new configuration has a frame length above `FRAME`.
+    pub fn reset(&mut self, config: Option<SyncConfig>) -> Result<()> {
+        if let Some(config) = config {
+            Self::check_capacity(&config)?;
+            self.head.config = config;
         }
+        self.head.phase = Phase::START;
+        Ok(())
     }
 
     fn chunk<B: ccsds_core::OutputBuffer + ?Sized>(
@@ -559,7 +541,7 @@ impl<const FRAME: usize, const CHUNK: usize, const ACTIONS: usize> StateIntegrit
 #[cfg(test)]
 #[cfg_attr(coverage_nightly, coverage(off))]
 mod tests {
-    use super::{ASM_WORD, Advance, AsmSearch, Phase, SearchInput, max_actions, max_out_len};
+    use super::{ASM_WORD, Advance, AsmSearch, Phase, max_actions, max_out_len};
     use crate::config::{AsmErrors, SyncConfig, SyncProtocol};
 
     type Engine = AsmSearch<2, 8, { max_actions(8) }>;
@@ -594,7 +576,7 @@ mod tests {
         let cadu = [0x0D, 0x67, 0xFE, 0x0E, 0x80, 0x00, 0x00, 0x00];
         stream.copy_from_slice(&cadu);
         let mut out = [0_u8; Engine::MAX_OUT_LEN];
-        let actions = engine.step(SearchInput::Chunk(&stream), &mut out).unwrap();
+        let actions = engine.step(&stream, &mut out).unwrap();
         assert_eq!(actions.len(), 1);
         assert_eq!(engine.status().skipped_bits_total(), u64::MAX);
     }
@@ -646,12 +628,7 @@ mod tests {
         // Feed ASM + 1 byte of a 2-byte frame so the engine enters Phase::Collecting.
         let mut out = [0u8; 10];
         let _actions = g
-            .try_update(|e| {
-                e.step(
-                    super::SearchInput::Chunk(&[0x1A, 0xCF, 0xFC, 0x1D, 0xAA]),
-                    &mut out,
-                )
-            })
+            .try_update(|e| e.step(&[0x1A, 0xCF, 0xFC, 0x1D, 0xAA], &mut out))
             .unwrap();
         assert_ne!(g.digest(), d0);
         assert!(g.verify().is_ok());
