@@ -537,7 +537,6 @@ fn receiver_accepts<'a>(
             // Counts, OCF, FSH, and Insert Zone: the uplink has none of them to deliver.
             ReceiverOutput::FrameGap { .. }
             | ReceiverOutput::CountDiscontinuity { .. }
-            | ReceiverOutput::LossFlag
             | ReceiverOutput::Ocf { .. }
             | ReceiverOutput::FshSdu { .. }
             | ReceiverOutput::InsertSdu { .. } => {}

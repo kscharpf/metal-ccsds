@@ -82,7 +82,9 @@ impl ReassemblerKernel {
     ) -> Result<()> {
         let rule = Error::new(ErrorKind::InvalidField).with_field(field::TFDZ_CONSTRUCTION_RULE);
         let data = match unit {
+            #[cfg(feature = "uslp")]
             Unit::Idle => return Ok(()),
+            #[cfg(feature = "uslp")]
             Unit::Stream(data) => {
                 if map.service != MapService::OctetStream {
                     return Err(rule);
@@ -203,8 +205,11 @@ impl ReassemblerKernel {
         gap: bool,
         cx: &mut Cx<'_, B>,
     ) -> Result<()> {
+        #[cfg(not(feature = "uslp"))]
+        let _ = gap;
         // Only an octet stream (and an idle TFDF) has no maximum, and uses none.
         let max = match unit {
+            #[cfg(feature = "uslp")]
             Unit::Stream(_) | Unit::Idle => 0,
             Unit::Whole(_) | Unit::First(_) | Unit::Continuing(_) | Unit::Last(_) => {
                 map.max_sdu_len().unwrap_or(0)
@@ -214,7 +219,9 @@ impl ReassemblerKernel {
         let violation = ReassemblyEvent::SequenceViolation;
         let too_long = ReassemblyEvent::SduTooLong;
         match unit {
+            #[cfg(feature = "uslp")]
             Unit::Idle => Ok(()),
+            #[cfg(feature = "uslp")]
             Unit::Stream(data) => {
                 let range = cx.write(&[], data)?;
                 self.status.delivered.incr();

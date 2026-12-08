@@ -58,12 +58,14 @@ impl Weight {
 ///
 /// Fixed priority has no state. A reconfiguration of the mux starts the walk afresh
 /// ([`Selector::new`]), because positions refer to the old configuration.
+#[cfg(any(test, feature = "tm", feature = "aos", feature = "uslp"))]
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub(crate) struct Selector {
     last: Option<usize>,
     left: u16,
 }
 
+#[cfg(any(test, feature = "tm", feature = "aos", feature = "uslp"))]
 impl Selector {
     /// The state at start-up: the first selection takes the first offered VC, with its full
     /// weight.
