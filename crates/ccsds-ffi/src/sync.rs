@@ -27,8 +27,8 @@
 
 use metal_ccsds::core::{Error, ErrorKind, Result, field};
 use metal_ccsds::sync::{
-    AsmErrors, AsmSearch, AsmSearchBuffers, AsmSearchHead, RandomizerSequence, SearchActions,
-    SearchState, SyncConfig, SyncProtocol, attach_asm, max_actions, randomize,
+    AsmErrors, AsmSearch, AsmSearchBuffers, AsmSearchHead, RandomizerSequence, SearchState,
+    SyncConfig, SyncProtocol, attach_asm, max_actions, randomize,
 };
 
 use crate::abi::{self, Out};
@@ -59,7 +59,6 @@ pub const CCSDS_SYNC_RANDOMIZER_131071: u32 = 131_071;
 pub const CCSDS_SYNC_RANDOMIZER_255: u32 = 255;
 
 type Engine = AsmSearch<F, C, CCSDS_SYNC_SEARCH_MAX_ACTIONS>;
-type Actions = SearchActions<CCSDS_SYNC_SEARCH_MAX_ACTIONS>;
 
 /// 64-bit words of one `ccsds_sync_search_t` (CABI-031): the tag and the engine at the build
 /// capacity; the build fails when the engine outgrows it.
@@ -316,25 +315,6 @@ unsafe impl<const NF: usize, const NC: usize, const NA: usize> InPlace for AsmSe
 }
 
 /// One step of `engine` (API-057).
-fn run(
-    engine: &mut Engine,
-    input: &ccsds_sync_search_input_t,
-    data: &[u8],
-    area: &mut crate::abi::UninitBuf<'_>,
-) -> Result<Actions> {
-    match parse::<ccsds_sync_search_input>(input.kind)? {
-        ccsds_sync_search_input::CCSDS_SYNC_SEARCH_INPUT_CHUNK => engine.step(data, area),
-        ccsds_sync_search_input::CCSDS_SYNC_SEARCH_INPUT_RESET => {
-            engine.reset(None)?;
-            Ok(Actions::new())
-        }
-        ccsds_sync_search_input::CCSDS_SYNC_SEARCH_INPUT_RECONFIGURE => {
-            engine.reset(Some(config(&input.config)?))?;
-            Ok(Actions::new())
-        }
-    }
-}
-
 fn action(a: &metal_ccsds::sync::SearchAction) -> ccsds_sync_search_action_t {
     ccsds_sync_search_action_t {
         kind: CCSDS_SYNC_SEARCH_ACTION_UNIT,
@@ -404,18 +384,38 @@ impl handle::Step for ccsds_sync_search_t {
         area: &mut crate::abi::UninitBuf<'_>,
         actions: Out<'_, ccsds_sync_search_actions_t>,
     ) -> Result<()> {
-        let list = run(state, input, data, area)?;
-        let mut result = ccsds_sync_search_actions_t {
-            count: 0,
-            items: [ccsds_sync_search_action_t::default(); CCSDS_SYNC_SEARCH_MAX_ACTIONS],
-        };
-        for (slot, output) in result.items.iter_mut().zip(list.iter()) {
-            *slot = action(output);
+        match parse::<ccsds_sync_search_input>(input.kind)? {
+            ccsds_sync_search_input::CCSDS_SYNC_SEARCH_INPUT_CHUNK => {
+                let list = state.step(data, area)?;
+                let mut result = ccsds_sync_search_actions_t {
+                    count: 0,
+                    items: [ccsds_sync_search_action_t::default(); CCSDS_SYNC_SEARCH_MAX_ACTIONS],
+                };
+                for (slot, output) in result.items.iter_mut().zip(list.iter()) {
+                    *slot = action(output);
+                }
+                // `list` holds at most `CCSDS_SYNC_SEARCH_MAX_ACTIONS` actions, the length of `items`.
+                result.count = list.len();
+                actions.set(result);
+                Ok(())
+            }
+            ccsds_sync_search_input::CCSDS_SYNC_SEARCH_INPUT_RESET => {
+                state.reset(None)?;
+                actions.set(ccsds_sync_search_actions_t {
+                    count: 0,
+                    items: [ccsds_sync_search_action_t::default(); CCSDS_SYNC_SEARCH_MAX_ACTIONS],
+                });
+                Ok(())
+            }
+            ccsds_sync_search_input::CCSDS_SYNC_SEARCH_INPUT_RECONFIGURE => {
+                state.reset(Some(config(&input.config)?))?;
+                actions.set(ccsds_sync_search_actions_t {
+                    count: 0,
+                    items: [ccsds_sync_search_action_t::default(); CCSDS_SYNC_SEARCH_MAX_ACTIONS],
+                });
+                Ok(())
+            }
         }
-        // `list` holds at most `CCSDS_SYNC_SEARCH_MAX_ACTIONS` actions, the length of `items`.
-        result.count = list.len();
-        actions.set(result);
-        Ok(())
     }
 }
 
