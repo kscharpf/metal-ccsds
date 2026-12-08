@@ -961,24 +961,34 @@ fn mx_run(
             engine.step(MuxInput::Opportunity, area)?
         }
         ccsds_channel_mux_input::CCSDS_CHANNEL_MUX_INPUT_RECONFIGURE => {
-            let octets = engine.reconfigure(mx_config(&input.config)?)?;
-            let mut result = ccsds_channel_mux_actions_t::default();
-            if octets > 0
-                && let Some(slot) = result.items.first_mut()
-            {
-                result.count = 1;
-                *slot = ccsds_channel_mux_action_t {
-                    kind: CCSDS_CHANNEL_MUX_ACTION_DISCARDED,
-                    octets,
-                    ..ccsds_channel_mux_action_t::default()
-                };
-            }
-            return Ok(result);
+            return Err(Error::new(ErrorKind::InternalError));
         }
     };
     let mut result = ccsds_channel_mux_actions_t::default();
     result.count = fill_actions(&list, &mut result.items, mx_action);
     Ok(result)
+}
+
+#[inline(never)]
+fn mx_reconfigure(
+    engine: &mut ChannelMuxState,
+    cfg: &ccsds_channel_mux_config_t,
+    actions: Out<'_, ccsds_channel_mux_actions_t>,
+) -> Result<()> {
+    let octets = engine.reconfigure(mx_config(cfg)?)?;
+    let mut result = ccsds_channel_mux_actions_t::default();
+    if octets > 0
+        && let Some(slot) = result.items.first_mut()
+    {
+        result.count = 1;
+        *slot = ccsds_channel_mux_action_t {
+            kind: CCSDS_CHANNEL_MUX_ACTION_DISCARDED,
+            octets,
+            ..ccsds_channel_mux_action_t::default()
+        };
+    }
+    actions.set(result);
+    Ok(())
 }
 
 /// Places a `ChannelMux` with no field offered in `storage` (LNK-030, LNK-036; CABI-031,
@@ -1043,6 +1053,9 @@ impl handle::Step for ccsds_channel_mux_t {
         area: &mut crate::abi::UninitBuf<'_>,
         actions: Out<'_, ccsds_channel_mux_actions_t>,
     ) -> Result<()> {
+        if input.kind == CCSDS_CHANNEL_MUX_INPUT_RECONFIGURE {
+            return mx_reconfigure(state, &input.config, actions);
+        }
         actions.set(mx_run(state, input, data, area)?);
         Ok(())
     }
