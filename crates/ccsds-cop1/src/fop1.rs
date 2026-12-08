@@ -1349,8 +1349,15 @@ impl<const Q: usize, const F: usize, const N: usize, P: Fop1Format> Fop1<Q, F, N
         now: Instant,
         out: &mut (impl ccsds_core::OutputBuffer + ?Sized),
     ) -> Result<Fop1Actions<N>> {
-        let decision = self.decide_inner(input, now, out.as_target())?;
-        Ok(decision.commit())
+        let out = out.as_target();
+        let classified = self.classify(input, now)?;
+        let fdu = classified.as_ref().map_or(&[][..], |(_, ctx)| ctx.fdu);
+        let mut decision = Fop1Decision::start(self, fdu);
+        if let Some((event, ctx)) = &classified {
+            decision.run(*event, ctx, out)?;
+        }
+        decision.apply_in_place();
+        Ok(decision.draft.actions)
     }
 
     /// Steps one input in place, passing the resulting actions by reference to `f` without moving
@@ -1377,6 +1384,7 @@ impl<const Q: usize, const F: usize, const N: usize, P: Fop1Format> Fop1<Q, F, N
         Ok(f(&decision.draft.actions))
     }
 
+    #[cfg(test)]
     fn decide_inner<'e, 'a, B: ccsds_core::OutputBuffer + ?Sized>(
         &'e mut self,
         input: Fop1Input<'a, P::Fdu<'a>>,
