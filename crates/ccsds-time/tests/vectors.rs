@@ -11,11 +11,10 @@
 use ccsds_core::{AnomalySet, DecodeMode, Error, FieldId};
 use ccsds_testkit::{CodecCase, Mode, Outcome, hex, run_codec_file};
 use ccsds_time::{
-    Agency, AgencyFormat, AsciiFormat, AsciiOptions, AsciiSubset, AsciiTime, CalendarDate, Ccs,
-    CcsFormat, CcsValue, CcsVariation, Cds, CdsDayLen, CdsEpoch, CdsFormat, CdsSubMs, CdsValue,
-    Cuc, CucEpoch, CucFormat, CucValue, Decoded, Fraction, Hour, Micros, Minute, Month, MsOfDay,
+    Agency, AgencyFormat, AsciiFormat, AsciiSubset, AsciiTime, CalendarDate, Ccs, CcsFormat,
+    CcsValue, CcsVariation, Cds, CdsDayLen, CdsFormat, CdsSubMs, CdsValue, Cuc, CucFormat,
+    CucValue, Decoded, Epoch, Fraction, Hour, MAX_FRACTION_DIGITS, Micros, Minute, Month, MsOfDay,
     PFieldTail, Picos, Second, SubMillis, TimeAnomaly, TimeCode, TimeFormat, UtcInstant, Year,
-    decode_implicit, decode_implicit_lenient, decode_with_pfield, decode_with_pfield_lenient,
 };
 use serde_json::{Map, Value, json};
 
@@ -77,8 +76,8 @@ fn format_of(obj: &Value) -> Result<TimeFormat, Error> {
     Ok(match str_of(obj, "code") {
         "cuc" => {
             let epoch = match str_of(obj, "epoch") {
-                "level1" => CucEpoch::Tai1958,
-                _ => CucEpoch::Agency,
+                "level1" => Epoch::Ccsds1958,
+                _ => Epoch::Agency,
             };
             let mut f = CucFormat::new(
                 epoch,
@@ -101,9 +100,9 @@ fn format_of(obj: &Value) -> Result<TimeFormat, Error> {
         "cds" => TimeFormat::Cds(
             CdsFormat::new(
                 if str_of(obj, "epoch") == "ccsds" {
-                    CdsEpoch::Ccsds1958
+                    Epoch::Ccsds1958
                 } else {
-                    CdsEpoch::Agency
+                    Epoch::Agency
                 },
                 if u64_of(obj, "day_bits") == 16 {
                     CdsDayLen::Bits16
@@ -156,14 +155,18 @@ fn code_of(format: TimeFormat, v: &Value) -> Result<TimeCode, Error> {
                 CdsSubMs::Picos => SubMillis::Picos(Picos::try_from(raw)?),
             };
             let ms = u32::try_from(u64_of(v, "ms_of_day")).unwrap();
-            TimeCode::Cds(Cds::new(
-                f,
-                CdsValue {
-                    day: u32::try_from(u64_of(v, "day")).unwrap(),
-                    ms_of_day: MsOfDay::try_from(ms)?,
-                    subms,
-                },
-            )?)
+            TimeCode::Cds(
+                Cds::new(
+                    f.epoch(),
+                    f.day_len(),
+                    CdsValue {
+                        day: u32::try_from(u64_of(v, "day")).unwrap(),
+                        ms_of_day: MsOfDay::try_from(ms)?,
+                        subms,
+                    },
+                )?
+                .with_tail(f.tail()),
+            )
         }
         TimeFormat::Ccs(f) => {
             let year = Year::try_from(u16::try_from(u64_of(v, "year")).unwrap())?;
@@ -175,16 +178,19 @@ fn code_of(format: TimeFormat, v: &Value) -> Result<TimeCode, Error> {
                     u8_of(v, "day"),
                 )?,
             };
-            TimeCode::Ccs(Ccs::new(
-                f,
-                CcsValue {
-                    date,
-                    hour: Hour::try_from(u8_of(v, "hour"))?,
-                    minute: Minute::try_from(u8_of(v, "minute"))?,
-                    second: Second::try_from(u8_of(v, "second"))?,
-                    subsecond: u64_of(v, "subsecond"),
-                },
-            )?)
+            TimeCode::Ccs(
+                Ccs::new(
+                    f.subsecond_octets(),
+                    CcsValue {
+                        date,
+                        hour: Hour::try_from(u8_of(v, "hour"))?,
+                        minute: Minute::try_from(u8_of(v, "minute"))?,
+                        second: Second::try_from(u8_of(v, "second"))?,
+                        subsecond: u64_of(v, "subsecond"),
+                    },
+                )?
+                .with_tail(f.tail()),
+            )
         }
         TimeFormat::Agency(f) => TimeCode::Agency(Agency::new(
             f,
@@ -204,7 +210,7 @@ fn describe(code: &TimeCode) -> (&'static str, Value, Value) {
             (
                 "cuc",
                 json!({
-                    "epoch": match f.epoch() { CucEpoch::Tai1958 => "level1", CucEpoch::Agency => "agency" },
+                    "epoch": match f.epoch() { Epoch::Ccsds1958 => "level1", Epoch::Agency => "agency" },
                     "coarse_octets": f.coarse_octets(),
                     "fine_octets": f.fine_octets(),
                     "mission_bits": f.mission_bits(),
@@ -219,7 +225,7 @@ fn describe(code: &TimeCode) -> (&'static str, Value, Value) {
             (
                 "cds",
                 json!({
-                    "epoch": match f.epoch() { CdsEpoch::Ccsds1958 => "ccsds", CdsEpoch::Agency => "agency" },
+                    "epoch": match f.epoch() { Epoch::Ccsds1958 => "ccsds", Epoch::Agency => "agency" },
                     "day_bits": match f.day_len() { CdsDayLen::Bits16 => 16, CdsDayLen::Bits24 => 24 },
                     "subms": match f.subms() { CdsSubMs::None => "none", CdsSubMs::Micros => "us", CdsSubMs::Picos => "ps" },
                     "pfield_tail_hex": tail_hex(f.tail()),
@@ -276,12 +282,12 @@ fn decoded(d: &Decoded, found: AnomalySet<TimeAnomaly>) -> Value {
     })
 }
 
-fn options(case: &CodecCase) -> AsciiOptions {
+fn max_fraction(case: &CodecCase) -> u8 {
     case.params
         .as_ref()
         .and_then(|p| p.get("max_fraction_digits"))
-        .map_or(AsciiOptions::DEFAULT, |n| {
-            AsciiOptions::new(u8::try_from(n.as_u64().unwrap()).unwrap()).unwrap()
+        .map_or(MAX_FRACTION_DIGITS, |n| {
+            u8::try_from(n.as_u64().unwrap()).unwrap()
         })
 }
 
@@ -359,7 +365,7 @@ fn convert(case: &CodecCase) -> Result<Value, Error> {
     let instant = match str_of(from, "code") {
         "ascii" => {
             let text = str_of(from, "text").as_bytes();
-            UtcInstant::from_ascii(&AsciiTime::parse(text, &AsciiOptions::DEFAULT)?)
+            UtcInstant::from_ascii(&AsciiTime::parse(text)?)
         }
         code => {
             let format = format_of(&with_code(get(from, "format"), code))?;
@@ -406,8 +412,8 @@ fn run(case: &CodecCase) -> Result<Value, Error> {
             let bytes = input(case);
             mode(case)
                 .dispatch(
-                    || decode_with_pfield(&bytes),
-                    || decode_with_pfield_lenient(&bytes),
+                    || TimeCode::decode_with_pfield(&bytes),
+                    || TimeCode::decode_with_pfield_lenient(&bytes),
                 )
                 .map(|(d, found)| decoded(&d, found))
         }
@@ -416,8 +422,8 @@ fn run(case: &CodecCase) -> Result<Value, Error> {
             let bytes = input(case);
             mode(case)
                 .dispatch(
-                    || decode_implicit(&bytes, &format),
-                    || decode_implicit_lenient(&bytes, &format),
+                    || TimeCode::decode_implicit(&bytes, &format),
+                    || TimeCode::decode_implicit_lenient(&bytes, &format),
                 )
                 .map(|(d, found)| decoded(&d, found))
         }
@@ -438,7 +444,7 @@ fn run(case: &CodecCase) -> Result<Value, Error> {
         "cuc_from_ns" => {
             let params = case.params.clone().map(Value::Object).unwrap();
             let f = CucFormat::new(
-                CucEpoch::Tai1958,
+                Epoch::Ccsds1958,
                 u8_of(&params, "coarse_octets"),
                 u8_of(&params, "fine_octets"),
             )?;
@@ -452,7 +458,7 @@ fn run(case: &CodecCase) -> Result<Value, Error> {
         }
         "ascii_parse" => {
             let text = param(case, "text").as_str().unwrap().as_bytes();
-            let t = AsciiTime::parse(text, &options(case))?;
+            let t = AsciiTime::parse_with_max_fraction(text, max_fraction(case))?;
             // The formatted code is the input again (TIME-031 round trip).
             let mut out = [0_u8; 33];
             let n = t.encode(&mut out).unwrap();
@@ -473,7 +479,8 @@ fn run(case: &CodecCase) -> Result<Value, Error> {
         }
         "ascii_subset" => {
             let text = param(case, "text").as_str().unwrap().as_bytes();
-            AsciiSubset::parse(text, &options(case)).map(|s| subset_fields(&s))
+            AsciiSubset::parse_with_max_fraction(text, max_fraction(case))
+                .map(|s| subset_fields(&s))
         }
         "convert" => convert(case),
         op => panic!("{}: unsupported operation {op}", case.id),

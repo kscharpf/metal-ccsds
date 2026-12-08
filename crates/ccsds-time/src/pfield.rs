@@ -13,6 +13,18 @@ pub const MAX_PFIELD_LEN: usize = 8;
 /// The extension flag, bit 0 of every P-field octet (301.0 §3.1.1).
 pub(crate) const EXTENSION: u8 = 0x80;
 
+/// The epoch of a CUC or CDS time code (301.0 §3.2.2, §3.3.2; TIME-010, TIME-014, TIME-020).
+///
+/// For CUC, `Ccsds1958` is 1958 January 1 TAI (Level 1, time code ID `001`); for CDS, it is
+/// 1958 January 1 UTC (Level 1, bit 4 = `0`). `Agency` is an agency-defined epoch (Level 2).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum Epoch {
+    /// 1958 January 1 CCSDS epoch (Level 1): TAI for CUC, UTC for CDS (301.0 §3.2.2, §3.3.2).
+    Ccsds1958,
+    /// Agency-defined epoch (Level 2) (301.0 §3.2.2, §3.3.2).
+    Agency,
+}
+
 /// Time code identification, P-field octet 1 bits 1–3 (301.0 §3.1.1, TIME-001).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum TimeCodeId {

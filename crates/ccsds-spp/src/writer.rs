@@ -3,7 +3,7 @@
 
 use ccsds_core::{Error, Result};
 
-use crate::config::{PacketData, SppConfig, check_parts};
+use crate::config::{SppConfig, check_parts};
 use crate::field;
 use crate::header::{PRIMARY_HEADER_LEN, PacketFields, SpacePacketHeader, len_u64};
 use crate::kernel::UNFINISHED_VERSION;
@@ -31,22 +31,31 @@ pub(crate) fn write_packet<B: ccsds_core::OutputBuffer + ?Sized>(
     Ok(total)
 }
 
-/// Encodes a checked packet into the start of `out`; returns the total length (133.0 §4.1; SPP-005,
-/// SPP-006, API-020, API-021). The Secondary Header Flag and Packet Data Length are derived
-/// from the parts.
+/// Encodes a packet into the start of `out`, returning the total length
+/// (133.0 §4.1; SPP-005, SPP-006, API-020, API-021).
+///
+/// Checks the packet parts against 133.0 and `config`. The Secondary Header Flag is set exactly
+/// when `secondary_header` is non-empty, and Packet Data Length is derived from the parts.
 ///
 /// # Errors
-/// `BufferTooSmall` (`needed` = total length) if `out` is too short. On error `out` is
-/// unchanged (API-022).
+/// - `InvalidField` (`data_field`) if both parts are empty (133.0 §4.1.4.1.2, SPP-005).
+/// - `InvalidField` (`secondary_header_flag`) for an Idle Packet with a secondary header
+///   (§4.1.3.3.3.4).
+/// - `OutOfRange` (`packet_len`) above `config.max_packet_len()` (SPP-006).
+/// - `BufferTooSmall` (`needed` = total length) if `out` is too short. On error `out` is
+///   unchanged (API-022).
 pub fn encode(
-    packet: &PacketData<'_>,
+    config: &SppConfig,
+    fields: PacketFields,
+    secondary_header: &[u8],
+    user_data: &[u8],
     out: &mut (impl ccsds_core::OutputBuffer + ?Sized),
 ) -> Result<usize> {
-    let secondary = packet.secondary_header();
-    let user = packet.user_data();
-    let data_len = secondary.len().saturating_add(user.len());
-    let header = SpacePacketHeader::new(packet.fields(), !secondary.is_empty(), data_len);
-    write_packet(out.as_target(), &header, [secondary, user])
+    let data_len = secondary_header.len().saturating_add(user_data.len());
+    let parts = check_parts(fields, secondary_header.len(), data_len)?;
+    let _len = config.check_len(parts.data_len().saturating_add(PRIMARY_HEADER_LEN))?;
+    let header = SpacePacketHeader::new(fields, !secondary_header.is_empty(), parts.data_len());
+    write_packet(out.as_target(), &header, [secondary_header, user_data])
 }
 
 /// Two-phase writer: [`begin`](Self::begin) reserves the header, the secondary header, and up
@@ -175,9 +184,8 @@ mod tests {
     fn too_small_buffers_are_untouched() {
         // req: API-022
         let cfg = SppConfig::DEFAULT;
-        let p = cfg.packet(fields(5, 9), &[0xA0], &[1, 2]).unwrap();
         let mut out = [0xEE_u8; 8];
-        let e = encode(&p, &mut out).unwrap_err();
+        let e = encode(&cfg, fields(5, 9), &[0xA0], &[1, 2], &mut out).unwrap_err();
         assert_eq!(
             (e.kind(), e.detail()),
             (ErrorKind::BufferTooSmall, ErrorDetail::Needed(9))

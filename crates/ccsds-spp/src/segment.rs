@@ -87,11 +87,12 @@ impl<'s> Segmenter<'s> {
         self.next_packet_inner(counter, secondary_header, out.as_target())
     }
 
-    fn plan_next_packet<'p>(
-        &'p self,
-        counter: SequenceCounter,
-        secondary_header: &'p [u8],
-    ) -> Result<Option<(crate::PacketData<'p>, usize)>> {
+    fn next_packet_inner<B: ccsds_core::OutputBuffer + ?Sized>(
+        &mut self,
+        counter: &mut SequenceCounter,
+        secondary_header: &[u8],
+        out: &mut B,
+    ) -> Result<Option<usize>> {
         let rest = self.sdu.get(self.offset..).unwrap_or_default();
         if rest.is_empty() {
             return Ok(None);
@@ -112,20 +113,7 @@ impl<'s> Segmenter<'s> {
             sequence_flags,
             sequence_count: counter.peek(),
         };
-        let packet = self.config.packet(fields, secondary_header, chunk)?;
-        Ok(Some((packet, take)))
-    }
-
-    fn next_packet_inner<B: ccsds_core::OutputBuffer + ?Sized>(
-        &mut self,
-        counter: &mut SequenceCounter,
-        secondary_header: &[u8],
-        out: &mut B,
-    ) -> Result<Option<usize>> {
-        let Some((packet, take)) = self.plan_next_packet(*counter, secondary_header)? else {
-            return Ok(None);
-        };
-        let len = encode(&packet, out)?;
+        let len = encode(&self.config, fields, secondary_header, chunk, out)?;
         counter.advance();
         self.offset = self.offset.saturating_add(take);
         Ok(Some(len))

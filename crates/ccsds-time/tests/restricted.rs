@@ -25,15 +25,14 @@ use ccsds_testkit::strategies::proptest::prelude::*;
 use ccsds_testkit::strategies::time::{
     ascii_time, calendar_date, ccs, ccs_format, ccs_subsecond_out_of_range, ccs_value,
     ccs_variation, cds, cds_day_out_of_range, cds_format, cds_value, cuc, cuc_coarse_out_of_range,
-    cuc_epoch, cuc_fine_off_resolution, cuc_format, cuc_value, fraction, fraction_out_of_range,
-    hour, minute, ms_of_day, ms_of_day_out_of_range, nanos, picos_out_of_range, second, year,
+    cuc_fine_off_resolution, cuc_format, cuc_value, epoch, fraction, fraction_out_of_range, hour,
+    minute, ms_of_day, ms_of_day_out_of_range, nanos, picos_out_of_range, second, year,
 };
 use ccsds_time::{
-    Agency, AgencyFormat, AsciiFormat, AsciiOptions, AsciiTime, CalendarDate, Ccs, CcsFormat,
-    CcsValue, CcsVariation, Cds, CdsDayLen, CdsEpoch, CdsFormat, CdsSubMs, CdsValue, Cuc, CucEpoch,
-    CucFormat, CucValue, Fraction, Hour, MAX_ASCII_LEN, Micros, Minute, Month, MsOfDay, PField,
-    PFieldTail, Picos, ReservedPField, Second, SubMillis, TimeCode, TimeFormat, UtcInstant, Year,
-    decode_implicit, decode_with_pfield, decode_with_pfield_lenient, field,
+    Agency, AgencyFormat, AsciiFormat, AsciiTime, CalendarDate, Ccs, CcsFormat, CcsValue,
+    CcsVariation, Cds, CdsDayLen, CdsFormat, CdsSubMs, CdsValue, Cuc, CucFormat, CucValue, Epoch,
+    Fraction, Hour, MAX_ASCII_LEN, Micros, Minute, Month, MsOfDay, PField, PFieldTail, Picos,
+    ReservedPField, Second, SubMillis, TimeCode, TimeFormat, UtcInstant, Year, field,
 };
 
 /// Failing cases are saved here and replayed first.
@@ -112,11 +111,11 @@ fn check_bounded<R, T>(
 fn binary_round_trip(code: TimeCode) -> (TimeCode, TimeCode) {
     let mut out = [0_u8; 32];
     let n = code.encode(true, &mut out).unwrap();
-    let explicit = decode_with_pfield(&out[..n]).unwrap();
+    let explicit = TimeCode::decode_with_pfield(&out[..n]).unwrap();
     assert_eq!(explicit.len(), n);
     let format = code.format().unwrap();
     let n = code.encode(false, &mut out).unwrap();
-    let implicit = decode_implicit(&out[..n], &format).unwrap();
+    let implicit = TimeCode::decode_implicit(&out[..n], &format).unwrap();
     assert_eq!(implicit.len(), n);
     (explicit.code(), implicit.code())
 }
@@ -130,7 +129,7 @@ fn binary_identity(code: TimeCode) -> bool {
 fn ascii_round_trip(t: AsciiTime) -> AsciiTime {
     let mut out = [0_u8; MAX_ASCII_LEN];
     let n = t.encode(&mut out).unwrap();
-    AsciiTime::parse(&out[..n], &AsciiOptions::DEFAULT).unwrap()
+    AsciiTime::parse(&out[..n]).unwrap()
 }
 
 /// 2000-01-01 as month and day, or as day of year 1.
@@ -158,7 +157,7 @@ fn ccs_value_with(f: impl FnOnce(&mut CcsValue)) -> CcsValue {
 
 /// A CCS code of `v` in the format of its date's variation without sub-second octets.
 fn ccs_code(v: CcsValue) -> TimeCode {
-    TimeCode::Ccs(Ccs::new(CcsFormat::new(v.date.variation(), 0).unwrap(), v).unwrap())
+    TimeCode::Ccs(Ccs::new(0, v).unwrap())
 }
 
 /// The ASCII code of a CCS value without fraction, ending with `Z`.
@@ -184,7 +183,7 @@ fn ccs_with_segment(index: usize, n: u8) -> Result<TimeCode, Error> {
     let mut t = [bcd(20), bcd(0), bcd(1), bcd(1), bcd(0), bcd(0), bcd(0)];
     t[index] = bcd(n);
     let format = TimeFormat::Ccs(CcsFormat::new(CcsVariation::MonthDay, 0).unwrap());
-    decode_implicit(&t, &format).map(|d| d.code())
+    TimeCode::decode_implicit(&t, &format).map(|d| d.code())
 }
 
 /// A calendar field type on the wire: every two-digit BCD value of CCS segment `index` decodes
@@ -227,10 +226,10 @@ fn year_is_exactly_1_to_9999() {
     // Century and year segments 00 00: the one BCD year outside the range.
     let mut t = [0, 0, bcd(1), bcd(1), 0, 0, 0];
     let format = TimeFormat::Ccs(CcsFormat::new(CcsVariation::MonthDay, 0).unwrap());
-    let e = decode_implicit(&t, &format).unwrap_err();
+    let e = TimeCode::decode_implicit(&t, &format).unwrap_err();
     assert_eq!(parts(&e), out_of_range(field::YEAR, 1, 0));
     t[1] = bcd(1);
-    assert!(decode_implicit(&t, &format).is_ok());
+    assert!(TimeCode::decode_implicit(&t, &format).is_ok());
 }
 
 /// Month of year 1–12 (301.0 Annex A; ASCII MM, §3.5.1.1): every `u8`, every month through a
@@ -413,7 +412,7 @@ fn cds_wire(format: CdsFormat, ms: u32, sub: u32) -> Result<CdsValue, Error> {
         CdsSubMs::Micros => &sub[2..],
         CdsSubMs::Picos => &sub[..],
     });
-    match decode_implicit(&t, &TimeFormat::Cds(format))?.code() {
+    match TimeCode::decode_implicit(&t, &TimeFormat::Cds(format))?.code() {
         TimeCode::Cds(c) => Ok(c.value()),
         TimeCode::Cuc(_) | TimeCode::Ccs(_) | TimeCode::Agency(_) | TimeCode::Unknown(_) => {
             Err(Error::new(ErrorKind::Malformed))
@@ -423,7 +422,7 @@ fn cds_wire(format: CdsFormat, ms: u32, sub: u32) -> Result<CdsValue, Error> {
 
 /// A CDS format of day 16 bits and resolution `subms`.
 const fn cds16(subms: CdsSubMs) -> CdsFormat {
-    CdsFormat::new(CdsEpoch::Ccsds1958, CdsDayLen::Bits16, subms)
+    CdsFormat::new(Epoch::Ccsds1958, CdsDayLen::Bits16, subms)
 }
 
 /// `MsOfDay` and the wire segment at `ms`: accepted and decoded as itself if and only if `ms` is
@@ -511,10 +510,6 @@ const fn spec_max_day(day: CdsDayLen) -> u32 {
 /// format's resolution (§3.3.2 bits 6–7). Every day length and resolution pair, at the day
 /// boundaries; the property tests below draw the rest.
 #[test]
-#[expect(
-    clippy::excessive_nesting,
-    reason = "an exhaustive sweep over independent parameters: each loop is one dimension"
-)]
 fn cds_values_fit_exactly_their_format() {
     // restricted: Cds
     // req: TIME-020, TIME-021, GEN-041, VER-023
@@ -523,35 +518,29 @@ fn cds_values_fit_exactly_their_format() {
         SubMillis::Micros(Micros::new(999).unwrap()),
         SubMillis::Picos(Picos::new(999_999_999).unwrap()),
     ];
-    let resolutions = [CdsSubMs::None, CdsSubMs::Micros, CdsSubMs::Picos];
-    for epoch in [CdsEpoch::Ccsds1958, CdsEpoch::Agency] {
+    for epoch in [Epoch::Ccsds1958, Epoch::Agency] {
         for day_len in [CdsDayLen::Bits16, CdsDayLen::Bits24] {
             let max = spec_max_day(day_len);
-            for resolution in resolutions {
-                let format = CdsFormat::new(epoch, day_len, resolution);
-                for subms in subs {
-                    for day in [0, max, max + 1, u32::MAX] {
-                        let ms_of_day = MsOfDay::new(MsOfDay::MAX).unwrap();
-                        let value = CdsValue {
-                            day,
-                            ms_of_day,
-                            subms,
-                        };
-                        let got = Cds::new(format, value);
-                        if day > max {
-                            let e = got.unwrap_err();
-                            assert_eq!(
-                                parts(&e),
-                                out_of_range(field::CDS_DAY, max.into(), day.into())
-                            );
-                        } else if subms.resolution() == resolution {
-                            let c = got.unwrap();
-                            assert_eq!((c.format(), c.value()), (format, value));
-                            assert!(binary_identity(TimeCode::Cds(c)));
-                        } else {
-                            let e = got.unwrap_err();
-                            assert_eq!(parts(&e), plain(ErrorKind::InvalidField, field::SUBMS));
-                        }
+            for subms in subs {
+                let format = CdsFormat::new(epoch, day_len, subms.resolution());
+                for day in [0, max, max + 1, u32::MAX] {
+                    let ms_of_day = MsOfDay::new(MsOfDay::MAX).unwrap();
+                    let value = CdsValue {
+                        day,
+                        ms_of_day,
+                        subms,
+                    };
+                    let got = Cds::new(epoch, day_len, value);
+                    if day > max {
+                        let e = got.unwrap_err();
+                        assert_eq!(
+                            parts(&e),
+                            out_of_range(field::CDS_DAY, max.into(), day.into())
+                        );
+                    } else {
+                        let c = got.unwrap();
+                        assert_eq!((c.format(), c.value()), (format, value));
+                        assert!(binary_identity(TimeCode::Cds(c)));
                     }
                 }
             }
@@ -580,7 +569,7 @@ fn cuc_formats_are_exactly_1_to_7_coarse_and_0_to_10_fine_octets() {
         (CucFormat::MAX_COARSE, CucFormat::MAX_FINE),
         (*CUC_COARSE.end(), *CUC_FINE.end())
     );
-    for epoch in [CucEpoch::Tai1958, CucEpoch::Agency] {
+    for epoch in [Epoch::Ccsds1958, Epoch::Agency] {
         for c in 0..=u8::MAX {
             for f in 0..=u8::MAX {
                 match CucFormat::new(epoch, c, f) {
@@ -622,7 +611,7 @@ fn cuc_values_fit_exactly_their_format() {
     // req: TIME-011, TIME-012, GEN-041, VER-023
     for c in CUC_COARSE {
         for f in CUC_FINE {
-            let format = CucFormat::new(CucEpoch::Tai1958, c, f).unwrap();
+            let format = CucFormat::new(Epoch::Ccsds1958, c, f).unwrap();
             let max = u64::MAX >> (64 - 8 * u32::from(c));
             let kept = 8 * u32::from(f);
             let mask = if kept == 0 {
@@ -687,7 +676,7 @@ fn ccs_formats_are_exactly_0_to_6_subsecond_octets() {
                     assert_eq!(format.t_len(), 7 + usize::from(n));
                     assert_eq!(format.pfield().first() & 0b111, n);
                     let v = ccs_value_with(|v| v.date = new_year(variation));
-                    assert!(binary_identity(TimeCode::Ccs(Ccs::new(format, v).unwrap())));
+                    assert!(binary_identity(TimeCode::Ccs(Ccs::new(n, v).unwrap())));
                 }
                 Err(e) => {
                     assert!(!spec.contains(&n));
@@ -699,16 +688,14 @@ fn ccs_formats_are_exactly_0_to_6_subsecond_octets() {
                 }
             }
         }
-        let format = CcsFormat::new(variation, 0).unwrap();
         let mut octets = [0_u8; 16];
-        let code = TimeCode::Ccs(
-            Ccs::new(format, ccs_value_with(|v| v.date = new_year(variation))).unwrap(),
-        );
+        let code =
+            TimeCode::Ccs(Ccs::new(0, ccs_value_with(|v| v.date = new_year(variation))).unwrap());
         let len = code.encode(true, &mut octets).unwrap();
         octets[0] |= 0b111;
         for e in [
-            decode_with_pfield(&octets[..len]).unwrap_err(),
-            decode_with_pfield_lenient(&octets[..len]).unwrap_err(),
+            TimeCode::decode_with_pfield(&octets[..len]).unwrap_err(),
+            TimeCode::decode_with_pfield_lenient(&octets[..len]).unwrap_err(),
         ] {
             assert_eq!(
                 parts(&e),
@@ -726,30 +713,25 @@ fn ccs_formats_are_exactly_0_to_6_subsecond_octets() {
 fn ccs_values_fit_exactly_their_format() {
     // restricted: Ccs
     // req: TIME-030, GEN-041, VER-023
-    for format_variation in VARIATIONS {
+    for date_variation in VARIATIONS {
         for n in 0..=CcsFormat::MAX_SUBSECOND_OCTETS {
-            let format = CcsFormat::new(format_variation, n).unwrap();
+            let format = CcsFormat::new(date_variation, n).unwrap();
             let limit = 10_u64.pow(2 * u32::from(n));
-            for date_variation in VARIATIONS {
-                for subsecond in [0, limit - 1, limit, u64::MAX] {
-                    let v = ccs_value_with(|v| {
-                        v.date = new_year(date_variation);
-                        v.subsecond = subsecond;
-                    });
-                    match Ccs::new(format, v) {
-                        Ok(c) => {
-                            assert!(date_variation == format_variation && subsecond < limit);
-                            assert_eq!((c.format(), c.value()), (format, v));
-                            assert!(binary_identity(TimeCode::Ccs(c)));
-                        }
-                        Err(e) if date_variation != format_variation => {
-                            assert_eq!(parts(&e), plain(ErrorKind::InvalidField, field::DATE));
-                        }
-                        Err(e) => {
-                            assert!(subsecond >= limit);
-                            let expected = out_of_range(field::SUBSECOND, limit - 1, subsecond);
-                            assert_eq!(parts(&e), expected);
-                        }
+            for subsecond in [0, limit - 1, limit, u64::MAX] {
+                let v = ccs_value_with(|v| {
+                    v.date = new_year(date_variation);
+                    v.subsecond = subsecond;
+                });
+                match Ccs::new(n, v) {
+                    Ok(c) => {
+                        assert!(subsecond < limit);
+                        assert_eq!((c.format(), c.value()), (format, v));
+                        assert!(binary_identity(TimeCode::Ccs(c)));
+                    }
+                    Err(e) => {
+                        assert!(subsecond >= limit);
+                        let expected = out_of_range(field::SUBSECOND, limit - 1, subsecond);
+                        assert_eq!(parts(&e), expected);
                     }
                 }
             }
@@ -787,7 +769,7 @@ fn agency_formats_are_exactly_1_to_16_octets() {
     for bits in 0..=0x0F_u8 {
         let mut octets = vec![0b0110_0000 | bits];
         octets.extend(core::iter::repeat_n(0xA5, usize::from(bits) + 1));
-        let d = decode_with_pfield(&octets).unwrap();
+        let d = TimeCode::decode_with_pfield(&octets).unwrap();
         let TimeCode::Agency(a) = d.code() else {
             panic!("not an agency-defined code");
         };
@@ -879,12 +861,12 @@ fn pfield_tails_are_exactly_the_extension_chains() {
                 let mut out = [0_u8; 32];
                 let n = code.encode(true, &mut out).unwrap();
                 assert_eq!(n, 1 + octets.len() + 2);
-                let d = decode_with_pfield_lenient(&out[..n]).unwrap();
+                let d = TimeCode::decode_with_pfield_lenient(&out[..n]).unwrap();
                 let TimeCode::Agency(a) = d.code() else {
                     panic!("not an agency-defined code");
                 };
                 assert_eq!((a.format().tail(), d.len()), (tail, n));
-                let strict = decode_with_pfield(&out[..n]);
+                let strict = TimeCode::decode_with_pfield(&out[..n]);
                 assert_eq!(strict.is_ok(), tail.is_empty(), "{octets:x?}");
             }
             Err(e) => {
@@ -923,7 +905,7 @@ fn reserved_pfields_are_exactly_the_reserved_identifications() {
         let r = ReservedPField::new(pfield);
         assert_eq!(r.map(|r| r.pfield()), is_reserved.then_some(pfield));
         if let Some(r) = r {
-            let lenient = decode_with_pfield_lenient(octets).unwrap();
+            let lenient = TimeCode::decode_with_pfield_lenient(octets).unwrap();
             assert_eq!(
                 (lenient.code(), lenient.len()),
                 (TimeCode::Unknown(r), octets.len())
@@ -931,7 +913,7 @@ fn reserved_pfields_are_exactly_the_reserved_identifications() {
             let mut out = [0_u8; 8];
             let n = TimeCode::Unknown(r).encode(true, &mut out).unwrap();
             assert_eq!(&out[..n], octets);
-            let e = decode_with_pfield(octets).unwrap_err();
+            let e = TimeCode::decode_with_pfield(octets).unwrap_err();
             assert_eq!(
                 parts(&e),
                 plain(ErrorKind::ReservedValue, field::TIME_CODE_ID)
@@ -985,37 +967,30 @@ fn ascii_with_digits(n: usize) -> Vec<u8> {
     text
 }
 
-/// `AsciiOptions::new` accepts exactly a maximum of 0–12 fractional digits, the configurable
-/// maximum of TIME-031 (301.0 §3.5.1.1): every `u8`. On the wire each accepted maximum lets
-/// through exactly the codes with at most that many digits and rejects the others with
-/// `OutOfRange` (`fraction`) naming it.
+/// `AsciiTime::parse_with_max_fraction` accepts exactly a maximum of 0–12 fractional digits,
+/// the configurable maximum of TIME-031 (301.0 §3.5.1.1): every `u8`. On the wire each accepted
+/// maximum lets through exactly the codes with at most that many digits and rejects the others
+/// with `OutOfRange` (`fraction`) naming it.
 #[test]
-fn ascii_options_are_exactly_up_to_12_digits() {
-    // restricted: AsciiOptions
+fn ascii_max_fraction_is_exactly_up_to_12_digits() {
     // req: TIME-031, GEN-041, VER-023
-    assert_eq!(AsciiOptions::DEFAULT.max_fraction_digits(), MAX_DIGITS);
     for max in 0..=u8::MAX {
-        match AsciiOptions::new(max) {
-            Ok(options) => {
-                assert!(max <= MAX_DIGITS);
-                assert_eq!(options.max_fraction_digits(), max);
-                for n in 0..=usize::from(MAX_DIGITS) + 1 {
-                    let got = AsciiTime::parse(&ascii_with_digits(n), &options);
-                    let found = u64::try_from(n).unwrap();
-                    if found <= u64::from(max) {
-                        assert_eq!(usize::from(got.unwrap().fraction.digits()), n);
-                    } else {
-                        let e = got.unwrap_err();
-                        assert_eq!(parts(&e), out_of_range(field::FRACTION, max.into(), found));
-                    }
+        if max <= MAX_DIGITS {
+            for n in 0..=usize::from(MAX_DIGITS) + 1 {
+                let got = AsciiTime::parse_with_max_fraction(&ascii_with_digits(n), max);
+                let found = u64::try_from(n).unwrap();
+                if found <= u64::from(max) {
+                    assert_eq!(usize::from(got.unwrap().fraction.digits()), n);
+                } else {
+                    let e = got.unwrap_err();
+                    assert_eq!(parts(&e), out_of_range(field::FRACTION, max.into(), found));
                 }
             }
-            Err(e) => {
-                assert!(max > MAX_DIGITS);
-                let bound = MAX_DIGITS.into();
-                let expected = out_of_range(field::MAX_FRACTION_DIGITS, bound, max.into());
-                assert_eq!(parts(&e), expected);
-            }
+        } else {
+            let e = AsciiTime::parse_with_max_fraction(&ascii_with_digits(0), max).unwrap_err();
+            let bound = MAX_DIGITS.into();
+            let expected = out_of_range(field::MAX_FRACTION_DIGITS, bound, max.into());
+            assert_eq!(parts(&e), expected);
         }
     }
 }
@@ -1076,7 +1051,7 @@ proptest! {
             _ => CalendarDate::from_day_of_year(y, 1).unwrap(),
         };
         let v = CcsValue { date, hour: h, minute: m, second: s, ..c.value() };
-        let code = TimeCode::Ccs(Ccs::new(c.format(), v).unwrap());
+        let code = TimeCode::Ccs(Ccs::new(c.format().subsecond_octets(), v).unwrap());
         prop_assert!(binary_identity(code));
         let t = AsciiTime { utc: false, ..ascii_of(v) };
         prop_assert_eq!(ascii_round_trip(t), t);
@@ -1128,8 +1103,11 @@ proptest! {
         // restricted: Cds
         // req: TIME-020, TIME-021, GEN-041, VER-023
         prop_assert!(binary_identity(TimeCode::Cds(code)));
-        prop_assert_eq!(Cds::new(format, value).map(|c| c.value()), Ok(value));
-        let e = Cds::new(format, CdsValue { day, ..value }).unwrap_err();
+        prop_assert_eq!(
+            Cds::new(format.epoch(), format.day_len(), value).map(|c| c.value()),
+            Ok(value)
+        );
+        let e = Cds::new(format.epoch(), format.day_len(), CdsValue { day, ..value }).unwrap_err();
         let max = spec_max_day(format.day_len());
         prop_assert_eq!(parts(&e), out_of_range(field::CDS_DAY, max.into(), day.into()));
     }
@@ -1160,7 +1138,7 @@ proptest! {
 
     /// Any CUC format of any epoch survives a code's P-field (301.0 §3.2.2; TIME-010, TIME-013).
     #[test]
-    fn any_cuc_format_survives_its_pfield(format in cuc_format(), epoch in cuc_epoch()) {
+    fn any_cuc_format_survives_its_pfield(format in cuc_format(), epoch in epoch()) {
         // restricted: CucFormat
         // req: TIME-010, TIME-013, VER-023
         let format = CucFormat::new(epoch, format.coarse_octets(), format.fine_octets())
@@ -1181,9 +1159,12 @@ proptest! {
         // restricted: Ccs, CcsFormat
         // req: TIME-030, GEN-041, VER-023
         prop_assert!(binary_identity(TimeCode::Ccs(code)));
-        prop_assert_eq!(Ccs::new(format, value).map(|c| c.value()), Ok(value));
+        prop_assert_eq!(
+            Ccs::new(format.subsecond_octets(), value).map(|c| c.value()),
+            Ok(value)
+        );
         let limit = 10_u64.pow(2 * u32::from(format.subsecond_octets()));
-        let e = Ccs::new(format, CcsValue { subsecond: sub, ..value }).unwrap_err();
+        let e = Ccs::new(format.subsecond_octets(), CcsValue { subsecond: sub, ..value }).unwrap_err();
         prop_assert_eq!(parts(&e), out_of_range(field::SUBSECOND, limit - 1, sub));
     }
 
@@ -1206,14 +1187,13 @@ proptest! {
     fn any_ascii_format_writes_a_code_that_parses_back(
         t in ascii_time(), variation in ccs_variation(), digits in 0..=MAX_DIGITS, utc in any::<bool>(),
     ) {
-        // restricted: AsciiFormat, AsciiOptions
+        // restricted: AsciiFormat
         // req: TIME-031, TIME-033, VER-023
         let format = AsciiFormat::new(variation, digits, utc).unwrap();
         let out = UtcInstant::from_ascii(&t).to_ascii(format).unwrap();
         prop_assert_eq!(ascii_round_trip(out), out);
-        let options = AsciiOptions::new(digits).unwrap();
         let mut text = [0_u8; MAX_ASCII_LEN];
         let n = out.encode(&mut text).unwrap();
-        prop_assert_eq!(AsciiTime::parse(&text[..n], &options), Ok(out));
+        prop_assert_eq!(AsciiTime::parse_with_max_fraction(&text[..n], digits), Ok(out));
     }
 }

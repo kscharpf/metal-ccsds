@@ -9,8 +9,8 @@ use ccsds_core::field;
 use ccsds_core::ids::{SpacecraftId, VcId};
 use ccsds_core::security::FrameCtx;
 use ccsds_sdls::{
-    AntiReplayWindow, HeaderFormat, IvLen, KeyId, MacLen, PlLen, SaConfig, SecurityHeaderView,
-    SequenceNumber, ServiceType, SnLen, Spi, encode_header, header::decode_spi,
+    AntiReplayWindow, HeaderFormat, IvLen, KeyId, MacLen, SaConfig, SecurityHeaderView,
+    SequenceNumber, ServiceConfig, SnLen, Spi, encode_header, header::decode_spi,
 };
 use ccsds_testkit::strategies::proptest::prelude::*;
 
@@ -21,7 +21,7 @@ fn spi_accepts_non_reserved_u16() {
     // restricted: Spi
     // req: API-070, API-082, RS-020, VER-023
     assert_eq!((Spi::MIN, Spi::MAX), (1, 65_534));
-    let fmt = HeaderFormat::new(IvLen::NONE, SnLen::NONE, PlLen::NONE);
+    let fmt = HeaderFormat::new(IvLen::NONE, SnLen::NONE);
     let mut wire = [0_u8; 2];
     for v in 0..=u16::MAX {
         match Spi::new(v) {
@@ -29,7 +29,7 @@ fn spi_accepts_non_reserved_u16() {
                 assert!((1..=65_534).contains(&v), "{v} accepted");
                 assert_eq!(spi.get(), v);
                 assert_eq!(spi.to_be_bytes(), v.to_be_bytes());
-                encode_header(&mut wire, fmt, spi, &[], &[], &[]).unwrap();
+                assert_eq!(encode_header(fmt, spi, &[], &[], &mut wire), Ok(2));
                 assert_eq!(decode_spi(&wire), Ok(spi));
                 assert_eq!(SecurityHeaderView::decode(&wire, fmt).unwrap().spi(), spi);
             }
@@ -58,7 +58,7 @@ fn iv_len_accepts_0_to_32() {
             Ok(len) => {
                 assert!(v <= 32, "{v} accepted");
                 assert_eq!(len.get(), usize::from(v));
-                let fmt = HeaderFormat::new(len, SnLen::NONE, PlLen::NONE);
+                let fmt = HeaderFormat::new(len, SnLen::NONE);
                 assert_eq!(fmt.iv_len(), len);
                 assert_eq!(fmt.total_len(), 2 + usize::from(v));
             }
@@ -84,7 +84,7 @@ fn sn_len_accepts_0_or_2_to_8() {
             Ok(len) => {
                 assert!(v == 0 || (2..=8).contains(&v), "{v} accepted");
                 assert_eq!(len.get(), usize::from(v));
-                let fmt = HeaderFormat::new(IvLen::NONE, len, PlLen::NONE);
+                let fmt = HeaderFormat::new(IvLen::NONE, len);
                 assert_eq!(fmt.sn_len(), len);
                 assert_eq!(fmt.total_len(), 2 + usize::from(v));
             }
@@ -93,32 +93,6 @@ fn sn_len_accepts_0_or_2_to_8() {
                 assert_eq!(
                     (e.kind(), e.field()),
                     (ErrorKind::InvalidConfig, Some(field::SN_LEN))
-                );
-            }
-        }
-    }
-}
-
-/// Pad Length field width accepts `0..=2` (355.0-B-2 §4.1.1.5, Table 6-1). Full `u8` sweep.
-#[test]
-fn pl_len_accepts_0_to_2() {
-    // restricted: PlLen
-    // req: API-071, API-082, RS-020, VER-023
-    assert_eq!((PlLen::NONE.get(), PlLen::MAX), (0, 2));
-    for v in 0..=u8::MAX {
-        match PlLen::new(v) {
-            Ok(len) => {
-                assert!(v <= 2, "{v} accepted");
-                assert_eq!(len.get(), usize::from(v));
-                let fmt = HeaderFormat::new(IvLen::NONE, SnLen::NONE, len);
-                assert_eq!(fmt.pl_len(), len);
-                assert_eq!(fmt.total_len(), 2 + usize::from(v));
-            }
-            Err(e) => {
-                assert!(v > 2, "{v} rejected");
-                assert_eq!(
-                    (e.kind(), e.field()),
-                    (ErrorKind::InvalidConfig, Some(field::PL_LEN))
                 );
             }
         }
@@ -225,31 +199,14 @@ fn sa_config_enforces_header_and_aead_rules() {
         vcid: VcId::<3>::new(1).unwrap(),
     };
 
-    // Padding unsupported -> pl_len.
-    let e = SaConfig::new(
-        spi,
-        tm_ctx,
-        ServiceType::ClearMode,
-        key,
-        HeaderFormat::new(IvLen::NONE, SnLen::NONE, PlLen::new(1).unwrap()),
-        MacLen::NONE,
-        win,
-        SequenceNumber::ZERO,
-    )
-    .unwrap_err();
-    assert_eq!(
-        (e.kind(), e.field()),
-        (ErrorKind::InvalidConfig, Some(field::PL_LEN))
-    );
-
     // Counter-mode IV > 16 octets without SN -> iv_len.
     let e = SaConfig::new(
         spi,
         tm_ctx,
-        ServiceType::ClearMode,
-        key,
-        HeaderFormat::new(IvLen::new(17).unwrap(), SnLen::NONE, PlLen::NONE),
-        MacLen::NONE,
+        ServiceConfig::ClearMode {
+            header: HeaderFormat::new(IvLen::new(17).unwrap(), SnLen::NONE),
+            mac_len: MacLen::NONE,
+        },
         win,
         SequenceNumber::ZERO,
     )
@@ -263,10 +220,11 @@ fn sa_config_enforces_header_and_aead_rules() {
     let e = SaConfig::new(
         spi,
         tm_ctx,
-        ServiceType::AuthenticatedEncryption,
-        key,
-        HeaderFormat::BASELINE_GCM,
-        MacLen::NONE,
+        ServiceConfig::AuthenticatedEncryption {
+            key,
+            iv_len: IvLen::BASELINE_GCM,
+            mac_len: MacLen::NONE,
+        },
         win,
         SequenceNumber::ZERO,
     )
@@ -280,10 +238,11 @@ fn sa_config_enforces_header_and_aead_rules() {
     let e = SaConfig::new(
         spi,
         tm_ctx,
-        ServiceType::AuthenticatedEncryption,
-        key,
-        HeaderFormat::new(IvLen::NONE, SnLen::NONE, PlLen::NONE),
-        MacLen::BASELINE_GCM,
+        ServiceConfig::AuthenticatedEncryption {
+            key,
+            iv_len: IvLen::NONE,
+            mac_len: MacLen::BASELINE_GCM,
+        },
         win,
         SequenceNumber::ZERO,
     )
@@ -293,21 +252,22 @@ fn sa_config_enforces_header_and_aead_rules() {
         (ErrorKind::InvalidConfig, Some(field::IV_LEN))
     );
 
-    // AEAD with separate SN -> sn_len.
+    // AEAD with IV > 16 octets -> iv_len.
     let e = SaConfig::new(
         spi,
         tm_ctx,
-        ServiceType::AuthenticatedEncryption,
-        key,
-        HeaderFormat::new(IvLen::BASELINE_GCM, SnLen::new(4).unwrap(), PlLen::NONE),
-        MacLen::BASELINE_GCM,
+        ServiceConfig::AuthenticatedEncryption {
+            key,
+            iv_len: IvLen::new(17).unwrap(),
+            mac_len: MacLen::BASELINE_GCM,
+        },
         win,
         SequenceNumber::ZERO,
     )
     .unwrap_err();
     assert_eq!(
         (e.kind(), e.field()),
-        (ErrorKind::InvalidConfig, Some(field::SN_LEN))
+        (ErrorKind::InvalidConfig, Some(field::IV_LEN))
     );
 }
 
@@ -317,20 +277,19 @@ fn sa_config_enforces_header_and_aead_rules() {
 fn sa_config_enforces_initial_sn_width() {
     // req: API-082, RS-020, VER-023
     let spi = Spi::new(1).unwrap();
-    let key = KeyId::new(1);
     let win = AntiReplayWindow::new(8).unwrap();
     let tm_ctx = FrameCtx::Tm {
         scid: SpacecraftId::<10>::new(1).unwrap(),
         vcid: VcId::<3>::new(1).unwrap(),
     };
-    let sn2_fmt = HeaderFormat::new(IvLen::NONE, SnLen::new(2).unwrap(), PlLen::NONE);
+    let sn2_fmt = HeaderFormat::new(IvLen::NONE, SnLen::new(2).unwrap());
     let e = SaConfig::new(
         spi,
         tm_ctx,
-        ServiceType::ClearMode,
-        key,
-        sn2_fmt,
-        MacLen::NONE,
+        ServiceConfig::ClearMode {
+            header: sn2_fmt,
+            mac_len: MacLen::NONE,
+        },
         win,
         SequenceNumber::new(0x1_0000),
     )
@@ -357,7 +316,7 @@ fn sa_config_enforces_initial_sn_width() {
     );
 
     // ClearMode with no IV and no SN rejects non-zero `initial_sn`.
-    let no_ctr_fmt = HeaderFormat::new(IvLen::NONE, SnLen::NONE, PlLen::NONE);
+    let no_ctr_fmt = HeaderFormat::new(IvLen::NONE, SnLen::NONE);
     let no_ctr = SaConfig::clear_mode(spi, tm_ctx, no_ctr_fmt, MacLen::NONE, win).unwrap();
     let e = no_ctr.with_initial_sn(SequenceNumber::new(1)).unwrap_err();
     assert_eq!(

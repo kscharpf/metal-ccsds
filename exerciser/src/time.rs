@@ -6,12 +6,11 @@ use core::hint::black_box as bb;
 use ccsds_core::time::Instant;
 use ccsds_core::{AnomalySet, DecodeMode, ErrorKind, Lenient};
 use ccsds_time::{
-    Agency, AgencyFormat, AsciiFormat, AsciiOptions, AsciiSubset, AsciiTime, CalendarDate, Ccs,
-    CcsFormat, CcsValue, CcsVariation, Cds, CdsDayLen, CdsEpoch, CdsFormat, CdsSubMs, CdsValue,
-    Cuc, CucEpoch, CucFormat, CucValue, Decoded, Fraction, Hour, MAX_ASCII_LEN,
-    MAX_FRACTION_DIGITS, Micros, Minute, Month, MsOfDay, PField, PFieldTail, Picos, ReservedPField,
-    Second, SubMillis, TimeAnomaly, TimeCode, TimeCodeId, TimeFormat, UtcInstant, Year,
-    decode_implicit, decode_implicit_lenient, decode_with_pfield, decode_with_pfield_lenient,
+    Agency, AgencyFormat, AsciiFormat, AsciiSubset, AsciiTime, CalendarDate, Ccs, CcsFormat,
+    CcsValue, CcsVariation, Cds, CdsDayLen, CdsFormat, CdsSubMs, CdsValue, Cuc, CucFormat,
+    CucValue, Decoded, Epoch, Fraction, Hour, MAX_ASCII_LEN, MAX_FRACTION_DIGITS, Micros, Minute,
+    Month, MsOfDay, PField, PFieldTail, Picos, ReservedPField, Second, SubMillis, TimeAnomaly,
+    TimeCode, TimeCodeId, TimeFormat, UtcInstant, Year,
 };
 
 use crate::exercise::Tally;
@@ -21,7 +20,7 @@ fn round_trip(t: &mut Tally, code: TimeCode) {
     let mut out = [0_u8; 32];
     match code.encode(bb(true), &mut out) {
         Ok(n) => {
-            let d = decode_with_pfield_lenient(bb(out.get(..n).unwrap_or_default()))
+            let d = TimeCode::decode_with_pfield_lenient(bb(out.get(..n).unwrap_or_default()))
                 .map(Lenient::into_view);
             t.check(d.is_ok_and(|d| d.code() == code && d.len() == n && !d.is_empty()));
             t.check(d.is_ok_and(|d| d.pfield() == Some(code.pfield())));
@@ -30,7 +29,7 @@ fn round_trip(t: &mut Tally, code: TimeCode) {
     }
     match (code.encode(bb(false), &mut out), code.format()) {
         (Ok(m), Some(format)) => {
-            let d = decode_implicit(bb(out.get(..m).unwrap_or_default()), &format);
+            let d = TimeCode::decode_implicit(bb(out.get(..m).unwrap_or_default()), &format);
             t.check(
                 m == format.t_len() && d.is_ok_and(|d| d.code() == code && d.pfield().is_none()),
             );
@@ -58,21 +57,21 @@ fn pfield(t: &mut Tally) {
     let tail = PFieldTail::new(bb(&[0x81, 0x02]));
     t.check(tail.is_ok_and(|x| x.as_bytes() == [0x81, 0x02] && x.len() == 2 && !x.is_empty()));
     t.check(PFieldTail::new(bb(&[0x80])).is_err() && PFieldTail::EMPTY.is_empty());
-    let unknown = decode_with_pfield_lenient(bb(&[0x30, 0x00]));
+    let unknown = TimeCode::decode_with_pfield_lenient(bb(&[0x30, 0x00]));
     t.check(unknown.is_ok_and(|d| {
         matches!(d.code(), TimeCode::Unknown(r) if r.pfield().id().is_reserved())
             && d.len() == 1
             && d.anomalies().contains(TimeAnomaly::ReservedTimeCodeId)
             && d.code().format().is_none()
     }));
-    t.check(decode_with_pfield(bb(&[0x30])).is_err());
+    t.check(TimeCode::decode_with_pfield(bb(&[0x30])).is_err());
 }
 
 fn cuc_codes(t: &mut Tally) {
     let cuc =
-        CucFormat::new(CucEpoch::Tai1958, bb(5), bb(4)).and_then(|f| f.with_mission_bits(bb(2)));
+        CucFormat::new(Epoch::Ccsds1958, bb(5), bb(4)).and_then(|f| f.with_mission_bits(bb(2)));
     if let Ok(f) = cuc {
-        t.check(f.epoch() == CucEpoch::Tai1958 && f.coarse_octets() == 5 && f.fine_octets() == 4);
+        t.check(f.epoch() == Epoch::Ccsds1958 && f.coarse_octets() == 5 && f.fine_octets() == 4);
         t.check(f.mission_bits() == 2 && f.has_octet2() && f.tail().is_empty() && f.t_len() == 9);
         t.check(f.with_octet2() == f && f.with_tail(PFieldTail::EMPTY).is_ok());
         let from_ns = Cuc::from_seconds_nanos(f, bb(1_000), bb(500_000_000));
@@ -98,13 +97,13 @@ fn cuc_codes(t: &mut Tally) {
     } else {
         t.check(false);
     }
-    t.check(CucFormat::new(CucEpoch::Agency, bb(8), 0).is_err());
+    t.check(CucFormat::new(Epoch::Agency, bb(8), 0).is_err());
 }
 
 fn cds_codes(t: &mut Tally) {
-    let cds = CdsFormat::new(CdsEpoch::Agency, CdsDayLen::Bits24, CdsSubMs::Picos);
+    let cds = CdsFormat::new(Epoch::Agency, CdsDayLen::Bits24, CdsSubMs::Picos);
     t.check(
-        cds.epoch() == CdsEpoch::Agency && cds.day_len() == CdsDayLen::Bits24 && cds.t_len() == 11,
+        cds.epoch() == Epoch::Agency && cds.day_len() == CdsDayLen::Bits24 && cds.t_len() == 11,
     );
     t.check(
         cds.subms() == CdsSubMs::Picos && cds.subms().max() == 999_999_999 && cds.tail().is_empty(),
@@ -126,8 +125,9 @@ fn cds_codes(t: &mut Tally) {
                 ms_of_day: ms,
                 subms,
             };
-            match Cds::new(cds.with_tail(PFieldTail::EMPTY), value) {
+            match Cds::new(Epoch::Agency, CdsDayLen::Bits24, value) {
                 Ok(c) => {
+                    let c = c.with_tail(PFieldTail::EMPTY);
                     t.check(c.format() == cds && c.value() == value);
                     round_trip(t, TimeCode::Cds(c));
                 }
@@ -135,19 +135,10 @@ fn cds_codes(t: &mut Tally) {
             }
             t.check(
                 Cds::new(
-                    cds,
+                    Epoch::Agency,
+                    CdsDayLen::Bits24,
                     CdsValue {
                         day: bb(0x100_0000),
-                        ..value
-                    },
-                )
-                .is_err(),
-            );
-            t.check(
-                Cds::new(
-                    cds,
-                    CdsValue {
-                        subms: SubMillis::None,
                         ..value
                     },
                 )
@@ -203,8 +194,9 @@ fn ccs_codes(t: &mut Tally) {
                         second,
                         subsecond: 1234,
                     };
-                    match Ccs::new(f, v) {
+                    match Ccs::new(2, v) {
                         Ok(c) => {
+                            let c = c.with_tail(PFieldTail::EMPTY);
                             t.check(c.format() == f && c.value() == v);
                             round_trip(t, TimeCode::Ccs(c));
                         }
@@ -212,7 +204,7 @@ fn ccs_codes(t: &mut Tally) {
                     }
                     t.check(
                         Ccs::new(
-                            f,
+                            2,
                             CcsValue {
                                 subsecond: bb(10_000),
                                 ..v
@@ -245,22 +237,20 @@ fn agency_codes(t: &mut Tally) {
     }
     t.check(AgencyFormat::new(bb(17)).is_err());
     let fmt = TimeFormat::Cds(CdsFormat::new(
-        CdsEpoch::Ccsds1958,
+        Epoch::Ccsds1958,
         CdsDayLen::Bits16,
         CdsSubMs::None,
     ));
-    t.check(decode_implicit(bb(&[0; 3]), &fmt).is_err());
+    t.check(TimeCode::decode_implicit(bb(&[0; 3]), &fmt).is_err());
 }
 
 fn ascii_codes(t: &mut Tally) {
-    let opts = AsciiOptions::default();
-    t.check(opts == AsciiOptions::DEFAULT && opts.max_fraction_digits() == MAX_FRACTION_DIGITS);
-    t.check(AsciiOptions::new(bb(13)).is_err());
+    t.check(AsciiTime::parse_with_max_fraction(bb(b"1988-01-18T17:20:43"), bb(13)).is_err());
     let f = Fraction::new(bb(123), 3);
     t.check(f.is_some_and(|f| f.digits() == 3 && f.value() == 123 && f.picos() == 123_000_000_000));
     t.check(Fraction::new(bb(1000), 3).is_none() && Fraction::NONE == Fraction::default());
     let text = bb(b"1988-01-18T17:20:43.123456Z".as_slice());
-    match AsciiTime::parse(text, &opts) {
+    match AsciiTime::parse(text) {
         Ok(a) => {
             t.check(a.hour.get() == 17 && a.minute.get() == 20 && a.second.get() == 43 && a.utc);
             t.check(
@@ -282,17 +272,14 @@ fn ascii_codes(t: &mut Tally) {
         Err(_) => t.check(false),
     }
     t.check(
-        AsciiTime::parse(bb(b"1988-018T17:20:60"), &opts)
-            .is_ok_and(|a| a.date.day_of_year() == Some(18)),
+        AsciiTime::parse(bb(b"1988-018T17:20:60")).is_ok_and(|a| a.date.day_of_year() == Some(18)),
     );
     t.check(
-        AsciiTime::parse(bb(b"1988-13-18T17:20:43"), &opts)
+        AsciiTime::parse(bb(b"1988-13-18T17:20:43"))
             .is_err_and(|e| e.kind() == ErrorKind::OutOfRange),
     );
-    t.check(
-        AsciiTime::parse(bb(b"1988-01-18"), &opts).is_err_and(|e| e.kind() == ErrorKind::Malformed),
-    );
-    match AsciiSubset::parse(bb(b"-01-18T17:20Z"), &opts) {
+    t.check(AsciiTime::parse(bb(b"1988-01-18")).is_err_and(|e| e.kind() == ErrorKind::Malformed));
+    match AsciiSubset::parse(bb(b"-01-18T17:20Z")) {
         Ok(s) => {
             t.check(s.variation() == Some(CcsVariation::MonthDay) && s.year().is_none() && s.utc());
             t.check(
@@ -305,13 +292,11 @@ fn ascii_codes(t: &mut Tally) {
         }
         Err(_) => t.check(false),
     }
-    t.check(AsciiSubset::parse(bb(b"1988-018"), &opts).is_ok_and(|s| s.day_of_year() == Some(18)));
-    t.check(AsciiSubset::parse(bb(b"::43.5"), &opts).is_ok_and(|s| {
+    t.check(AsciiSubset::parse(bb(b"1988-018")).is_ok_and(|s| s.day_of_year() == Some(18)));
+    t.check(AsciiSubset::parse(bb(b"::43.5")).is_ok_and(|s| {
         s.second().map(Second::get) == Some(43) && s.fraction() == Fraction::new(5, 1)
     }));
-    t.check(
-        AsciiSubset::parse(bb(b"1988Z"), &opts).is_err_and(|e| e.kind() == ErrorKind::Malformed),
-    );
+    t.check(AsciiSubset::parse(bb(b"1988Z")).is_err_and(|e| e.kind() == ErrorKind::Malformed));
 }
 
 fn conversions(t: &mut Tally, a: AsciiTime) {
@@ -333,7 +318,7 @@ fn conversions(t: &mut Tally, a: AsciiTime) {
     } else {
         t.check(false);
     }
-    let cds = CdsFormat::new(CdsEpoch::Ccsds1958, CdsDayLen::Bits16, CdsSubMs::Micros);
+    let cds = CdsFormat::new(Epoch::Ccsds1958, CdsDayLen::Bits16, CdsSubMs::Micros);
     match instant.to_cds(cds, None) {
         Ok(c) => {
             t.check(c.value().day == 10_974 && c.value().ms_of_day.get() == 62_443_123);
@@ -341,7 +326,7 @@ fn conversions(t: &mut Tally, a: AsciiTime) {
         }
         Err(_) => t.check(false),
     }
-    let agency = CdsFormat::new(CdsEpoch::Agency, CdsDayLen::Bits16, CdsSubMs::None);
+    let agency = CdsFormat::new(Epoch::Agency, CdsDayLen::Bits16, CdsSubMs::None);
     t.check(
         instant
             .to_cds(agency, None)
@@ -394,12 +379,12 @@ fn fields_and_formats(t: &mut Tally) {
     t.check(Picos::new(bb(7)).is_some_and(|p| p.get() == 7 && u32::from(p) == 7));
     t.check(Micros::default().get() == Micros::MIN && Picos::default().get() == Picos::MIN);
     let formats = (
-        CucFormat::new(CucEpoch::Tai1958, bb(4), bb(2)),
+        CucFormat::new(Epoch::Ccsds1958, bb(4), bb(2)),
         CcsFormat::new(CcsVariation::MonthDay, bb(1)),
         AgencyFormat::new(bb(2)),
     );
     if let (Ok(cuc), Ok(ccs), Ok(agency)) = formats {
-        let cds = CdsFormat::new(CdsEpoch::Ccsds1958, CdsDayLen::Bits16, CdsSubMs::Micros);
+        let cds = CdsFormat::new(Epoch::Ccsds1958, CdsDayLen::Bits16, CdsSubMs::Micros);
         t.check(cuc.pfield() == TimeFormat::Cuc(cuc).pfield());
         t.check(cds.pfield() == TimeFormat::Cds(cds).pfield());
         t.check(ccs.pfield() == TimeFormat::Ccs(ccs).pfield());
@@ -469,9 +454,9 @@ fn format_of(code: &str, obj: Map) -> Result<TimeFormat, Fail> {
     Ok(match code {
         "cuc" => {
             let epoch = if obj.text("epoch")? == "level1" {
-                CucEpoch::Tai1958
+                Epoch::Ccsds1958
             } else {
-                CucEpoch::Agency
+                Epoch::Agency
             };
             let mut f = CucFormat::new(
                 epoch,
@@ -494,9 +479,9 @@ fn format_of(code: &str, obj: Map) -> Result<TimeFormat, Fail> {
         "cds" => TimeFormat::Cds(
             CdsFormat::new(
                 if obj.text("epoch")? == "ccsds" {
-                    CdsEpoch::Ccsds1958
+                    Epoch::Ccsds1958
                 } else {
-                    CdsEpoch::Agency
+                    Epoch::Agency
                 },
                 if obj.num::<u64>("day_bits")? == 16 {
                     CdsDayLen::Bits16
@@ -558,28 +543,35 @@ fn code_of(format: TimeFormat, v: Map) -> Result<TimeCode, Fail> {
                 ))?),
                 CdsSubMs::Picos => SubMillis::Picos(Picos::try_from(bb(raw))?),
             };
-            TimeCode::Cds(Cds::new(
-                f,
-                CdsValue {
-                    day: bb(v.num("day")?),
-                    ms_of_day: MsOfDay::try_from(bb(v.num::<u32>("ms_of_day")?))?,
-                    subms,
-                },
-            )?)
+            TimeCode::Cds(
+                Cds::new(
+                    f.epoch(),
+                    f.day_len(),
+                    CdsValue {
+                        day: bb(v.num("day")?),
+                        ms_of_day: MsOfDay::try_from(bb(v.num::<u32>("ms_of_day")?))?,
+                        subms,
+                    },
+                )?
+                .with_tail(f.tail()),
+            )
         }
         TimeFormat::Ccs(f) => {
             let year = Year::try_from(bb(v.num::<u16>("year")?))?;
             let by_day_of_year = !v.val("day_of_year")?.is_null();
-            TimeCode::Ccs(Ccs::new(
-                f,
-                CcsValue {
-                    date: date_of(v, year, by_day_of_year)?,
-                    hour: Hour::try_from(bb(v.num::<u8>("hour")?))?,
-                    minute: Minute::try_from(bb(v.num::<u8>("minute")?))?,
-                    second: Second::try_from(bb(v.num::<u8>("second")?))?,
-                    subsecond: bb(v.num("subsecond")?),
-                },
-            )?)
+            TimeCode::Ccs(
+                Ccs::new(
+                    f.subsecond_octets(),
+                    CcsValue {
+                        date: date_of(v, year, by_day_of_year)?,
+                        hour: Hour::try_from(bb(v.num::<u8>("hour")?))?,
+                        minute: Minute::try_from(bb(v.num::<u8>("minute")?))?,
+                        second: Second::try_from(bb(v.num::<u8>("second")?))?,
+                        subsecond: bb(v.num("subsecond")?),
+                    },
+                )?
+                .with_tail(f.tail()),
+            )
         }
         TimeFormat::Agency(f) => TimeCode::Agency(Agency::new(f, bb(v.bytes("tfield_hex")?))?),
     })
@@ -603,8 +595,8 @@ fn format_fields(o: &mut Out, key: &str, code: &TimeCode) {
             x.text(
                 "epoch",
                 match f.epoch() {
-                    CucEpoch::Tai1958 => "level1",
-                    CucEpoch::Agency => "agency",
+                    Epoch::Ccsds1958 => "level1",
+                    Epoch::Agency => "agency",
                 },
             );
             x.num("coarse_octets", f.coarse_octets());
@@ -618,8 +610,8 @@ fn format_fields(o: &mut Out, key: &str, code: &TimeCode) {
             x.text(
                 "epoch",
                 match f.epoch() {
-                    CdsEpoch::Ccsds1958 => "ccsds",
-                    CdsEpoch::Agency => "agency",
+                    Epoch::Ccsds1958 => "ccsds",
+                    Epoch::Agency => "agency",
                 },
             );
             x.num(
@@ -719,13 +711,10 @@ fn decoded(o: &mut Out, d: &Decoded, anomalies: AnomalySet<TimeAnomaly>) {
     o.names("anomalies", anomalies.iter());
 }
 
-fn options(p: Map) -> Result<AsciiOptions, Fail> {
+fn max_fraction(p: Map) -> Result<u8, Fail> {
     match get(p, "max_fraction_digits") {
-        None => Ok(AsciiOptions::DEFAULT),
-        Some(n) => {
-            let digits = need(n.num().and_then(|n| u8::try_from(n).ok()))?;
-            AsciiOptions::new(bb(digits)).map_err(|_| Fail::Vector)
-        }
+        None => Ok(MAX_FRACTION_DIGITS),
+        Some(n) => need(n.num().and_then(|n| u8::try_from(n).ok())),
     }
 }
 
@@ -803,10 +792,7 @@ fn convert(case: &Case, o: &mut Out) -> Run {
     };
     let from = p.obj("from")?;
     let instant = match from.text("code")? {
-        "ascii" => UtcInstant::from_ascii(&AsciiTime::parse(
-            bb(from.text("text")?.as_bytes()),
-            &AsciiOptions::DEFAULT,
-        )?),
+        "ascii" => UtcInstant::from_ascii(&AsciiTime::parse(bb(from.text("text")?.as_bytes()))?),
         code => match code_of(format_of(code, from.obj("format")?)?, from.obj("value")?)? {
             TimeCode::Cds(c) => UtcInstant::from_cds(&c, bb(epoch))?,
             TimeCode::Ccs(c) => UtcInstant::from_ccs(&c),
@@ -847,8 +833,8 @@ pub fn vector(case: &Case, o: &mut Out, _: &mut Scratch) -> Run {
         "decode" => {
             let input = bb(case.input);
             let (code, found) = mode(case).dispatch(
-                || decode_with_pfield(input),
-                || decode_with_pfield_lenient(input),
+                || TimeCode::decode_with_pfield(input),
+                || TimeCode::decode_with_pfield_lenient(input),
             )?;
             decoded(o, &code, found);
         }
@@ -857,8 +843,8 @@ pub fn vector(case: &Case, o: &mut Out, _: &mut Scratch) -> Run {
             let format = format_of(f.text("code")?, f)?;
             let input = bb(case.input);
             let (code, found) = mode(case).dispatch(
-                || decode_implicit(input, &format),
-                || decode_implicit_lenient(input, &format),
+                || TimeCode::decode_implicit(input, &format),
+                || TimeCode::decode_implicit_lenient(input, &format),
             )?;
             decoded(o, &code, found);
         }
@@ -877,7 +863,7 @@ pub fn vector(case: &Case, o: &mut Out, _: &mut Scratch) -> Run {
         }
         "cuc_from_ns" => {
             let f = CucFormat::new(
-                CucEpoch::Tai1958,
+                Epoch::Ccsds1958,
                 bb(p.num("coarse_octets")?),
                 bb(p.num("fine_octets")?),
             )?;
@@ -890,7 +876,7 @@ pub fn vector(case: &Case, o: &mut Out, _: &mut Scratch) -> Run {
         }
         "ascii_parse" => {
             let text = p.text("text")?.as_bytes();
-            let t = AsciiTime::parse(bb(text), &options(p)?)?;
+            let t = AsciiTime::parse_with_max_fraction(bb(text), bb(max_fraction(p)?))?;
             // The formatted code is the input again (TIME-031 round trip).
             let mut out = [0_u8; MAX_ASCII_LEN];
             let n = t.encode(bb(&mut out)).map_err(|_| Fail::Vector)?;
@@ -901,7 +887,10 @@ pub fn vector(case: &Case, o: &mut Out, _: &mut Scratch) -> Run {
         }
         "ascii_format" => ascii_text(o, &ascii_from_fields(p.obj("value")?)?)?,
         "ascii_subset" => {
-            let s = AsciiSubset::parse(bb(p.text("text")?.as_bytes()), &options(p)?)?;
+            let s = AsciiSubset::parse_with_max_fraction(
+                bb(p.text("text")?.as_bytes()),
+                bb(max_fraction(p)?),
+            )?;
             subset_fields(o, &s);
         }
         "convert" => convert(case, o)?,
