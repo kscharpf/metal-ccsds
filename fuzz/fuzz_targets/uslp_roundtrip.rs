@@ -15,8 +15,8 @@ use ccsds_core::security::{FrameCtx, PreFilledSecurity, SecurityLayout};
 use ccsds_uslp::{
     ConstructionRule, FrameContent, FrameFields, FrameKind, MapConfig, OcfUse,
     PhysicalChannelConfig, SecurityScope, SourceOrDestination, TfdfHeader, TfdzRule,
-    TransferFrameType, Upid, UslpFrame, UslpMapId, UslpPlan, UslpSpacecraftId, UslpVcId, VcConfig,
-    VcParams, VcTable, VcfCountLen, encode, encode_oid,
+    TransferFrameType, Upid, UslpFrame, UslpMapId, UslpSpacecraftId, UslpVcId, VcConfig, VcParams,
+    VcTable, VcfCountLen, begin, encode, encode_oid,
 };
 use libfuzzer_sys::arbitrary::{Result, Unstructured};
 use libfuzzer_sys::fuzz_target;
@@ -58,8 +58,7 @@ fn check_frame(
             assert_eq!(hdr.frame_len(), frame_len_out);
             assert!(ccsds_uslp::check_frame(frame, table, DecodeMode::Strict).is_ok());
             let mut two = vec![!fill; frame_len_out];
-            let mut writer =
-                UslpPlan::begin(two.as_mut_slice(), table, fields, content, zone.len()).unwrap();
+            let mut writer = begin(two.as_mut_slice(), table, fields, content, zone.len()).unwrap();
             writer.data_mut().copy_from_slice(zone);
             let ctx = FrameCtx::Uslp {
                 scid,

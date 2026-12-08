@@ -5,15 +5,15 @@ use core::hint::black_box as bb;
 
 use ccsds_core::ids::{SpacecraftId, VcId};
 use ccsds_core::ocf::Ocf;
-use ccsds_core::oid::{OidGenerator, OidGeneratorGalois};
+use ccsds_core::oid::OidGenerator;
 use ccsds_core::security::{FrameCtx, PreFilledSecurity, SecurityLayout};
 use ccsds_core::{Anomaly as _, AnomalySet, Check, DecodeMode, Error, ErrorKind};
 use ccsds_tm::{
     DataFieldContent, DataFieldStatus, FirstHeaderPointer, FshLen, McFrameCount, NoSdls,
-    PacketOffset, PacketPointer, SegmentLengthId, TmAnomaly, TmFrame, TmFrameContent,
-    TmFrameFields, TmFrameWriter, TmMasterChannelConfig, TmPhysicalChannelConfig, TmPlan,
-    TmPrimaryHeader, TmVirtualChannelConfig, UncheckedTmFrame, VcFrameCount, encode,
-    encode_oid as encode_oid_frame, encode_oid_galois, security_layout,
+    PacketOffset, PacketPointer, PhysicalChannelConfig, SegmentLengthId, TmAnomaly, TmFrame,
+    TmFrameContent, TmFrameFields, TmFrameWriter, TmMasterChannelConfig, TmPrimaryHeader,
+    UncheckedTmFrame, VcConfig, VcFrameCount, begin, begin_oid, encode,
+    encode_oid as encode_oid_frame, secondary_data_mut, security_layout,
 };
 
 use crate::exercise::Tally;
@@ -90,8 +90,8 @@ fn frame_group(t: &mut Tally) {
         t.check(false);
         return;
     };
-    t.check(TmPhysicalChannelConfig::new(bb(8), bb(true)).is_err());
-    let Ok(pc) = TmPhysicalChannelConfig::new(bb(32), bb(true)) else {
+    t.check(PhysicalChannelConfig::new(bb(8), bb(true)).is_err());
+    let Ok(pc) = PhysicalChannelConfig::new(bb(32), bb(true)) else {
         t.check(false);
         return;
     };
@@ -101,11 +101,11 @@ fn frame_group(t: &mut Tally) {
         return;
     };
     let security = SecurityLayout::new(bb(2), bb(1)).unwrap_or(SecurityLayout::NONE);
-    let packets = TmVirtualChannelConfig::new(vc0, DataFieldContent::Packets)
+    let packets = VcConfig::new(vc0, DataFieldContent::Packets)
         .with_fsh(bb(fsh))
         .with_security(bb(security));
-    let vca = TmVirtualChannelConfig::new(vc1, bb(DataFieldContent::VcaSdu)).with_ocf();
-    t.check(packets.vcid() == vc0 && packets.fsh() == Some(fsh) && !packets.ocf());
+    let vca = VcConfig::new(vc1, bb(DataFieldContent::VcaSdu)).with_ocf();
+    t.check(packets.vc_id() == vc0 && packets.fsh() == Some(fsh) && !packets.ocf());
     t.check(vca.content() == DataFieldContent::VcaSdu && vca.security().is_none());
     let mc = TmMasterChannelConfig::new(pc, scid, None, bb(false))
         .with_vc(bb(packets))
@@ -119,7 +119,7 @@ fn frame_group(t: &mut Tally) {
             .with_vc(bb(packets))
             .is_err_and(|e| e.kind() == ErrorKind::InvalidConfig),
     );
-    t.check(mc.pc() == &pc && mc.scid() == scid && mc.fsh().is_none() && !mc.ocf());
+    t.check(mc.physical() == pc && mc.spacecraft_id() == scid && mc.fsh().is_none() && !mc.ocf());
     t.check(mc.vc(vc1) == Some(&vca) && mc.vcs().count() == 2);
     t.check(mc.frame_layout(vc0).is_some_and(|l| l.data().len() == 17));
     t.check(security_layout(&mc, bb(scid), vc0) == Ok(security));
@@ -132,7 +132,7 @@ fn frame_group(t: &mut Tally) {
 /// Frames of `mc`'s VC 0 (packets, a 4-octet `VC_FSH`, SDLS 2/1) and VC 1 (`VCA_SDUs`, a `VC_OCF`):
 /// the writers, the decoders, and validation.
 fn frames(t: &mut Tally, mc: &TmMasterChannelConfig, vc0: VcId<3>, vc1: VcId<3>, fsh: FshLen) {
-    let (pc, scid) = (*mc.pc(), mc.scid());
+    let (pc, scid) = (mc.physical(), mc.spacecraft_id());
     let mut frame = [0_u8; 32];
     let Some(offset) = PacketOffset::new(bb(3)) else {
         t.check(false);
@@ -144,9 +144,9 @@ fn frames(t: &mut Tally, mc: &TmMasterChannelConfig, vc0: VcId<3>, vc1: VcId<3>,
         VcFrameCount::new(bb(2)),
         DataFieldStatus::Packets(PacketPointer::StartsAt(offset)),
     );
-    match TmPlan::begin(bb(&mut frame), mc, bb(&fields)) {
+    match begin(bb(&mut frame), mc, bb(&fields)) {
         Ok(mut w) => {
-            t.check(copy(w.secondary_data_mut(), &[1, 2, 3]));
+            t.check(copy(secondary_data_mut(&mut w), &[1, 2, 3]));
             t.check(copy(w.security_header_mut(), &[0xA5, 0xA5]));
             w.data_field_mut().fill(bb(0xD0));
             t.check(copy(w.security_trailer_mut(), &[0x5A]));
@@ -166,12 +166,12 @@ fn frames(t: &mut Tally, mc: &TmMasterChannelConfig, vc0: VcId<3>, vc1: VcId<3>,
     }
     match TmFrame::decode_with(bb(&frame), &pc, mc) {
         Ok(f) => {
-            t.check(f.scid() == scid && f.vcid() == vc0 && f.mc_frame_count().get() == 1);
+            t.check(f.spacecraft_id() == scid && f.vc_id() == vc0 && f.mc_frame_count().get() == 1);
             t.check(f.vc_frame_count().get() == 2 && f.fsh_len() == Some(fsh));
             t.check(f.secondary_header_data() == Some(&[1, 2, 3][..]));
             t.check(f.security_header() == [0xA5, 0xA5] && f.security_trailer() == [0x5A]);
             t.check(f.data_field().len() == 17 && f.ocf().is_none() && f.fecf().is_some());
-            t.check(f.layout().data() == (12..29) && f.as_bytes().len() == 32);
+            t.check(f.layout().data() == (12..29) && f.octets().len() == 32);
             t.check(f.len() == 32 && !f.is_empty());
             t.check(
                 f.data_field_status() == fields.status
@@ -209,27 +209,27 @@ fn frames(t: &mut Tally, mc: &TmMasterChannelConfig, vc0: VcId<3>, vc1: VcId<3>,
     // An OID frame needs a VC without SDLS (132.0 §6.4.6.2): VC 0 of `mc` has it, the VC of
     // `plain` does not.
     t.check(
-        TmPlan::begin_oid(bb(&mut frame), mc, &oid_fields, &mut oid)
+        begin_oid(bb(&mut frame), mc, &oid_fields, &mut oid)
             .is_err_and(|e| e.kind() == ErrorKind::InvalidField),
     );
-    let plain = TmVirtualChannelConfig::new(vc0, DataFieldContent::Packets).with_fsh(bb(fsh));
+    let plain = VcConfig::new(vc0, DataFieldContent::Packets).with_fsh(bb(fsh));
     let Ok(oid_mc) = TmMasterChannelConfig::new(pc, scid, None, bb(false)).with_vc(bb(plain))
     else {
         t.check(false);
         return;
     };
     t.check(
-        TmPlan::begin_oid(bb(&mut frame), &oid_mc, &oid_fields, &mut oid)
+        begin_oid(bb(&mut frame), &oid_mc, &oid_fields, &mut oid)
             .and_then(TmFrameWriter::unsecured)
             .is_ok_and(|w| w.finalize().len() == 32),
     );
     t.check(frame.get(10..14) == Some(&[0xFF; 4][..]));
     // The one-shot encoders give the same frame from either form of the generator.
-    let (mut fib, mut gal, mut one) = (OidGenerator::new(), OidGeneratorGalois::new(), [0_u8; 32]);
+    let (mut fib, mut gal, mut one) = (OidGenerator::new(), OidGenerator::galois(), [0_u8; 32]);
     t.check(encode_oid_frame(&oid_mc, &oid_fields, &[0; 3], None, &mut fib, &mut one) == Ok(32));
     t.check(one == frame);
     one.fill(0);
-    t.check(encode_oid_galois(&oid_mc, &oid_fields, &[0; 3], None, &mut gal, &mut one) == Ok(32));
+    t.check(encode_oid_frame(&oid_mc, &oid_fields, &[0; 3], None, &mut gal, &mut one) == Ok(32));
     t.check(one == frame);
 }
 
@@ -266,8 +266,8 @@ fn opt_size(map: Map, key: &str) -> Result<usize, Fail> {
 
 /// The physical channel, and the master channel when the configuration has an SCID, built in
 /// the order of `crates/ccsds-tm/tests/vectors.rs`.
-fn config(cfg: Map) -> Result<(TmPhysicalChannelConfig, Option<TmMasterChannelConfig>), Fail> {
-    let pc = TmPhysicalChannelConfig::new(bb(cfg.size("frame_len")?), bb(cfg.flag("fecf")?))?;
+fn config(cfg: Map) -> Result<(PhysicalChannelConfig, Option<TmMasterChannelConfig>), Fail> {
+    let pc = PhysicalChannelConfig::new(bb(cfg.size("frame_len")?), bb(cfg.flag("fecf")?))?;
     if crate::vectors::get(cfg, "scid").is_none() {
         return Ok((pc, None));
     }
@@ -286,7 +286,7 @@ fn config(cfg: Map) -> Result<(TmPhysicalChannelConfig, Option<TmMasterChannelCo
             "vca_sdu" => DataFieldContent::VcaSdu,
             _ => return Err(Fail::Vector),
         };
-        let mut vc = TmVirtualChannelConfig::new(vcid, content);
+        let mut vc = VcConfig::new(vcid, content);
         if let Some(len) = fsh_of(crate::vectors::get(v, "fsh"))? {
             vc = vc.with_fsh(len);
         }
@@ -342,8 +342,8 @@ const fn report(ocf: Ocf) -> &'static str {
 /// Every field the view exposes, as the host suite reports them (TV-002).
 fn decoded(out: &mut Out, f: &UncheckedTmFrame<'_>, anomalies: AnomalySet<TmAnomaly>) {
     let h = f.header();
-    out.num("scid", f.scid().get());
-    out.num("vcid", f.vcid().get());
+    out.num("scid", f.spacecraft_id().get());
+    out.num("vcid", f.vc_id().get());
     out.flag("ocf_flag", h.ocf_flag);
     out.num("mc_frame_count", f.mc_frame_count().get());
     out.num("vc_frame_count", f.vc_frame_count().get());
@@ -395,7 +395,7 @@ fn encode_case(p: Map, mc: &TmMasterChannelConfig, out: &mut Out, scratch: &mut 
     };
     let len = match crate::vectors::get(p, "out_len") {
         Some(_) => p.size("out_len")?,
-        None => mc.pc().frame_len(),
+        None => mc.physical().frame_len(),
     };
     let n = encode(
         mc,
@@ -403,15 +403,14 @@ fn encode_case(p: Map, mc: &TmMasterChannelConfig, out: &mut Out, scratch: &mut 
         bb(&content),
         bb(fresh(&mut scratch.a, len)?),
     )?;
-    let mut w =
-        TmPlan::begin(bb(fresh(&mut scratch.b, n)?), mc, &fields).map_err(|_| Fail::Vector)?;
-    let ok = copy(w.secondary_data_mut(), content.secondary_header_data)
+    let mut w = begin(bb(fresh(&mut scratch.b, n)?), mc, &fields).map_err(|_| Fail::Vector)?;
+    let ok = copy(secondary_data_mut(&mut w), content.secondary_header_data)
         && copy(w.security_header_mut(), content.security_header)
         && copy(w.data_field_mut(), content.data)
         && copy(w.security_trailer_mut(), content.security_trailer)
         && content.ocf.is_none_or(|o| w.set_ocf(o).is_ok());
     let ctx = FrameCtx::Tm {
-        scid: mc.scid(),
+        scid: mc.spacecraft_id(),
         vcid: fields.vcid,
     };
     if !ok || w.protect(&mut PreFilledSecurity, &ctx)?.finalize().len() != n {
@@ -432,15 +431,15 @@ fn encode_oid(p: Map, mc: &TmMasterChannelConfig, out: &mut Out, scratch: &mut S
     let mut list = out.list("frames_hex");
     for f in p.list("frames")? {
         let f = need(f.obj())?;
-        let buf = fresh(&mut scratch.a, mc.pc().frame_len())?;
+        let buf = fresh(&mut scratch.a, mc.physical().frame_len())?;
         let fields = TmFrameFields::oid(
             vcid,
             McFrameCount::new(f.num("mc_frame_count")?),
             VcFrameCount::new(f.num("vc_frame_count")?),
         );
-        let mut w = TmPlan::begin_oid(bb(buf), mc, &fields, &mut oid)?;
+        let mut w = begin_oid(bb(buf), mc, &fields, &mut oid)?;
         if let Some(data) = crate::vectors::get(f, "fsh_data_hex")
-            && !copy(w.secondary_data_mut(), need(data.bytes())?)
+            && !copy(secondary_data_mut(&mut w), need(data.bytes())?)
         {
             return Err(Fail::Vector);
         }

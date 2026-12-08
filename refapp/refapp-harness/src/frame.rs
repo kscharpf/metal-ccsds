@@ -22,7 +22,9 @@ use metal_ccsds::tc::{
     Clcw, ControlCommand, FrameType, MapConfig, PhysicalChannelConfig, SegmentHeaderUse, TcFrame,
     VcConfig, VcTable,
 };
-use metal_ccsds::tm::{FirstHeaderPointer, TmFrame, TmPhysicalChannelConfig};
+use metal_ccsds::tm::{
+    FirstHeaderPointer, PhysicalChannelConfig as TmPhysicalChannelConfig, TmFrame,
+};
 use metal_ccsds::{aos, uslp};
 use refapp_flight::FrameUplink;
 use refapp_flight::command::parse;
@@ -166,16 +168,16 @@ fn decode_tm(scenario: &Scenario, octets: &[u8]) -> Result<DecodedFrame, String>
         .map_err(|e| format!("TM channel of the scenario: {e:?}"))?;
     let frame =
         TmFrame::decode(octets, &pc).map_err(|e| format!("not a strict TM frame: {e:?}"))?;
-    if frame.scid().get() != scid {
+    if frame.spacecraft_id().get() != scid {
         return Err(format!(
             "TM frame has Spacecraft ID {}, expected {scid}",
-            frame.scid().get()
+            frame.spacecraft_id().get()
         ));
     }
     // The OCF of every TM frame is a CLCW (APP-134), decoded strictly (D8 a, APP-086).
     let clcw = clcw_of(frame.ocf(), "a TM frame")?;
     Ok(DecodedFrame {
-        vcid: frame.vcid().get(),
+        vcid: frame.vc_id().get(),
         data: frame.data_field().to_vec(),
         pointer: Some(frame.header().first_header_pointer),
         clcw,
@@ -247,7 +249,7 @@ fn decode_aos(scenario: &Scenario, octets: &[u8]) -> Result<DecodedFrame, String
     let a = &scenario.aos;
     let id_err = |what: &str, e: &dyn std::fmt::Debug| format!("AOS {what} of the scenario: {e:?}");
     let out_of_range = |what: &str| format!("AOS {what} of the scenario is out of range");
-    let pc = aos::AosPhysicalChannelConfig::new(
+    let pc = aos::PhysicalChannelConfig::new(
         usize::from(a.frame_length.get()),
         a.fhec,
         0,
@@ -258,7 +260,7 @@ fn decode_aos(scenario: &Scenario, octets: &[u8]) -> Result<DecodedFrame, String
     let scid_t = SpacecraftId::<10>::new(scid).ok_or_else(|| out_of_range("SCID"))?;
     let vc = |id: u8| {
         let vcid = VcId::<6>::new(id).ok_or_else(|| out_of_range("VCID"))?;
-        let vc = aos::AosVirtualChannelConfig::new(scid_t, vcid, aos::DataFieldContent::Mpdu)
+        let vc = aos::VcConfig::new(scid_t, vcid, aos::DataFieldContent::Mpdu)
             .map_err(|e| id_err("VC", &e))?;
         Ok::<_, String>(if a.vc_ocf { vc.with_ocf() } else { vc })
     };
@@ -276,12 +278,12 @@ fn decode_aos(scenario: &Scenario, octets: &[u8]) -> Result<DecodedFrame, String
     // A frame of a channel the table does not hold decodes as opaque octets; the check refuses it
     // (732.0 §4.3.5.4).
     let frame = frame
-        .check(table.slots())
+        .check(&table)
         .map_err(|r| format!("AOS frame of no configured channel: {:?}", r.error()))?;
-    if frame.scid().get() != scid {
+    if frame.spacecraft_id().get() != scid {
         return Err(format!(
             "AOS frame has Spacecraft ID {}, expected {scid}",
-            frame.scid().get()
+            frame.spacecraft_id().get()
         ));
     }
     // The flight node sends no OID frame (APP-170, OI-43).
@@ -295,7 +297,7 @@ fn decode_aos(scenario: &Scenario, octets: &[u8]) -> Result<DecodedFrame, String
         }
     };
     Ok(DecodedFrame {
-        vcid: frame.vcid().get(),
+        vcid: frame.vc_id().get(),
         data,
         clcw: clcw_of(frame.ocf(), "an AOS frame")?,
         packet_pointer,

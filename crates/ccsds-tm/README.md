@@ -16,16 +16,16 @@ use ccsds_core::ids::{SpacecraftId, VcId};
 use ccsds_core::ocf::Ocf;
 use ccsds_tm::{
     DataFieldContent, DataFieldStatus, McFrameCount, PacketOffset, PacketPointer, TmFrame,
-    TmFrameContent, TmFrameFields, TmMasterChannelConfig, TmPhysicalChannelConfig,
-    TmVirtualChannelConfig, VcFrameCount, encode,
+    TmFrameContent, TmFrameFields, TmMasterChannelConfig, PhysicalChannelConfig,
+    VcConfig, VcFrameCount, encode,
 };
 
 fn main() -> Result<(), ccsds_core::Error> {
     // 32-octet frames with an FECF; spacecraft 42; VC 1 carries packets and an OCF.
-    let pc = TmPhysicalChannelConfig::new(32, true)?;
+    let pc = PhysicalChannelConfig::new(32, true)?;
     let vc1 = VcId::try_from(1_u8)?;
     let mc = TmMasterChannelConfig::new(pc, SpacecraftId::try_from(42_u16)?, None, false)
-        .with_vc(TmVirtualChannelConfig::new(vc1, DataFieldContent::Packets).with_ocf())?;
+        .with_vc(VcConfig::new(vc1, DataFieldContent::Packets).with_ocf())?;
 
     // A packet starts at the first data octet; the data field is 32 - 6 - 4 - 2 = 20 octets.
     let start = PacketPointer::StartsAt(PacketOffset::try_from(0)?);
@@ -44,8 +44,8 @@ fn main() -> Result<(), ccsds_core::Error> {
     let len = encode(&mc, &fields, &content, &mut buf)?;
 
     // The view borrows `buf`; `check` checks it against the master channel and returns it as a `Checked<TmFrame>`.
-    let frame = TmFrame::decode_with(&buf[..len], mc.pc(), &mc)?.check(&mc)?;
-    assert_eq!(frame.vcid(), vc1);
+    let frame = TmFrame::decode_with(&buf[..len], &mc.physical(), &mc)?.check(&mc)?;
+    assert_eq!(frame.vc_id(), vc1);
     assert_eq!(frame.data_field(), &data);
     assert_eq!(frame.ocf(), content.ocf);
     Ok(())

@@ -17,9 +17,9 @@ use super::{
 };
 use crate::{Call, Execution, Fop1Directive, GroundNode, OpsEntry};
 use metal_ccsds::aos::{
-    AosEdition, AosFrameContent, AosFrameFields, AosPhysicalChannelConfig, AosVirtualChannelConfig,
-    DataFieldContent, PacketOffset, PacketPointer, PduHeader, VcFrameCount, VcTable, encode,
-    encode_oid,
+    AosEdition, AosFrameContent, AosFrameFields, DataFieldContent, PacketOffset, PacketPointer,
+    PduHeader, PhysicalChannelConfig as AosPhysicalChannelConfig,
+    VcConfig as AosVirtualChannelConfig, VcFrameCount, VcTable, encode, encode_oid,
 };
 use metal_ccsds::core::ids::{Apid, SeqCount, VcId};
 use metal_ccsds::core::ocf::Ocf;
@@ -467,7 +467,7 @@ fn an_oid_frame_gives_no_packet_and_no_event() {
     );
     let mut oid = vec![0; 223];
     encode_oid(
-        &down.channel.physical_channel(),
+        &down.channel.physical(),
         &down.channel,
         &fields,
         &[],

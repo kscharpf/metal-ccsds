@@ -33,7 +33,7 @@ use crate::view::TmFrame;
 /// ```
 impl SecuritySlices for TmFrame<'_> {
     fn frame_octets(&self) -> &[u8] {
-        TmFrame::as_bytes(self)
+        TmFrame::octets(self)
     }
 
     fn security_header(&self) -> &[u8] {
@@ -61,9 +61,7 @@ mod tests {
     use ccsds_core::security::{NoSecurity, SecurityLayout};
 
     use crate::TmFrame;
-    use crate::config::{
-        DataFieldContent, TmMasterChannelConfig, TmPhysicalChannelConfig, TmVirtualChannelConfig,
-    };
+    use crate::config::{DataFieldContent, PhysicalChannelConfig, TmMasterChannelConfig, VcConfig};
 
     /// A 12-octet frame of SCID 1, VC 0: header, two Security Header octets, three data octets
     /// (First Header Pointer 0), and one Security Trailer octet when the channel has SDLS.
@@ -74,21 +72,21 @@ mod tests {
     #[test]
     fn a_frame_without_sdls_becomes_plain() {
         // req: RS-023, API-017, API-074
-        let pc = TmPhysicalChannelConfig::new(12, false).unwrap();
+        let pc = PhysicalChannelConfig::new(12, false).unwrap();
         let bytes = frame();
         let plain = TmFrame::decode(&bytes, &pc)
             .unwrap()
             .into_plain(NoSecurity)
             .unwrap();
-        assert_eq!(plain.as_bytes(), bytes.as_slice());
+        assert_eq!(plain.octets(), bytes.as_slice());
         assert_eq!(plain.clone().into_frame().len(), bytes.len());
     }
 
     #[test]
     fn a_frame_with_sdls_fields_does_not() {
         // req: RS-023, API-070
-        let pc = TmPhysicalChannelConfig::new(12, false).unwrap();
-        let vc = TmVirtualChannelConfig::new(VcId::<3>::new(0).unwrap(), DataFieldContent::Packets)
+        let pc = PhysicalChannelConfig::new(12, false).unwrap();
+        let vc = VcConfig::new(VcId::<3>::new(0).unwrap(), DataFieldContent::Packets)
             .with_security(SecurityLayout::new(2, 1).unwrap());
         let mc = TmMasterChannelConfig::new(pc, SpacecraftId::<10>::new(1).unwrap(), None, false)
             .with_vc(vc)
@@ -134,8 +132,8 @@ mod tests {
         // 4-octet data field, 0-octet Security Trailer, 4-octet OCF, no FECF.
         let scid = SpacecraftId::<10>::new(1).unwrap();
         let vcid = VcId::<3>::new(0).unwrap();
-        let pc = TmPhysicalChannelConfig::new(16, false).unwrap();
-        let vc = TmVirtualChannelConfig::new(vcid, DataFieldContent::Packets)
+        let pc = PhysicalChannelConfig::new(16, false).unwrap();
+        let vc = VcConfig::new(vcid, DataFieldContent::Packets)
             .with_ocf()
             .with_security(SecurityLayout::new(2, 0).unwrap());
         let mc = TmMasterChannelConfig::new(pc, scid, None, false)

@@ -3,8 +3,8 @@
 //! sequence still decodes it as idle data.
 
 use ccsds_aos::{
-    AosEdition, AosFrame, AosFrameFields, AosPhysicalChannelConfig, AosPlan,
-    AosVirtualChannelConfig, DataFieldContent, DataUnit, VcFrameCount, VcTable,
+    AosEdition, AosFrame, AosFrameFields, DataFieldContent, DataUnit, PhysicalChannelConfig,
+    VcConfig, VcFrameCount, VcTable, begin_oid,
 };
 use ccsds_core::ids::{SpacecraftId, VcId};
 use ccsds_core::oid::OidGenerator;
@@ -12,15 +12,14 @@ use ccsds_core::oid::OidGenerator;
 #[test]
 fn an_oid_frame_with_data_that_is_not_the_sequence_decodes() {
     // req: CMN-024
-    let pc = AosPhysicalChannelConfig::new(40, false, 0, false, AosEdition::Issue5).unwrap();
+    let pc = PhysicalChannelConfig::new(40, false, 0, false, AosEdition::Issue5).unwrap();
     let scid = SpacecraftId::new(0x42).unwrap();
-    let vc =
-        AosVirtualChannelConfig::new(scid, VcId::new(1).unwrap(), DataFieldContent::Mpdu).unwrap();
+    let vc = VcConfig::new(scid, VcId::new(1).unwrap(), DataFieldContent::Mpdu).unwrap();
     let table = VcTable::<1>::new(pc, &[vc]).unwrap();
     let mut out = [0_u8; 40];
     let count = VcFrameCount::new(0).unwrap();
     let mut oid = OidGenerator::new();
-    let written = AosPlan::begin_oid(
+    let written = begin_oid(
         &mut out,
         &pc,
         &table,

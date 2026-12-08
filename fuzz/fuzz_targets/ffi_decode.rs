@@ -25,8 +25,9 @@
 use core::ptr::null_mut;
 
 use ccsds_aos::{
-    AosAnomaly, AosEdition, AosFrame, AosPhysicalChannelConfig, AosPrimaryHeader,
-    AosVirtualChannelConfig, BitstreamPointer, Bpdu, DataUnit, Mpdu, VcTable,
+    AosAnomaly, AosEdition, AosFrame, AosPrimaryHeader, BitstreamPointer, Bpdu, DataUnit, Mpdu,
+    PhysicalChannelConfig as AosPhysicalChannelConfig, VcConfig as AosVirtualChannelConfig,
+    VcTable,
 };
 use ccsds_core::crc::crc16;
 use ccsds_core::ids::VcId;
@@ -74,9 +75,9 @@ use ccsds_ffi::{CCSDS_MODE_LENIENT, CCSDS_MODE_STRICT, CCSDS_OK, ccsds_error_det
 use ccsds_spp::SpacePacket;
 use ccsds_time::{AsciiTime, PField, TimeCode};
 use ccsds_tm::{
-    DataFieldContent, DataFieldStatus, FshLen, NoSdls, PacketPointer, TmAnomaly, TmFrame,
-    TmMasterChannelConfig, TmPhysicalChannelConfig, TmPrimaryHeader, TmVirtualChannelConfig,
-    UncheckedTmFrame,
+    DataFieldContent, DataFieldStatus, FshLen, NoSdls, PacketPointer,
+    PhysicalChannelConfig as TmPhysicalChannelConfig, TmAnomaly, TmFrame, TmMasterChannelConfig,
+    TmPrimaryHeader, UncheckedTmFrame, VcConfig as TmVirtualChannelConfig,
 };
 // ---- USLP (M2 WP-5 module 9)
 use ccsds_ffi::uslp::{
@@ -588,8 +589,11 @@ fn tm(data: &[u8], fecf: bool, mode: DecodeMode, c_mode: u32) {
         return;
     };
     let rust = mode.dispatch(
-        || TmFrame::decode_with(data, m.pc(), &m).map(UncheckedTmFrame::from),
-        || TmFrame::decode_with_lenient(data, m.pc(), &m).map(|l| l.map(UncheckedTmFrame::from)),
+        || TmFrame::decode_with(data, &m.physical(), &m).map(UncheckedTmFrame::from),
+        || {
+            TmFrame::decode_with_lenient(data, &m.physical(), &m)
+                .map(|l| l.map(UncheckedTmFrame::from))
+        },
     );
     // SAFETY: `c_table` was initialized by `ccsds_tm_table_init`.
     let status = unsafe {
@@ -608,8 +612,8 @@ fn tm(data: &[u8], fecf: bool, mode: DecodeMode, c_mode: u32) {
     }
     let rust = mode
         .dispatch(
-            || TmFrame::decode_with(data, m.pc(), &m),
-            || TmFrame::decode_with_lenient(data, m.pc(), &m),
+            || TmFrame::decode_with(data, &m.physical(), &m),
+            || TmFrame::decode_with_lenient(data, &m.physical(), &m),
         )
         .and_then(|(frame, _)| frame.check(&m).map(drop).map_err(Error::from));
     let mut found = 0_u32;
@@ -1031,8 +1035,8 @@ fn aos_header_same(c: &ccsds_aos_header_t, h: &AosPrimaryHeader) {
             c.cycle_use_flag
         ),
         (
-            h.scid().get(),
-            h.vcid().get(),
+            h.spacecraft_id().get(),
+            h.vc_id().get(),
             h.vc_frame_count().get(),
             h.replay_flag(),
             h.cycle_use_flag()
@@ -1069,7 +1073,7 @@ fn aos_same(view: &ccsds_aos_frame_t, frame: &AosFrame<'_>, anomalies: AnomalySe
     );
     assert_eq!(span(c.data.offset, c.data.len), ranges.data());
     let zone = frame.data_unit().zone();
-    let zone_start = zone.as_ptr().addr() - frame.as_bytes().as_ptr().addr();
+    let zone_start = zone.as_ptr().addr() - frame.octets().as_ptr().addr();
     assert_eq!(
         span(c.zone.offset, c.zone.len),
         span(zone_start, zone.len())
@@ -1203,7 +1207,7 @@ fn aos(data: &[u8], selector: u8, mode: DecodeMode, c_mode: u32) {
     aos_header_same(&header, &h);
     // A master channel of the frame's SCID with every data VCID.
     let mc = ccsds_aos_mc_config_t {
-        scid: h.scid().get(),
+        scid: h.spacecraft_id().get(),
         pc,
     };
     let contents = [
@@ -1240,7 +1244,7 @@ fn aos(data: &[u8], selector: u8, mode: DecodeMode, c_mode: u32) {
             VcTable::<63>::new(p, &list).map(|t| (p, t))
         })
     };
-    let rust_table = table_for(h.scid());
+    let rust_table = table_for(h.spacecraft_id());
     let mut c_table = ccsds_aos_table_t {
         words: [0; CCSDS_AOS_TABLE_WORDS],
     };
@@ -1283,7 +1287,7 @@ fn aos(data: &[u8], selector: u8, mode: DecodeMode, c_mode: u32) {
     // Validation sometimes runs on a master channel of another Spacecraft ID, so that the
     // `spacecraft_id` rejection is fuzzed too (AOS-010, API-017).
     let other = data.len().is_multiple_of(4);
-    let v_scid = h.scid().get() ^ u16::from(other);
+    let v_scid = h.spacecraft_id().get() ^ u16::from(other);
     let v_mc = ccsds_aos_mc_config_t { scid: v_scid, pc };
     // Flipping bit 0 of a 10-bit value stays in range.
     let v_table = table_for(ccsds_core::ids::SpacecraftId::<10>::new(v_scid).unwrap());
@@ -1306,7 +1310,7 @@ fn aos(data: &[u8], selector: u8, mode: DecodeMode, c_mode: u32) {
             || AosFrame::decode(data, &vp, &vt),
             || AosFrame::decode_lenient(data, &vp, &vt),
         )
-        .and_then(|(frame, found)| frame.check(vt.slots()).map(|_| found).map_err(Error::from));
+        .and_then(|(frame, found)| frame.check(&vt).map(|_| found).map_err(Error::from));
     let mut found = u32::MAX;
     // SAFETY: `c_table` was initialized by `ccsds_aos_table_init`.
     let status = unsafe {

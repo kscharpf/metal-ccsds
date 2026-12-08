@@ -19,17 +19,19 @@ use ccsds_core::lookup::{ChannelLookup, MapLookup, PhysicalLookup};
 use ccsds_core::security::SecurityLayout;
 use ccsds_core::writer::{FrameWriter, Variable, VariablePlan};
 use ccsds_core::{Error, ErrorKind, Result, field};
+use ccsds_tc::writer::TcPlan;
 use ccsds_tc::{
     FrameFields, FrameType, MapConfig as TcMapConfig, PhysicalChannelConfig as TcPhysical,
-    SegmentHeader, SegmentHeaderUse, TcFormat, TcFrameWriter, TcMapId, TcPlan, TcSpacecraftId,
-    TcVcId, VcConfig as TcVcConfig,
+    SegmentHeader, SegmentHeaderUse, TcFormat, TcFrameWriter, TcMapId, TcSpacecraftId, TcVcId,
+    VcConfig as TcVcConfig,
 };
+#[cfg(feature = "uslp")]
+use ccsds_uslp::writer::UslpPlan;
 #[cfg(feature = "uslp")]
 use ccsds_uslp::{
     FrameContent, FrameFields as UslpFields, MapConfig as UslpMapConfig,
     PhysicalChannelConfig as UslpPhysical, SourceOrDestination, TfdfHeader, TfdzRule, Upid,
-    UslpFormat, UslpFrameWriter, UslpMapId, UslpPlan, UslpSpacecraftId, UslpVcId,
-    VcConfig as UslpVcConfig,
+    UslpFormat, UslpFrameWriter, UslpMapId, UslpSpacecraftId, UslpVcId, VcConfig as UslpVcConfig,
 };
 
 mod sealed {
@@ -53,7 +55,7 @@ mod sealed {
 ///
 /// impl Fop1Format for Outside {
 ///     type Channel = ();
-///     type Plan = ccsds_tc::TcPlan;
+///     type Plan = ccsds_tc::writer::TcPlan;
 ///     type Fdu<'a> = &'a [u8];
 ///     type FduMeta = ();
 ///     fn split_fdu(fdu: Self::Fdu<'_>) -> ((), &[u8]) { ((), fdu) }
@@ -67,7 +69,7 @@ mod sealed {
 ///         _: Option<()>,
 ///         _: &'a [u8],
 ///         _: &'b mut [u8],
-///     ) -> ccsds_core::Result<(ccsds_core::writer::FrameWriter<'b, ccsds_core::writer::Variable, ccsds_tc::TcPlan>, &'a [u8])> {
+///     ) -> ccsds_core::Result<(ccsds_core::writer::FrameWriter<'b, ccsds_core::writer::Variable, ccsds_tc::writer::TcPlan>, &'a [u8])> {
 ///         unreachable!()
 ///     }
 /// }
@@ -113,7 +115,7 @@ pub trait Fop1Format: FrameFormat + Hash + sealed::Sealed {
     /// data)`, returning the codec writer and the slice of `data` to copy into `writer.data_mut()`.
     ///
     /// For a TC VC with a Segment Header on a Type-AD/BD frame, the first octet of `data` is
-    /// parsed as the Segment Header and passed to `TcPlan::begin`, and `&data[1..]` is returned
+    /// parsed as the Segment Header and passed to `ccsds_tc::begin`, and `&data[1..]` is returned
     /// as the slice to copy (OI-71 (a)). For Type-BC frames, `data` is the Control Command octets
     /// (232.0 §4.1.3.3; 732.1 Table 4-1). FOP-1 frames have no SDLS fields.
     ///
@@ -284,7 +286,7 @@ impl Fop1Format for TcFormat {
             sequence_number,
         };
         if frame_type == FrameType::Bc {
-            let writer = TcPlan::begin_control(out, channel, fields, data.len())?;
+            let writer = ccsds_tc::begin_control(out, channel, fields, data.len())?;
             return Ok((writer, data));
         }
         if channel.has_segment_header() {
@@ -292,10 +294,10 @@ impl Fop1Format for TcFormat {
                 return Err(Error::new(ErrorKind::InvalidField).with_field(field::FRAME_DATA_FIELD));
             };
             let seg = SegmentHeader::from_octet(first);
-            let writer = TcPlan::begin(out, channel, fields, Some(seg), user_data.len())?;
+            let writer = ccsds_tc::begin(out, channel, fields, Some(seg), user_data.len())?;
             Ok((writer, user_data))
         } else {
-            let writer = TcPlan::begin(out, channel, fields, None, data.len())?;
+            let writer = ccsds_tc::begin(out, channel, fields, None, data.len())?;
             Ok((writer, data))
         }
     }
@@ -545,7 +547,7 @@ impl Fop1Format for UslpFormat {
             insert_zone: &[],
             ocf: None,
         };
-        let writer = UslpPlan::begin(out, channel, fields, content, data.len())?;
+        let writer = ccsds_uslp::begin(out, channel, fields, content, data.len())?;
         Ok((writer, data))
     }
 }

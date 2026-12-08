@@ -1,7 +1,7 @@
 //! Zero-copy AOS Transfer Frame view (732.0-B-5 §4.1, §4.3.7, §6.3; AOS-010…AOS-017, API-010,
 //! API-012…API-014, API-030…API-032, API-072, GEN-013, GEN-043).
 
-use crate::config::AosVirtualChannelConfig;
+use crate::config::VcConfig;
 use ccsds_core::lookup::ChannelLookup;
 use core::ops::Range;
 
@@ -14,7 +14,7 @@ use ccsds_core::{AnomalySet, DecodeMode, Error, ErrorKind, Lenient, Result};
 
 use crate::anomaly::{AosAnomaly, Deviations};
 use crate::bpdu::Bpdu;
-use crate::config::{AosPhysicalChannelConfig, DataFieldContent, frame_layout};
+use crate::config::{DataFieldContent, PhysicalChannelConfig, frame_layout};
 use crate::fhec::CorrectedSymbols;
 use crate::field;
 use crate::header::{
@@ -113,11 +113,9 @@ impl<'a> AosFrame<'a> {
     ///   for a cycle other than `0000` with its Use Flag `0` (AOS-012); `ReservedValue`
     ///   (`aos_header_spare`) for Issue 4 bits 42–43 other than `00` (AOS-002); the spare errors
     ///   of the `M_PDU` and `B_PDU`. [`decode_lenient`](Self::decode_lenient) reports them as [`AosAnomaly`] flags (API-032).
-    pub fn decode<
-        L: ChannelLookup<SpacecraftId<10>, VcId<6>, Vc = AosVirtualChannelConfig> + ?Sized,
-    >(
+    pub fn decode<L: ChannelLookup<SpacecraftId<10>, VcId<6>, Vc = VcConfig> + ?Sized>(
         bytes: &'a [u8],
-        pc: &AosPhysicalChannelConfig,
+        pc: &PhysicalChannelConfig,
         vcs: &L,
     ) -> Result<Self> {
         AosFrame::decode_in(bytes, pc, vcs, DecodeMode::Strict).map(|(frame, _)| frame)
@@ -129,11 +127,9 @@ impl<'a> AosFrame<'a> {
     ///
     /// # Errors
     /// As for [`decode`](Self::decode), except the deviations that are anomalies.
-    pub fn decode_lenient<
-        L: ChannelLookup<SpacecraftId<10>, VcId<6>, Vc = AosVirtualChannelConfig> + ?Sized,
-    >(
+    pub fn decode_lenient<L: ChannelLookup<SpacecraftId<10>, VcId<6>, Vc = VcConfig> + ?Sized>(
         bytes: &'a [u8],
-        pc: &AosPhysicalChannelConfig,
+        pc: &PhysicalChannelConfig,
         vcs: &L,
     ) -> Result<Lenient<Self, AosAnomaly>> {
         AosFrame::decode_in(bytes, pc, vcs, DecodeMode::Lenient)
@@ -141,11 +137,9 @@ impl<'a> AosFrame<'a> {
     }
 
     /// The decode of both entry points: the header checks, the channel lookup, and the rest.
-    fn decode_in<
-        L: ChannelLookup<SpacecraftId<10>, VcId<6>, Vc = AosVirtualChannelConfig> + ?Sized,
-    >(
+    fn decode_in<L: ChannelLookup<SpacecraftId<10>, VcId<6>, Vc = VcConfig> + ?Sized>(
         bytes: &'a [u8],
-        pc: &AosPhysicalChannelConfig,
+        pc: &PhysicalChannelConfig,
         vcs: &L,
         mode: DecodeMode,
     ) -> Result<(Self, AnomalySet<AosAnomaly>)> {
@@ -155,7 +149,7 @@ impl<'a> AosFrame<'a> {
         } else {
             // A virtual channel that is not configured is read as opaque octets with no OCF and
             // no SDLS fields; `check` rejects it (RS-023, 732.0 §4.3.5.4).
-            vcs.vc(header.scid(), header.vcid()).map_or(
+            vcs.vc(header.spacecraft_id(), header.vc_id()).map_or(
                 (DataFieldContent::VcaSdu, SecurityLayout::NONE, false),
                 |vc| (vc.content(), vc.security(), vc.ocf()),
             )
@@ -172,7 +166,7 @@ impl<'a> AosFrame<'a> {
     /// # Errors
     /// `HeaderUncorrectable` (AOS-014); `UnsupportedVersion` (`frame_version`) if the version is
     /// not `01` (AOS-011).
-    pub fn peek_length(prefix: &[u8], pc: &AosPhysicalChannelConfig) -> Result<usize> {
+    pub fn peek_length(prefix: &[u8], pc: &PhysicalChannelConfig) -> Result<usize> {
         match AosPrimaryHeader::decode(prefix, pc) {
             Ok(_) => Ok(pc.frame_len()),
             Err(e) if e.kind() == ErrorKind::Incomplete => {
@@ -190,7 +184,7 @@ impl<'a> AosFrame<'a> {
     /// The length check, the FHEC, the FECF over the corrected header, and the version
     /// (API-012, AOS-011, AOS-014). Not generic, like [`parse`](Self::parse), so that one copy
     /// of each is measured (VER-024).
-    fn check_header(bytes: &[u8], pc: &AosPhysicalChannelConfig) -> Result<AosPrimaryHeader> {
+    fn check_header(bytes: &[u8], pc: &PhysicalChannelConfig) -> Result<AosPrimaryHeader> {
         if bytes.len() != pc.frame_len() {
             return Err(mismatch(
                 ErrorKind::LengthMismatch,
@@ -210,7 +204,7 @@ impl<'a> AosFrame<'a> {
     /// Everything after the channel lookup.
     fn parse(
         bytes: &'a [u8],
-        pc: &AosPhysicalChannelConfig,
+        pc: &PhysicalChannelConfig,
         header: AosPrimaryHeader,
         (content, security, ocf): (DataFieldContent, SecurityLayout, bool),
         mode: DecodeMode,
@@ -274,14 +268,14 @@ impl<'a> AosFrame<'a> {
 
     /// Spacecraft Identifier (732.0 §4.1.2.2.3; AOS-002).
     #[must_use]
-    pub const fn scid(&self) -> SpacecraftId<10> {
-        self.header.scid()
+    pub const fn spacecraft_id(&self) -> SpacecraftId<10> {
+        self.header.spacecraft_id()
     }
 
     /// Virtual Channel Identifier (732.0 §4.1.2.3).
     #[must_use]
-    pub const fn vcid(&self) -> VcId<6> {
-        self.header.vcid()
+    pub const fn vc_id(&self) -> VcId<6> {
+        self.header.vc_id()
     }
 
     /// Virtual Channel Frame Count (732.0 §4.1.2.4).
@@ -370,7 +364,7 @@ impl<'a> AosFrame<'a> {
     /// The whole frame as received; its header octets may differ from the corrected
     /// [`header`](Self::header) (732.0 §4.1.1).
     #[must_use]
-    pub const fn as_bytes(&self) -> &'a [u8] {
+    pub const fn octets(&self) -> &'a [u8] {
         self.bytes
     }
 
@@ -476,14 +470,14 @@ pub(crate) mod tests {
     fn minimal_frame_accessors() {
         // req: AOS-010, AOS-017, API-010, API-012, API-014, GEN-013
         let t = plain();
-        let phy = t.physical_channel();
+        let phy = t.physical();
         let bytes = frame(
             5,
             0,
             &[0x00, 0x00, 0xD0, 0xD1, 0xD2, 0xD3, 0xD4, 0xD5, 0xD6, 0xD7],
         );
         let f = AosFrame::decode(&bytes, &phy, &t).unwrap();
-        assert_eq!((f.scid(), f.vcid()), (scid(0x2A5), vcid(5)));
+        assert_eq!((f.spacecraft_id(), f.vc_id()), (scid(0x2A5), vcid(5)));
         assert_eq!(f.vc_frame_count().get(), 0x0102);
         assert!(!f.replay_flag() && !f.is_oid());
         assert_eq!(f.vc_frame_count_cycle(), None);
@@ -506,10 +500,7 @@ pub(crate) mod tests {
                 && f.security_trailer().is_empty()
         );
         assert_eq!((f.ocf(), f.fecf()), (None, None));
-        assert_eq!(
-            (f.len(), f.is_empty(), f.as_bytes()),
-            (16, false, &bytes[..])
-        );
+        assert_eq!((f.len(), f.is_empty(), f.octets()), (16, false, &bytes[..]));
         assert_eq!(f.layout().data(), 6..16);
         assert_eq!(f.header().to_octets()[..6], bytes[..6]);
     }
@@ -518,7 +509,7 @@ pub(crate) mod tests {
     fn every_content() {
         // req: AOS-017, AOS-010, GEN-013
         let t = plain();
-        let phy = t.physical_channel();
+        let phy = t.physical();
         let bytes = frame(6, 0, &[0x00, 0x09, 0xFF, 0xC0, 0, 0, 0, 0, 0, 0]);
         let f = AosFrame::decode(&bytes, &phy, &t).unwrap();
         let DataUnit::Bpdu(b) = f.data_unit() else {
@@ -557,7 +548,7 @@ pub(crate) mod tests {
             &[vc(0, 1, DataFieldContent::VcaSdu)],
         )
         .unwrap();
-        let phy = t.physical_channel();
+        let phy = t.physical();
         let mut good = [0_u8; 24];
         good[..6].copy_from_slice(&[0x40, 0x01, 0xAB, 0xCD, 0xEF, 0x00]);
         good[8..22].fill(0x33);
@@ -589,11 +580,11 @@ pub(crate) mod tests {
         two[5] = 0x07;
         let f = AosFrame::decode(&two, &phy, &t).unwrap();
         assert_eq!(
-            (f.corrected_symbols(), f.vcid()),
+            (f.corrected_symbols(), f.vc_id()),
             (CorrectedSymbols::Two, vcid(1))
         );
         assert_eq!(f.header().to_octets(), h);
-        assert_eq!(f.as_bytes()[0], 0xC0, "the input is not changed");
+        assert_eq!(f.octets()[0], 0xC0, "the input is not changed");
         // Three symbols: uncorrectable, before the FECF.
         // Three symbols that no pattern of two explains (test-vectors/aos/fhec_uncorrectable).
         let mut three = good;
@@ -626,11 +617,11 @@ pub(crate) mod tests {
     fn unknown_channels() {
         // req: AOS-010, AOS-016, GEN-041, RS-023, API-016, API-017
         let t = plain();
-        let phy = t.physical_channel();
+        let phy = t.physical();
         let named = |bytes: &[u8]| {
             let e = AosFrame::decode(bytes, &phy, &t)
                 .unwrap()
-                .check(t.slots())
+                .check(&t)
                 .unwrap_err()
                 .error();
             (e.kind(), e.field())
@@ -660,7 +651,7 @@ pub(crate) mod tests {
         let good = frame(5, 0, &[0; 10]);
         let v = AosFrame::decode(&good, &phy, &t)
             .unwrap()
-            .check(t.slots())
+            .check(&t)
             .unwrap();
         assert_eq!(v.clone().into_frame().len(), good.len());
         assert_eq!(v.len(), good.len());
@@ -668,7 +659,7 @@ pub(crate) mod tests {
         assert!(
             AosFrame::decode(&oid_ok, &phy, &t)
                 .unwrap()
-                .check(t.slots())
+                .check(&t)
                 .is_ok()
         );
     }
@@ -679,7 +670,7 @@ pub(crate) mod tests {
         use ccsds_core::SecuritySlices;
         use ccsds_core::security::NoSecurity;
         let t = plain();
-        let phy = t.physical_channel();
+        let phy = t.physical();
         let bytes = frame(7, 0, &[0xD0; 10]);
         let p = AosFrame::decode(&bytes, &phy, &t)
             .unwrap()
@@ -687,7 +678,7 @@ pub(crate) mod tests {
             .unwrap();
         assert_eq!(SecuritySlices::frame_octets(p.as_frame()), bytes.as_slice());
         assert_eq!(SecuritySlices::data_field(p.as_frame()), p.data_field());
-        assert_eq!(p.as_bytes(), bytes.as_slice());
+        assert_eq!(p.octets(), bytes.as_slice());
         assert_eq!(p.into_frame().len(), bytes.len());
         // 20 octets: 6 header, 2 Security Header, 10 data, 1 Security Trailer, 1 more data.
         let sdls = VcTable::<1>::new(
@@ -697,7 +688,7 @@ pub(crate) mod tests {
         )
         .unwrap();
         let bytes = frame(7, 0, &[0xA5; 14]);
-        let e = AosFrame::decode(&bytes, &sdls.physical_channel(), &sdls)
+        let e = AosFrame::decode(&bytes, &sdls.physical(), &sdls)
             .unwrap()
             .into_plain(NoSecurity)
             .unwrap_err();
@@ -716,7 +707,7 @@ pub(crate) mod tests {
                 .with_security(SecurityLayout::new(2, 1).unwrap())],
         )
         .unwrap();
-        let phy = t.physical_channel();
+        let phy = t.physical();
         let mut bytes = frame(5, 0, &[0x1A, 0x1B, 0x1C, 0xA5, 0xA5, 0xFF, 0xFF]);
         bytes.extend([0xD0; 10]);
         bytes.extend([0x5A, 0x01, 0x02, 0x03, 0x04, 0, 0]);
@@ -745,7 +736,7 @@ pub(crate) mod tests {
     fn pointers_outside_their_zone() {
         // req: AOS-017, API-032
         let t = plain();
-        let phy = t.physical_channel();
+        let phy = t.physical();
         for lenient in [false, true] {
             let decode = |bytes: &[u8]| {
                 if lenient {
@@ -778,7 +769,7 @@ pub(crate) mod tests {
     fn strict_and_lenient_deviations() {
         // req: AOS-012, AOS-002, AOS-003, API-030, API-031, API-032, GEN-043
         let t = plain();
-        let phy = t.physical_channel();
+        let phy = t.physical();
         // Use Flag 0 with cycle 0101.
         let cycle = frame(5, 0x05, &[0xFF, 0xFF, 0, 0, 0, 0, 0, 0, 0, 0]);
         let e = AosFrame::decode(&cycle, &phy, &t).unwrap_err();
@@ -838,12 +829,12 @@ pub(crate) mod tests {
             &[vc(0xA5, 5, DataFieldContent::Mpdu)],
         )
         .unwrap();
-        let phy = t.physical_channel();
+        let phy = t.physical();
         // SCID 0xA5, bits 42–43 = 00, M_PDU spare 00000, FHP 0x7FE.
         let mut good = hdr(0xA5, 5, 0, 0);
         good.extend([0x07, 0xFE, 1, 2, 3, 4]);
         let f = AosFrame::decode(&good, &phy, &t).unwrap();
-        assert_eq!(f.scid(), scid(0xA5));
+        assert_eq!(f.spacecraft_id(), scid(0xA5));
         let DataUnit::Mpdu(m) = f.data_unit() else {
             panic!("an M_PDU")
         };
@@ -867,7 +858,10 @@ pub(crate) mod tests {
             )
         );
         let f = AosFrame::decode_lenient(&header_spare, &phy, &t).unwrap();
-        assert_eq!((f.scid(), f.header().issue4_spare()), (scid(0xA5), 1));
+        assert_eq!(
+            (f.spacecraft_id(), f.header().issue4_spare()),
+            (scid(0xA5), 1)
+        );
         assert_eq!(
             f.anomalies(),
             AnomalySet::from_flags(&[AosAnomaly::Issue4SpareSet])

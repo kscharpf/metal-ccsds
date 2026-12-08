@@ -14,7 +14,7 @@ use ccsds_core::lookup::{ChannelLookup, MapLookup, PhysicalLookup};
 use ccsds_core::{AnomalySet, CheckBytes, Checked, DecodeMode, Lenient, Rejection};
 
 use crate::anomaly::TcAnomaly;
-use crate::config::{MapConfig, PhysicalChannelConfig, VcConfig};
+use crate::config::{MapConfig, PhysicalChannelConfig, TcChannels, VcConfig};
 use crate::header::{TcMapId, TcSpacecraftId, TcVcId};
 use crate::view::{Channels, TcFrame, parse};
 
@@ -113,13 +113,7 @@ impl Reason {
 ///
 /// # Errors
 /// The first check that fails, as a [`Rejection`].
-pub fn check_frame<
-    'a,
-    L: ChannelLookup<TcSpacecraftId, TcVcId, Vc = VcConfig>
-        + MapLookup<TcSpacecraftId, TcVcId, TcMapId, Map = MapConfig>
-        + PhysicalLookup<Physical = PhysicalChannelConfig>
-        + ?Sized,
->(
+pub fn check_frame<'a, L: TcChannels + ?Sized>(
     frame: &'a [u8],
     channels: &L,
     mode: DecodeMode,

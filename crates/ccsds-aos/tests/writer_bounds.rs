@@ -12,9 +12,9 @@
 )]
 
 use ccsds_aos::{
-    AosEdition, AosFrame, AosFrameContent, AosFrameFields, AosPhysicalChannelConfig, AosPlan,
-    AosVirtualChannelConfig, DataFieldContent, PacketOffset, PacketPointer, PduHeader,
-    VcFrameCount, VcTable, encode,
+    AosEdition, AosFrame, AosFrameContent, AosFrameFields, DataFieldContent, PacketOffset,
+    PacketPointer, PduHeader, PhysicalChannelConfig, VcConfig, VcFrameCount, VcTable, begin,
+    encode,
 };
 use ccsds_core::ErrorKind;
 use ccsds_core::ids::{SpacecraftId, VcId};
@@ -30,11 +30,11 @@ fn pattern(len: usize) -> Vec<u8> {
 }
 
 /// A 64-octet frame with the FECF, an Insert Zone of 4 octets, and an OCF, on an `M_PDU` VC.
-fn channel() -> (AosPhysicalChannelConfig, VcTable<1>, AosFrameFields, usize) {
+fn channel() -> (PhysicalChannelConfig, VcTable<1>, AosFrameFields, usize) {
     let scid = SpacecraftId::<10>::new(0x2A5).unwrap();
     let vcid = VcId::<6>::new(9).unwrap();
-    let pc = AosPhysicalChannelConfig::new(FRAME, true, 4, true, AosEdition::Issue5).unwrap();
-    let vc = AosVirtualChannelConfig::new(scid, vcid, DataFieldContent::Mpdu)
+    let pc = PhysicalChannelConfig::new(FRAME, true, 4, true, AosEdition::Issue5).unwrap();
+    let vc = VcConfig::new(scid, vcid, DataFieldContent::Mpdu)
         .unwrap()
         .with_ocf();
     let table = VcTable::<1>::new(pc, &[vc]).unwrap();
@@ -91,12 +91,12 @@ fn begin_and_finish_write_only_the_frame() {
     let (pc, table, fields, _) = channel();
     let before = pattern(BUFFER);
     let mut out = before.clone();
-    let w = AosPlan::begin(&mut out, &pc, &table, &fields).unwrap();
+    let w = begin(&mut out, &pc, &table, &fields).unwrap();
     assert_eq!(w.unsecured().unwrap().finalize().len(), FRAME);
     assert_eq!(out[FRAME..], before[FRAME..]);
     // A rejected `begin` changes nothing.
     let mut short = before[..FRAME - 1].to_vec();
-    let e = AosPlan::begin(&mut short, &pc, &table, &fields).unwrap_err();
+    let e = begin(&mut short, &pc, &table, &fields).unwrap_err();
     assert_eq!(e.kind(), ErrorKind::BufferTooSmall);
     assert_eq!(short, before[..FRAME - 1]);
 }

@@ -5,7 +5,7 @@
 //! 732.0-B-5 §4.1, §4.1.4.1.5, §4.2.7, §6.3; AOS-002, AOS-003, AOS-015, AOS-016, AOS-019,
 //! API-020…API-023, API-072, API-074, RS-023, GEN-014, GEN-042, GEN-052.
 
-use crate::config::AosVirtualChannelConfig;
+use crate::config::VcConfig;
 use ccsds_core::lookup::ChannelLookup;
 
 use ccsds_core::error::FieldId;
@@ -13,14 +13,14 @@ use ccsds_core::finishing::Unprotected;
 use ccsds_core::ids::{SpacecraftId, VcId};
 use ccsds_core::layout::FrameLayout;
 use ccsds_core::ocf::Ocf;
-use ccsds_core::oid::{OidGenerator, OidGeneratorGalois};
+use ccsds_core::oid::OidGenerator;
 use ccsds_core::security::SecurityLayout;
 use ccsds_core::writer::{FinishPlan, Fixed, FramePlan, FrameWriter};
 use ccsds_core::{Error, ErrorKind, Result};
 
 use crate::bpdu::{BitstreamPointer, ValidBitCount};
 use crate::config::{
-    AosPhysicalChannelConfig, DataFieldContent, frame_layout, pdu_header_len, unknown_channel,
+    DataFieldContent, PhysicalChannelConfig, frame_layout, pdu_header_len, unknown_channel,
 };
 use crate::fhec;
 use crate::field;
@@ -39,7 +39,7 @@ pub enum PduHeader {
     /// A `B_PDU` Header with this Bitstream Data Pointer, on a VC that carries `B_PDUs`.
     Bpdu(BitstreamPointer),
     /// None: the data field is a `VCA_SDU` or Idle Data, written by the caller, or the OID
-    /// data of [`AosPlan::begin_oid`].
+    /// data of [`begin_oid`].
     None,
 }
 
@@ -66,8 +66,8 @@ impl PduHeader {
 pub struct AosFrameFields {
     /// Spacecraft Identifier of the frame's master channel (732.0 §4.1.2.2.3).
     pub scid: SpacecraftId<10>,
-    /// Virtual Channel Identifier: a configured VC for [`AosPlan::begin`] and [`encode`],
-    /// 63 for [`AosPlan::begin_oid`] (732.0 §4.1.2.3).
+    /// Virtual Channel Identifier: a configured VC for [`begin`] and [`encode`],
+    /// 63 for [`begin_oid`] (732.0 §4.1.2.3).
     pub vcid: VcId<6>,
     /// Virtual Channel Frame Count (732.0 §4.1.2.4).
     pub vc_frame_count: VcFrameCount,
@@ -149,8 +149,8 @@ struct Plan {
 
 impl Plan {
     /// Checks `fields` against `pc` and `vcs` and derives the header (AOS-019).
-    fn new<L: ChannelLookup<SpacecraftId<10>, VcId<6>, Vc = AosVirtualChannelConfig> + ?Sized>(
-        pc: &AosPhysicalChannelConfig,
+    fn new<L: ChannelLookup<SpacecraftId<10>, VcId<6>, Vc = VcConfig> + ?Sized>(
+        pc: &PhysicalChannelConfig,
         vcs: &L,
         fields: &AosFrameFields,
     ) -> Result<Self> {
@@ -184,8 +184,8 @@ impl Plan {
     }
 
     /// The plan of an OID frame of `fields.scid` (732.0 §4.1.4.1.5; AOS-016).
-    fn oid<L: ChannelLookup<SpacecraftId<10>, VcId<6>, Vc = AosVirtualChannelConfig> + ?Sized>(
-        pc: &AosPhysicalChannelConfig,
+    fn oid<L: ChannelLookup<SpacecraftId<10>, VcId<6>, Vc = VcConfig> + ?Sized>(
+        pc: &PhysicalChannelConfig,
         vcs: &L,
         fields: &AosFrameFields,
     ) -> Result<Self> {
@@ -211,7 +211,7 @@ impl Plan {
 
     /// The SCID check against the edition, and the header (AOS-002).
     fn finish(
-        pc: &AosPhysicalChannelConfig,
+        pc: &PhysicalChannelConfig,
         fields: &AosFrameFields,
         layout: FrameLayout,
         pdu: Option<[u8; 2]>,
@@ -244,11 +244,7 @@ impl Plan {
 /// # Errors
 /// `OutOfRange` (`first_header_pointer`) for an offset outside the zone or above the edition's
 /// largest, with the largest valid offset.
-fn mpdu_header(
-    pointer: PacketPointer,
-    zone: usize,
-    pc: &AosPhysicalChannelConfig,
-) -> Result<[u8; 2]> {
+fn mpdu_header(pointer: PacketPointer, zone: usize, pc: &PhysicalChannelConfig) -> Result<[u8; 2]> {
     let edition = pc.edition();
     let last = zone.saturating_sub(1);
     let limit = last.min(usize::from(PacketPointer::max_offset(edition)));
@@ -305,13 +301,15 @@ fn write_at(buf: &mut [u8], at: usize, src: &[u8]) {
 /// ```compile_fail
 /// let _ = ccsds_aos::writer::AosOneShot(());
 /// ```
+#[doc(hidden)]
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct AosOneShot(());
 
 /// The plan of an AOS frame for [`FrameWriter`] (732.0 §4.1, §4.2.7.4; AOS-013, AOS-019).
 ///
 /// Fixed-length, with the FHEC computed before the FECF when the physical channel has one (732.0
-/// §4.1.2.6). Its associated functions start the writer.
+/// §4.1.2.6).
+#[doc(hidden)]
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct AosPlan {
     fhec: bool,
@@ -337,7 +335,7 @@ impl FinishPlan for AosPlan {
 
 /// Two-phase frame writer (732.0 §4.1; AOS-019, API-020…API-023, API-072, API-074, RS-023).
 ///
-/// [`AosPlan::begin`] writes the Primary Header, without its FHEC, and the `M_PDU` or `B_PDU`
+/// [`begin`] writes the Primary Header, without its FHEC, and the `M_PDU` or `B_PDU`
 /// Header and returns the writer [`Unprotected`]; the caller fills the other fields in place and
 /// applies SDLS with `protect`, or `unsecured` without it, which gives the writer [`Protected`](ccsds_core::finishing::Protected);
 /// `finalize` computes the FHEC and then the FECF, last, and gives it [`Finalized`](ccsds_core::finishing::Finalized), the only
@@ -351,63 +349,56 @@ impl FinishPlan for AosPlan {
 /// configured, zero (API-023).
 pub type AosFrameWriter<'b, S = Unprotected> = FrameWriter<'b, Fixed, AosPlan, S>;
 
-impl AosPlan {
-    /// Starts a frame of (`fields.scid`, `fields.vcid`) in the first frame-length octets of
-    /// `out` (AOS-019).
-    ///
-    /// # Errors
-    /// On error `out` is unchanged (API-022, GEN-042):
-    /// - `InvalidField` (`vc_id`) for VCID 63, whose frames [`begin_oid`](Self::begin_oid)
-    ///   writes;
-    /// - `UnknownChannel` (`spacecraft_id` or `vc_id`) if the VC is not in `vcs`;
-    /// - `InvalidField` (`data_field_content`) if `fields.pdu` is not the VC's data unit
-    ///   (732.0 §4.1.4.1.4);
-    /// - `InvalidConfig` (`frame_data_field`) if `pc` leaves the VC no data octet after the
-    ///   `M_PDU` or `B_PDU` Header, which a `vcs` built for `pc` never allows;
-    /// - `OutOfRange` (`first_header_pointer`) for a packet offset outside the Packet Zone or
-    ///   above `0xFFFD` (`0x7FD` in Issue 4), or (`bitstream_data_pointer`) for `ValidBits(n)`
-    ///   with `n` not below the zone's bits, with the largest valid value (AOS-017);
-    /// - `OutOfRange` (`spacecraft_id`) for an SCID above 255 in `Issue4Compatible` (AOS-002);
-    /// - `BufferTooSmall` (`needed` = frame length) if `out` is shorter than a frame.
-    pub fn begin<
-        'b,
-        L: ChannelLookup<SpacecraftId<10>, VcId<6>, Vc = AosVirtualChannelConfig> + ?Sized,
-    >(
-        out: &'b mut [u8],
-        pc: &AosPhysicalChannelConfig,
-        vcs: &L,
-        fields: &AosFrameFields,
-    ) -> Result<AosFrameWriter<'b>> {
-        let plan = Plan::new(pc, vcs, fields)?;
-        start(out, plan)
-    }
+/// Starts a frame of (`fields.scid`, `fields.vcid`) in the first frame-length octets of
+/// `out` (AOS-019).
+///
+/// # Errors
+/// On error `out` is unchanged (API-022, GEN-042):
+/// - `InvalidField` (`vc_id`) for VCID 63, whose frames [`begin_oid`] writes;
+/// - `UnknownChannel` (`spacecraft_id` or `vc_id`) if the VC is not in `vcs`;
+/// - `InvalidField` (`data_field_content`) if `fields.pdu` is not the VC's data unit
+///   (732.0 §4.1.4.1.4);
+/// - `InvalidConfig` (`frame_data_field`) if `pc` leaves the VC no data octet after the
+///   `M_PDU` or `B_PDU` Header, which a `vcs` built for `pc` never allows;
+/// - `OutOfRange` (`first_header_pointer`) for a packet offset outside the Packet Zone or
+///   above `0xFFFD` (`0x7FD` in Issue 4), or (`bitstream_data_pointer`) for `ValidBits(n)`
+///   with `n` not below the zone's bits, with the largest valid value (AOS-017);
+/// - `OutOfRange` (`spacecraft_id`) for an SCID above 255 in `Issue4Compatible` (AOS-002);
+/// - `BufferTooSmall` (`needed` = frame length) if `out` is shorter than a frame.
+pub fn begin<'b, L: ChannelLookup<SpacecraftId<10>, VcId<6>, Vc = VcConfig> + ?Sized>(
+    out: &'b mut [u8],
+    pc: &PhysicalChannelConfig,
+    vcs: &L,
+    fields: &AosFrameFields,
+) -> Result<AosFrameWriter<'b>> {
+    let plan = Plan::new(pc, vcs, fields)?;
+    start(out, plan)
+}
 
-    /// Starts an OID Transfer Frame: VCID 63, no OCF or SDLS fields, and the whole data field
-    /// filled with the next octets of `oid` (732.0 §4.1.4.1.5; AOS-016, CMN-020, CMN-021). The
-    /// Insert Zone, if configured, is still filled by the caller (AOS-015).
-    ///
-    /// # Errors
-    /// On error neither `out` nor `oid` is changed (GEN-042):
-    /// - `InvalidField` (`vc_id`) unless `fields.vcid` is 63, and (`data_field_content`) unless
-    ///   `fields.pdu` is [`PduHeader::None`] (see [`AosFrameFields::oid`]);
-    /// - `UnknownChannel` (`spacecraft_id`) for an SCID with no VC in `vcs` (§4.3.6.3);
-    /// - `OutOfRange` (`spacecraft_id`) for an SCID above 255 in `Issue4Compatible`;
-    /// - `BufferTooSmall` (`needed` = frame length) if `out` is shorter than a frame.
-    pub fn begin_oid<
-        'b,
-        L: ChannelLookup<SpacecraftId<10>, VcId<6>, Vc = AosVirtualChannelConfig> + ?Sized,
-    >(
-        out: &'b mut [u8],
-        pc: &AosPhysicalChannelConfig,
-        vcs: &L,
-        fields: &AosFrameFields,
-        oid: &mut OidGenerator,
-    ) -> Result<AosFrameWriter<'b>> {
-        let plan = Plan::oid(pc, vcs, fields)?;
-        let mut writer = start(out, plan)?;
-        oid.fill(writer.data_mut());
-        Ok(writer)
-    }
+/// Starts an OID Transfer Frame on VCID 63 with the data field filled from `oid` (732.0
+/// §4.1.4.1.5; AOS-016, CMN-020, CMN-021).
+///
+/// The frame has no OCF or SDLS fields; the Insert Zone, if configured, is still filled by the
+/// caller (AOS-015).
+///
+/// # Errors
+/// On error neither `out` nor `oid` is changed (GEN-042):
+/// - `InvalidField` (`vc_id`) unless `fields.vcid` is 63, and (`data_field_content`) unless
+///   `fields.pdu` is [`PduHeader::None`] (see [`AosFrameFields::oid`]);
+/// - `UnknownChannel` (`spacecraft_id`) for an SCID with no VC in `vcs` (§4.3.6.3);
+/// - `OutOfRange` (`spacecraft_id`) for an SCID above 255 in `Issue4Compatible`;
+/// - `BufferTooSmall` (`needed` = frame length) if `out` is shorter than a frame.
+pub fn begin_oid<'b, L: ChannelLookup<SpacecraftId<10>, VcId<6>, Vc = VcConfig> + ?Sized>(
+    out: &'b mut [u8],
+    pc: &PhysicalChannelConfig,
+    vcs: &L,
+    fields: &AosFrameFields,
+    oid: &mut OidGenerator,
+) -> Result<AosFrameWriter<'b>> {
+    let plan = Plan::oid(pc, vcs, fields)?;
+    let mut writer = start(out, plan)?;
+    oid.fill(writer.data_mut());
+    Ok(writer)
 }
 
 /// Takes up the frame of a checked plan in `out`: zero-fills it and writes the Primary Header and
@@ -457,17 +448,15 @@ fn finish_start<'b>(
 /// `fields.pdu` (API-021).
 ///
 /// # Errors
-/// On error `out` is unchanged (API-022). The errors of [`AosPlan::begin`], checked
+/// On error `out` is unchanged (API-022). The errors of [`begin`], checked
 /// first, and then:
 /// - `LengthMismatch` (`insert_zone_len`, `security_header_len`, `frame_data_field`, or
 ///   `security_trailer_len`) for a field of `content` whose length is not the configured one,
 ///   with that length;
 /// - `InvalidField` (`ocf`) for an OCF given where none is configured, or missing where one is
 ///   (732.0 §4.1.5.3).
-pub fn encode<
-    L: ChannelLookup<SpacecraftId<10>, VcId<6>, Vc = AosVirtualChannelConfig> + ?Sized,
->(
-    pc: &AosPhysicalChannelConfig,
+pub fn encode<L: ChannelLookup<SpacecraftId<10>, VcId<6>, Vc = VcConfig> + ?Sized>(
+    pc: &PhysicalChannelConfig,
     vcs: &L,
     fields: &AosFrameFields,
     content: &AosFrameContent<'_>,
@@ -477,10 +466,10 @@ pub fn encode<
 }
 
 fn encode_inner<
-    L: ChannelLookup<SpacecraftId<10>, VcId<6>, Vc = AosVirtualChannelConfig> + ?Sized,
+    L: ChannelLookup<SpacecraftId<10>, VcId<6>, Vc = VcConfig> + ?Sized,
     B: ccsds_core::OutputBuffer + ?Sized,
 >(
-    pc: &AosPhysicalChannelConfig,
+    pc: &PhysicalChannelConfig,
     vcs: &L,
     fields: &AosFrameFields,
     content: &AosFrameContent<'_>,
@@ -548,84 +537,32 @@ fn encode_inner<
 /// when none is configured (AOS-015). Build `fields` with [`AosFrameFields::oid`].
 ///
 /// # Errors
-/// The errors of [`AosPlan::begin_oid`], checked first, and then `LengthMismatch`
+/// The errors of [`begin_oid`], checked first, and then `LengthMismatch`
 /// (`insert_zone_len`) for an `insert_zone` of another length than the configured one. On error
 /// neither `out` nor `oid` is changed (GEN-042).
-pub fn encode_oid<
-    L: ChannelLookup<SpacecraftId<10>, VcId<6>, Vc = AosVirtualChannelConfig> + ?Sized,
->(
-    pc: &AosPhysicalChannelConfig,
+pub fn encode_oid<L: ChannelLookup<SpacecraftId<10>, VcId<6>, Vc = VcConfig> + ?Sized>(
+    pc: &PhysicalChannelConfig,
     vcs: &L,
     fields: &AosFrameFields,
     insert_zone: &[u8],
     oid: &mut OidGenerator,
     out: &mut (impl ccsds_core::OutputBuffer + ?Sized),
 ) -> Result<usize> {
-    oid_frame(
-        pc,
-        vcs,
-        fields,
-        insert_zone,
-        out.as_target(),
-        OidSource::Fibonacci(oid),
-    )
-}
-
-/// Encodes an OID frame as [`encode_oid`] does, with the OID generator in its Galois form
-/// (732.0 §4.1.4.1.5; AOS-016, CMN-022).
-///
-/// The two forms give the same sequence, so the frames are the same. For a caller that keeps
-/// the Galois form, such as the C ABI's `ccsds_aos_encode_oid` with a generator initialized as
-/// `CCSDS_OID_GALOIS`.
-///
-/// # Errors
-/// As for [`encode_oid`]. On error neither `out` nor `oid` is changed (GEN-042).
-pub fn encode_oid_galois<
-    L: ChannelLookup<SpacecraftId<10>, VcId<6>, Vc = AosVirtualChannelConfig> + ?Sized,
->(
-    pc: &AosPhysicalChannelConfig,
-    vcs: &L,
-    fields: &AosFrameFields,
-    insert_zone: &[u8],
-    oid: &mut OidGeneratorGalois,
-    out: &mut (impl ccsds_core::OutputBuffer + ?Sized),
-) -> Result<usize> {
-    oid_frame(
-        pc,
-        vcs,
-        fields,
-        insert_zone,
-        out.as_target(),
-        OidSource::Galois(oid),
-    )
-}
-
-enum OidSource<'a> {
-    Fibonacci(&'a mut OidGenerator),
-    Galois(&'a mut OidGeneratorGalois),
-}
-
-impl OidSource<'_> {
-    fn fill(self, dst: &mut [u8]) {
-        match self {
-            Self::Fibonacci(oid) => oid.fill(dst),
-            Self::Galois(oid) => oid.fill(dst),
-        }
-    }
+    oid_frame(pc, vcs, fields, insert_zone, out.as_target(), oid)
 }
 
 /// The OID frame of [`encode_oid`], its data field filled by `oid` once every check has
 /// passed, so that a rejected frame leaves the generator unchanged (GEN-042).
 fn oid_frame<
-    L: ChannelLookup<SpacecraftId<10>, VcId<6>, Vc = AosVirtualChannelConfig> + ?Sized,
+    L: ChannelLookup<SpacecraftId<10>, VcId<6>, Vc = VcConfig> + ?Sized,
     B: ccsds_core::OutputBuffer + ?Sized,
 >(
-    pc: &AosPhysicalChannelConfig,
+    pc: &PhysicalChannelConfig,
     vcs: &L,
     fields: &AosFrameFields,
     insert_zone: &[u8],
     out: &mut B,
-    oid: OidSource<'_>,
+    oid: &mut OidGenerator,
 ) -> Result<usize> {
     let plan = Plan::oid(pc, vcs, fields)?;
     let expected = plan.layout.secondary().len();
@@ -650,12 +587,10 @@ mod tests {
     extern crate std;
     use std::vec;
 
-    use super::{
-        AosFrameContent, AosFrameFields, AosPlan, PduHeader, encode, encode_oid, encode_oid_galois,
-    };
+    use super::{AosFrameContent, AosFrameFields, PduHeader, begin, begin_oid, encode, encode_oid};
     use crate::bpdu::{BitstreamPointer, ValidBitCount};
     use crate::config::tests::{pc, scid, starts_at, vc, vcid};
-    use crate::config::{AosEdition, AosVirtualChannelConfig, DataFieldContent, VcTable};
+    use crate::config::{AosEdition, DataFieldContent, VcConfig, VcTable};
     use crate::field;
     use crate::header::{FrameCountCycle, OID_VCID, VcFrameCount};
     use crate::mpdu::PacketPointer;
@@ -664,7 +599,7 @@ mod tests {
     use ccsds_core::ids::{SpacecraftId, VcId};
     use ccsds_core::lookup::ChannelLookup;
     use ccsds_core::ocf::Ocf;
-    use ccsds_core::oid::{OidGenerator, OidGeneratorGalois};
+    use ccsds_core::oid::OidGenerator;
     use ccsds_core::security::{
         FrameCtx, HookLayout, NoSecurity, PreFilledSecurity, SecuredFields, SecurityHook,
         SecurityLayout,
@@ -709,7 +644,7 @@ mod tests {
         fields: &AosFrameFields,
     ) -> (ErrorKind, Option<FieldId>, ErrorDetail) {
         let mut out = [0xEE_u8; 40];
-        let e = AosPlan::begin(&mut out, &t.physical_channel(), t, fields).unwrap_err();
+        let e = begin(&mut out, &t.physical(), t, fields).unwrap_err();
         assert!(out.iter().all(|&b| b == 0xEE), "out changed");
         (e.kind(), e.field(), e.detail())
     }
@@ -778,13 +713,13 @@ mod tests {
     fn no_security_is_rejected_on_a_channel_with_sdls() {
         // req: RS-023, API-070, API-073
         let t = table();
-        let phy = t.physical_channel();
+        let phy = t.physical();
         let ctx = FrameCtx::Aos {
             scid: scid(0xAB),
             vcid: vcid(0),
         };
         let mut out = [0xEE_u8; 40];
-        let w = AosPlan::begin(&mut out, &phy, &t, &mpdu(starts_at(3))).unwrap();
+        let w = begin(&mut out, &phy, &t, &mpdu(starts_at(3))).unwrap();
         let e = w.protect(&mut NoSecurity, &ctx).unwrap_err();
         assert_eq!(
             (e.kind(), e.field()),
@@ -796,13 +731,13 @@ mod tests {
     fn a_failed_protect_gives_no_frame() {
         // req: RS-023, API-073
         let t = table();
-        let phy = t.physical_channel();
+        let phy = t.physical();
         let ctx = FrameCtx::Aos {
             scid: scid(0xAB),
             vcid: vcid(0),
         };
         let mut out = [0xEE_u8; 40];
-        let w = AosPlan::begin(&mut out, &phy, &t, &mpdu(starts_at(3))).unwrap();
+        let w = begin(&mut out, &phy, &t, &mpdu(starts_at(3))).unwrap();
         let e = w.protect(&mut Refuse, &ctx).unwrap_err();
         assert_eq!(e.kind(), ErrorKind::Security);
     }
@@ -811,13 +746,13 @@ mod tests {
     fn protect_runs_before_the_fhec_and_the_fecf() {
         // req: RS-023, API-074, API-073, AOS-013
         let t = table();
-        let phy = t.physical_channel();
+        let phy = t.physical();
         let ctx = FrameCtx::Aos {
             scid: scid(0xAB),
             vcid: vcid(0),
         };
         let mut out = [0xEE_u8; 40];
-        let w = AosPlan::begin(&mut out, &phy, &t, &mpdu(starts_at(3))).unwrap();
+        let w = begin(&mut out, &phy, &t, &mpdu(starts_at(3))).unwrap();
         let octets = w
             .protect(&mut OrderHook, &ctx)
             .unwrap()
@@ -841,9 +776,9 @@ mod tests {
     fn unsecured_needs_a_channel_without_sdls() {
         // req: RS-023, API-070
         let t = table();
-        let phy = t.physical_channel();
+        let phy = t.physical();
         let mut out = [0xEE_u8; 40];
-        let w = AosPlan::begin(&mut out, &phy, &t, &mpdu(starts_at(3))).unwrap();
+        let w = begin(&mut out, &phy, &t, &mpdu(starts_at(3))).unwrap();
         let e = w.unsecured().unwrap_err();
         assert_eq!(
             (e.kind(), e.field()),
@@ -855,9 +790,9 @@ mod tests {
     fn two_phase_writer_fills_every_field() {
         // req: AOS-019, AOS-013, AOS-015, API-020, API-021, API-072, GEN-014
         let t = table();
-        let phy = t.physical_channel();
+        let phy = t.physical();
         let mut out = [0xEE_u8; 48];
-        let mut w = AosPlan::begin(&mut out, &phy, &t, &mpdu(starts_at(3))).unwrap();
+        let mut w = begin(&mut out, &phy, &t, &mpdu(starts_at(3))).unwrap();
         assert_eq!(w.layout().frame_len(), 40);
         w.secondary_mut().copy_from_slice(&[1, 2, 3, 4]);
         w.security_header_mut().copy_from_slice(&[0xA5, 0xA5]);
@@ -913,7 +848,7 @@ mod tests {
             count(0),
             PduHeader::Bpdu(BitstreamPointer::OnlyIdle),
         );
-        assert!(AosPlan::begin(&mut out, &t.physical_channel(), &t, &fields).is_ok());
+        assert!(begin(&mut out, &t.physical(), &t, &fields).is_ok());
         assert_eq!(out[..6], [0x6A, 0xC1, 0, 0, 0, 0]);
         assert_eq!(
             out[6..8],
@@ -988,8 +923,7 @@ mod tests {
             );
         }
         let mut short = [0xEE_u8; 39];
-        let e = AosPlan::begin(&mut short, &t.physical_channel(), &t, &mpdu(starts_at(16)))
-            .unwrap_err();
+        let e = begin(&mut short, &t.physical(), &t, &mpdu(starts_at(16))).unwrap_err();
         assert_eq!(
             (e.kind(), e.detail()),
             (ErrorKind::BufferTooSmall, ErrorDetail::Needed(40))
@@ -1004,19 +938,17 @@ mod tests {
             )),
         );
         let mut out = [0_u8; 40];
-        assert!(AosPlan::begin(&mut out, &t.physical_channel(), &t, &f).is_ok());
+        assert!(begin(&mut out, &t.physical(), &t, &f).is_ok());
         // A physical channel the table was not built for: no data octet at all, then only the
         // two of the M_PDU Header.
         let small = pc(21, true, 4, true, AosEdition::Issue5);
-        let e =
-            AosPlan::begin(&mut out, &small, &t, &mpdu(PacketPointer::NoPacketStart)).unwrap_err();
+        let e = begin(&mut out, &small, &t, &mpdu(PacketPointer::NoPacketStart)).unwrap_err();
         assert_eq!(
             (e.kind(), e.field()),
             (ErrorKind::InvalidConfig, Some(field::FRAME_DATA_FIELD))
         );
         let tiny = pc(23, true, 4, true, AosEdition::Issue5);
-        let e =
-            AosPlan::begin(&mut out, &tiny, &t, &mpdu(PacketPointer::NoPacketStart)).unwrap_err();
+        let e = begin(&mut out, &tiny, &t, &mpdu(PacketPointer::NoPacketStart)).unwrap_err();
         assert_eq!(
             (e.kind(), e.field()),
             (ErrorKind::InvalidConfig, Some(field::FRAME_DATA_FIELD))
@@ -1025,16 +957,16 @@ mod tests {
 
     /// A lookup that holds one VC whatever it is asked, as a lookup built without `VcTable`
     /// might.
-    struct Any(AosVirtualChannelConfig);
+    struct Any(VcConfig);
 
     impl ChannelLookup<SpacecraftId<10>, VcId<6>> for Any {
-        type Vc = AosVirtualChannelConfig;
+        type Vc = VcConfig;
 
         fn has_spacecraft(&self, _: SpacecraftId<10>) -> bool {
             true
         }
 
-        fn vc(&self, _: SpacecraftId<10>, _: VcId<6>) -> Option<AosVirtualChannelConfig> {
+        fn vc(&self, _: SpacecraftId<10>, _: VcId<6>) -> Option<VcConfig> {
             Some(self.0)
         }
     }
@@ -1047,16 +979,16 @@ mod tests {
         let mut out = vec![0_u8; 2100];
         let fields =
             |pointer| AosFrameFields::new(scid(0xFF), vcid(7), count(1), PduHeader::Mpdu(pointer));
-        let w = AosPlan::begin(&mut out, &p4, &t, &fields(starts_at(0x7FD))).unwrap();
+        let w = begin(&mut out, &p4, &t, &fields(starts_at(0x7FD))).unwrap();
         assert_eq!(w.unsecured().unwrap().finalize().len(), 2100);
         // SCID 0xFF in bits 2–9, bits 42–43 00; spare 00000 and FHP 0x7FD.
         assert_eq!(out[..8], [0x7F, 0xC7, 0, 0, 1, 0x00, 0x07, 0xFD]);
         let f = AosFrame::decode(&out, &p4, &t).unwrap();
         assert_eq!(
-            (f.scid(), f.header().edition()),
+            (f.spacecraft_id(), f.header().edition()),
             (scid(0xFF), AosEdition::Issue4Compatible)
         );
-        let e = AosPlan::begin(&mut out, &p4, &t, &fields(starts_at(0x7FE))).unwrap_err();
+        let e = begin(&mut out, &p4, &t, &fields(starts_at(0x7FE))).unwrap_err();
         assert_eq!(
             (e.kind(), e.detail()),
             (
@@ -1070,14 +1002,14 @@ mod tests {
         // Issue 5 accepts the offset, and writes 16 bits.
         let p5 = pc(2100, false, 0, false, AosEdition::Issue5);
         let t5 = VcTable::<1>::new(p5, &[vc(0xFF, 7, DataFieldContent::Mpdu)]).unwrap();
-        let w = AosPlan::begin(&mut out, &p5, &t5, &fields(starts_at(0x7FE))).unwrap();
+        let w = begin(&mut out, &p5, &t5, &fields(starts_at(0x7FE))).unwrap();
         assert_eq!(w.unsecured().unwrap().finalize().len(), 2100);
         assert_eq!(out[6..8], [0x07, 0xFE]);
         // An SCID above 8 bits from a lookup that did not check it.
         let wide = Any(vc(0x100, 7, DataFieldContent::Mpdu));
         let mut f = fields(PacketPointer::NoPacketStart);
         f.scid = scid(0x100);
-        let e = AosPlan::begin(&mut out, &p4, &wide, &f).unwrap_err();
+        let e = begin(&mut out, &p4, &wide, &f).unwrap_err();
         assert_eq!(
             (e.kind(), e.field(), e.detail()),
             (
@@ -1089,7 +1021,7 @@ mod tests {
                 }
             )
         );
-        let e = AosPlan::begin_oid(
+        let e = begin_oid(
             &mut out,
             &p4,
             &wide,
@@ -1104,7 +1036,7 @@ mod tests {
     fn encode_checks_every_length() {
         // req: AOS-019, AOS-015, API-021, API-022
         let t = table();
-        let phy = t.physical_channel();
+        let phy = t.physical();
         let mut out = [0xEE_u8; 40];
         let zone = [0x11; 17];
         let ok = AosFrameContent {
@@ -1196,7 +1128,7 @@ mod tests {
     fn encode_vca_sdu() {
         // req: AOS-019, API-020, API-021
         let t = table();
-        let phy = t.physical_channel();
+        let phy = t.physical();
         let mut out = [0xEE_u8; 40];
         // A VCA_SDU fills the whole data field: 40 − 8 − 4 − 2 = 26 octets.
         let sdu = [0x22; 26];
@@ -1229,10 +1161,10 @@ mod tests {
     fn set_ocf_without_an_ocf() {
         // req: AOS-019
         let t = table();
-        let phy = t.physical_channel();
+        let phy = t.physical();
         let mut out = [0_u8; 40];
         let fields = AosFrameFields::new(scid(0x0AB), vcid(2), count(0), PduHeader::None);
-        let mut w = AosPlan::begin(&mut out, &phy, &t, &fields).unwrap();
+        let mut w = begin(&mut out, &phy, &t, &fields).unwrap();
         let e = w.set_ocf(Ocf::decode([0; 4])).unwrap_err();
         assert_eq!(
             (e.kind(), e.field()),
@@ -1246,7 +1178,7 @@ mod tests {
         let t = VcTable::<1>::new(plain, &[vc(1, 1, DataFieldContent::IdleData)]).unwrap();
         let mut out = [0_u8; 12];
         let f = AosFrameFields::new(scid(1), vcid(1), count(0), PduHeader::None);
-        let w = AosPlan::begin(&mut out, &plain, &t, &f).unwrap();
+        let w = begin(&mut out, &plain, &t, &f).unwrap();
         assert!(w.layout().fecf().is_empty());
         assert_eq!(w.unsecured().unwrap().finalize().len(), 12);
         assert_eq!(out, [0x40, 0x41, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
@@ -1256,11 +1188,11 @@ mod tests {
     fn oid_frames_continue_the_sequence() {
         // req: AOS-016, AOS-015, CMN-020, CMN-021, GEN-042
         let t = table();
-        let phy = t.physical_channel();
+        let phy = t.physical();
         let mut oid = OidGenerator::new();
         let mut first = [0_u8; 40];
         let mut second = [0_u8; 40];
-        let mut w = AosPlan::begin_oid(
+        let mut w = begin_oid(
             &mut first,
             &phy,
             &t,
@@ -1270,7 +1202,7 @@ mod tests {
         .unwrap();
         w.secondary_mut().copy_from_slice(&[7, 7, 7, 7]);
         assert_eq!(w.unsecured().unwrap().finalize().len(), 40);
-        let w = AosPlan::begin_oid(
+        let w = begin_oid(
             &mut second,
             &phy,
             &t,
@@ -1312,10 +1244,10 @@ mod tests {
                 field::DATA_FIELD_CONTENT,
             ),
         ] {
-            let e = AosPlan::begin_oid(&mut third, &phy, &t, &fields, &mut oid).unwrap_err();
+            let e = begin_oid(&mut third, &phy, &t, &fields, &mut oid).unwrap_err();
             assert_eq!((e.kind(), e.field()), (ErrorKind::InvalidField, Some(f)));
         }
-        let e = AosPlan::begin_oid(
+        let e = begin_oid(
             &mut third,
             &phy,
             &t,
@@ -1327,7 +1259,7 @@ mod tests {
             (e.kind(), e.field()),
             (ErrorKind::UnknownChannel, Some(field::SPACECRAFT_ID))
         );
-        let e = AosPlan::begin_oid(
+        let e = begin_oid(
             &mut third[..39],
             &phy,
             &t,
@@ -1344,11 +1276,11 @@ mod tests {
     fn encode_oid_matches_the_two_phase_frame() {
         // req: AOS-021, AOS-016, AOS-015, CMN-020, CMN-021, CMN-022, API-020
         let table = table();
-        let phy = table.physical_channel();
+        let phy = table.physical();
         let fields = AosFrameFields::oid(scid(0x0AB), count(1));
         let (mut fib, mut gal, mut two_phase) = (
             OidGenerator::new(),
-            OidGeneratorGalois::new(),
+            OidGenerator::galois(),
             OidGenerator::new(),
         );
         let (mut fib_frame, mut gal_frame, mut two_frame) =
@@ -1359,11 +1291,10 @@ mod tests {
             Ok(40)
         );
         assert_eq!(
-            encode_oid_galois(&phy, &table, &fields, &iz, &mut gal, &mut gal_frame),
+            encode_oid(&phy, &table, &fields, &iz, &mut gal, &mut gal_frame),
             Ok(40)
         );
-        let mut writer =
-            AosPlan::begin_oid(&mut two_frame, &phy, &table, &fields, &mut two_phase).unwrap();
+        let mut writer = begin_oid(&mut two_frame, &phy, &table, &fields, &mut two_phase).unwrap();
         writer.secondary_mut().copy_from_slice(&iz);
         assert_eq!(writer.unsecured().unwrap().finalize().len(), 40);
         assert_eq!(fib_frame[..40], two_frame);
@@ -1380,7 +1311,7 @@ mod tests {
     fn encode_oid_rejects_without_writing() {
         // req: AOS-021, AOS-016, API-022, GEN-042
         let t = table();
-        let phy = t.physical_channel();
+        let phy = t.physical();
         let mut oid = OidGenerator::new();
         let before = oid.clone();
         let mut out = [0xEE_u8; 40];

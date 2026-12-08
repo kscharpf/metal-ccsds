@@ -9,8 +9,9 @@
 use core::fmt::Debug;
 
 use metal_ccsds::aos::{
-    AosEdition, AosFrame, AosPhysicalChannelConfig, AosVirtualChannelConfig,
-    DataFieldContent as AosContentKind, VcTable,
+    AosEdition, AosFrame, DataFieldContent as AosContentKind,
+    PhysicalChannelConfig as AosPhysicalChannelConfig, VcConfig as AosVirtualChannelConfig,
+    VcTable,
 };
 use metal_ccsds::core::ids::{MapId, SpacecraftId, VcId};
 use metal_ccsds::core::security::{NoSecurity, SecurityLayout};
@@ -23,8 +24,8 @@ use metal_ccsds::link::receiver::{
     ReceiverChannel, TmChannel, TmVc, UslpChannel, UslpVc, VcEntry,
 };
 use metal_ccsds::tm::{
-    DataFieldContent, TmFrame, TmMasterChannelConfig, TmPhysicalChannelConfig,
-    TmVirtualChannelConfig,
+    DataFieldContent, PhysicalChannelConfig as TmPhysicalChannelConfig, TmFrame,
+    TmMasterChannelConfig, VcConfig as TmVirtualChannelConfig,
 };
 use metal_ccsds::uslp;
 use refapp_scenario::generated::{SPACECRAFT_ID, aos, tm, uslp_down};
@@ -187,7 +188,7 @@ impl DownlinkProtocol for Tm {
         managed: &TmMasterChannelConfig,
         unit: &'a [u8],
     ) -> Result<PlainFrame<'a>, Error> {
-        TmFrame::decode_with(unit, managed.pc(), managed)?
+        TmFrame::decode_with(unit, &managed.physical(), managed)?
             .check(managed)?
             .into_frame()
             .into_plain(NoSecurity)
@@ -255,8 +256,8 @@ impl DownlinkProtocol for Aos {
     }
 
     fn decode<'a>(managed: &VcTable<VC_CAPACITY>, unit: &'a [u8]) -> Result<PlainFrame<'a>, Error> {
-        AosFrame::decode(unit, &managed.physical_channel(), managed)?
-            .check(managed.slots())?
+        AosFrame::decode(unit, &managed.physical(), managed)?
+            .check(managed)?
             .into_frame()
             .into_plain(NoSecurity)
             .map(PlainFrame::from)

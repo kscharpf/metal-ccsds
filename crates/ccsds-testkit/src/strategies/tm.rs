@@ -9,8 +9,8 @@ use ccsds_core::ocf::Ocf;
 use ccsds_core::security::SecurityLayout;
 use ccsds_tm::{
     DataFieldContent, DataFieldStatus, FirstHeaderPointer, FshLen, McFrameCount, PacketOffset,
-    PacketPointer, SegmentLengthId, TmFrameContent, TmFrameFields, TmMasterChannelConfig,
-    TmPhysicalChannelConfig, TmVirtualChannelConfig, VcFrameCount, encode,
+    PacketPointer, PhysicalChannelConfig, SegmentLengthId, TmFrameContent, TmFrameFields,
+    TmMasterChannelConfig, VcConfig, VcFrameCount, encode,
 };
 use proptest::prelude::*;
 
@@ -44,15 +44,15 @@ pub fn fsh_len() -> impl Strategy<Value = FshLen> {
 }
 
 /// A physical channel of 7–299 octet frames with or without the FECF (Table 5-1; TM-001).
-pub fn physical_channel() -> impl Strategy<Value = TmPhysicalChannelConfig> {
+pub fn physical_channel() -> impl Strategy<Value = PhysicalChannelConfig> {
     (7_usize..300, any::<bool>()).prop_filter_map("a valid frame length", |(len, fecf)| {
-        TmPhysicalChannelConfig::new(len, fecf).ok()
+        PhysicalChannelConfig::new(len, fecf).ok()
     })
 }
 
 /// A virtual channel `vcid` with any content, an optional `VC_FSH` and `VC_OCF`, and a small
 /// security layout (Table 5-3, Table 6-1).
-fn virtual_channel(vcid: VcId<3>) -> impl Strategy<Value = TmVirtualChannelConfig> {
+fn virtual_channel(vcid: VcId<3>) -> impl Strategy<Value = VcConfig> {
     (
         any::<bool>(),
         proptest::option::weighted(0.3, fsh_len()),
@@ -65,7 +65,7 @@ fn virtual_channel(vcid: VcId<3>) -> impl Strategy<Value = TmVirtualChannelConfi
             } else {
                 DataFieldContent::Packets
             };
-            let mut vc = TmVirtualChannelConfig::new(vcid, content);
+            let mut vc = VcConfig::new(vcid, content);
             if let Some(len) = fsh {
                 vc = vc.with_fsh(len);
             }
@@ -185,13 +185,13 @@ fn data_field_status(
 /// # Panics
 /// Never: the master channel has at least one VC, and every field fits its layout.
 pub fn frame_of(mc: TmMasterChannelConfig) -> impl Strategy<Value = EncodedTmFrame> {
-    let vcs: Vec<TmVirtualChannelConfig> = mc.vcs().copied().collect();
+    let vcs: Vec<VcConfig> = mc.vcs().copied().collect();
     proptest::sample::select(vcs)
         .prop_flat_map(move |vc| {
-            let layout = mc.frame_layout(vc.vcid()).expect("configured").clone();
+            let layout = mc.frame_layout(vc.vc_id()).expect("configured").clone();
             (
                 Just(mc.clone()),
-                Just(vc.vcid()),
+                Just(vc.vc_id()),
                 any::<u8>(),
                 any::<u8>(),
                 data_field_status(vc.content(), layout.data().len(), !vc.security().is_none()),
@@ -216,7 +216,7 @@ pub fn frame_of(mc: TmMasterChannelConfig) -> impl Strategy<Value = EncodedTmFra
                 ocf,
                 octets: Vec::new(),
             };
-            let mut out = vec![0_u8; frame.mc.pc().frame_len()];
+            let mut out = vec![0_u8; frame.mc.physical().frame_len()];
             let n = encode(
                 &frame.mc,
                 &frame.fields,
@@ -312,7 +312,7 @@ pub fn tm_frame_decoder_input() -> BoxedStrategy<(TmMasterChannelConfig, Vec<u8>
     prop_oneof![
         1 => master_channel()
             .prop_flat_map(|mc| {
-                let len = mc.pc().frame_len();
+                let len = mc.physical().frame_len();
                 (Just(mc), octets(len))
             }),
         3 => tm_frame_near_boundary(),
@@ -339,8 +339,8 @@ mod tests {
         #[test]
         fn frames_decode_strictly(f in tm_frame()) {
             // req: VER-054, TM-009
-            let d = TmFrame::decode_with(&f.octets, f.mc.pc(), &f.mc).unwrap();
-            prop_assert_eq!(d.vcid(), f.fields.vcid);
+            let d = TmFrame::decode_with(&f.octets, &f.mc.physical(), &f.mc).unwrap();
+            prop_assert_eq!(d.vc_id(), f.fields.vcid);
             prop_assert_eq!(d.data_field(), f.data.as_slice());
             prop_assert!(d.check(&f.mc).is_ok());
         }
@@ -350,8 +350,8 @@ mod tests {
             // req: VER-054, GEN-020
             prop_assert!(mc.vcs().next().is_some());
             prop_assert!(o.get() <= PacketOffset::MAX);
-            let _ = TmFrame::decode_with(&bytes, m.pc(), &m);
-            let _ = TmFrame::decode_with_lenient(&bytes, m.pc(), &m);
+            let _ = TmFrame::decode_with(&bytes, &m.physical(), &m);
+            let _ = TmFrame::decode_with_lenient(&bytes, &m.physical(), &m);
         }
     }
 }

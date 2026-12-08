@@ -9,9 +9,7 @@
 
 use core::fmt::Debug;
 
-use ccsds_aos::{
-    AosEdition, AosPhysicalChannelConfig, AosVirtualChannelConfig, DataFieldContent, VcTable,
-};
+use ccsds_aos::{AosEdition, DataFieldContent, PhysicalChannelConfig, VcConfig, VcTable};
 use ccsds_core::ids::{SpacecraftId, VcId};
 use ccsds_core::security::SecurityLayout;
 
@@ -29,16 +27,15 @@ const VCID: VcId<6> = match VcId::<6>::new(9) {
     Some(id) => id,
     None => panic!("valid"),
 };
-const PC: AosPhysicalChannelConfig =
-    match AosPhysicalChannelConfig::new(64, false, 0, true, AosEdition::Issue5) {
+const PC: PhysicalChannelConfig =
+    match PhysicalChannelConfig::new(64, false, 0, true, AosEdition::Issue5) {
         Ok(pc) => pc,
         Err(_) => panic!("valid"),
     };
-const VC: AosVirtualChannelConfig =
-    match AosVirtualChannelConfig::new(SCID, VCID, DataFieldContent::VcaSdu) {
-        Ok(vc) => vc,
-        Err(_) => panic!("valid"),
-    };
+const VC: VcConfig = match VcConfig::new(SCID, VCID, DataFieldContent::VcaSdu) {
+    Ok(vc) => vc,
+    Err(_) => panic!("valid"),
+};
 static TABLE: VcTable<2> = match VcTable::new(PC, &[VC]) {
     Ok(t) => t,
     Err(_) => panic!("valid"),
@@ -47,12 +44,12 @@ static TABLE: VcTable<2> = match VcTable::new(PC, &[VC]) {
 #[test]
 fn configurations_are_plain_data() {
     // req: API-041, RS-012
-    assert_plain_copy::<AosPhysicalChannelConfig>();
-    assert_plain_copy::<AosVirtualChannelConfig>();
+    assert_plain_copy::<PhysicalChannelConfig>();
+    assert_plain_copy::<VcConfig>();
     assert_plain_copy::<AosEdition>();
     assert_plain_copy::<DataFieldContent>();
     assert_plain_clone::<VcTable<2>>();
-    assert_eq!(TABLE.physical_channel(), PC);
+    assert_eq!(TABLE.physical(), PC);
     assert_eq!(TABLE.vcs().copied().collect::<Vec<_>>(), [VC]);
 }
 
@@ -61,8 +58,8 @@ fn a_configuration_cannot_change_after_construction() {
     // req: GEN-061, RS-012
     let scid = SpacecraftId::<10>::new(0x2A5).unwrap();
     let vcid = VcId::<6>::new(9).unwrap();
-    let pc = AosPhysicalChannelConfig::new(64, false, 0, true, AosEdition::Issue5).unwrap();
-    let plain = AosVirtualChannelConfig::new(scid, vcid, DataFieldContent::VcaSdu).unwrap();
+    let pc = PhysicalChannelConfig::new(64, false, 0, true, AosEdition::Issue5).unwrap();
+    let plain = VcConfig::new(scid, vcid, DataFieldContent::VcaSdu).unwrap();
     // A builder takes the value and returns another: the original is a different value still.
     let with_ocf = plain.with_ocf();
     let with_security = plain.with_security(SecurityLayout::new(4, 8).unwrap());
@@ -76,7 +73,7 @@ fn a_configuration_cannot_change_after_construction() {
     let other = VcTable::<1>::new(pc, &[with_ocf]).unwrap();
     assert_ne!(other, t);
     assert_eq!(t, before);
-    assert_eq!(t.physical_channel(), pc);
+    assert_eq!(t.physical(), pc);
     assert_eq!(t.vcs().copied().collect::<Vec<_>>(), [plain]);
     // No method of the configuration types takes `&mut self`.
     let source = include_str!("../src/config.rs");

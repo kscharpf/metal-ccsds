@@ -19,7 +19,8 @@
 //! over the header, and the FECF last, over the whole frame.
 
 use metal_ccsds::aos::{
-    AosEdition, AosPhysicalChannelConfig, AosVirtualChannelConfig, DataFieldContent, fhec,
+    AosEdition, DataFieldContent, PhysicalChannelConfig as AosPhysicalChannelConfig,
+    VcConfig as AosVirtualChannelConfig, fhec,
 };
 use metal_ccsds::core::crc::write_fecf;
 use metal_ccsds::core::ids::{SpacecraftId, VcId};

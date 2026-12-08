@@ -33,7 +33,9 @@ pub mod writer;
 pub use anomaly::TcAnomaly;
 pub use checked::{Reason, check_frame};
 pub use clcw::{Clcw, ClcwStatus, CopInEffect, FarmBCounter};
-pub use config::{MapConfig, PhysicalChannelConfig, SegmentHeaderUse, VcConfig, VcTable};
+pub use config::{
+    MapConfig, PhysicalChannelConfig, SegmentHeaderUse, TcChannels, VcConfig, VcTable,
+};
 pub use control::{ControlCommand, ControlOctets};
 pub use delimit::{Delimited, FrameDelimiter, next_frame};
 pub use format::TcFormat;
@@ -43,7 +45,7 @@ pub use header::{
 };
 pub use stream::{DiscardReason, FrameStream, IntakeItem, LenientFrameStream, TcIntake};
 pub use view::TcFrame;
-pub use writer::{FrameData, TcFrameWriter, TcPlan, encode};
+pub use writer::{FrameData, TcFrameWriter, begin, begin_control, encode};
 
 /// Compiles and runs the examples in `README.md` as doctests; not part of the API.
 #[cfg(doctest)]

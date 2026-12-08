@@ -8,28 +8,71 @@
 
 use crate::output::OutputBuffer;
 
-/// Fibonacci form (CMN-020): output xₙ, with x₀ … x₃₁ = 1 and
-/// xₙ = xₙ₋₁ ⊕ xₙ₋₂ ⊕ xₙ₋₂₂ ⊕ xₙ₋₃₂ for n ≥ 32. This is the reference implementation.
+/// Which LFSR wiring an [`OidGenerator`] uses; both produce the identical Annex D sequence.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Form {
+    /// Fibonacci form (CMN-020): output xₙ, with x₀ … x₃₁ = 1 and
+    /// xₙ = xₙ₋₁ ⊕ xₙ₋₂ ⊕ xₙ₋₂₂ ⊕ xₙ₋₃₂ for n ≥ 32.
+    Fibonacci,
+    /// Galois form (CMN-022): seeded with `0b00000000001111111111111111111101` (132.0 Annex D,
+    /// figure D-2): output the low bit, shift right, and XOR `0x8020_0003` when the output bit is 1.
+    Galois,
+}
+
+/// Only-Idle-Data pseudo-noise generator (CMN-020…CMN-023).
+///
+/// [`OidGenerator::new`] constructs the reference Fibonacci form (CMN-020);
+/// [`OidGenerator::galois`] constructs the Galois form (CMN-022) with the seed of 132.0 Annex D,
+/// figure D-2. Both produce the identical bit sequence.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct OidGenerator {
-    /// The last 32 sequence bits: bit 31 = xₙ₋₃₂ (the next output), bit 0 = xₙ₋₁.
     register: u32,
+    form: Form,
 }
 
 impl OidGenerator {
-    /// The generator in its device start-up state (all-ones seed).
+    const GALOIS_SEED: u32 = 0b0000_0000_0011_1111_1111_1111_1111_1101;
+    const GALOIS_TAPS: u32 = 0x8020_0003;
+
+    /// The generator in its Fibonacci device start-up state (all-ones seed; CMN-020).
     #[must_use]
     pub const fn new() -> Self {
-        Self { register: u32::MAX }
+        Self {
+            register: u32::MAX,
+            form: Form::Fibonacci,
+        }
+    }
+
+    /// The generator in its Galois device start-up state (132.0 Annex D, figure D-2; CMN-022).
+    ///
+    /// Produces the identical sequence to [`Self::new`] (checked equal over 10⁷ bits).
+    #[must_use]
+    pub const fn galois() -> Self {
+        Self {
+            register: Self::GALOIS_SEED,
+            form: Form::Galois,
+        }
     }
 
     /// The next bit of the sequence.
     pub fn next_bit(&mut self) -> u8 {
-        let r = self.register;
-        let out = r >> 31;
-        let new = (r ^ (r >> 1) ^ (r >> 21) ^ (r >> 31)) & 1;
-        self.register = (r << 1) | new;
-        u8::from(out == 1)
+        match self.form {
+            Form::Fibonacci => {
+                let r = self.register;
+                let out = r >> 31;
+                let new = (r ^ (r >> 1) ^ (r >> 21) ^ (r >> 31)) & 1;
+                self.register = (r << 1) | new;
+                u8::from(out == 1)
+            }
+            Form::Galois => {
+                let out = self.register & 1;
+                self.register >>= 1;
+                if out == 1 {
+                    self.register ^= Self::GALOIS_TAPS;
+                }
+                u8::from(out == 1)
+            }
+        }
     }
 
     /// The next octet, MSB first.
@@ -57,67 +100,10 @@ impl Default for OidGenerator {
     }
 }
 
-/// Galois form (CMN-022) of the OID generator.
-///
-/// Seeded with `0b00000000001111111111111111111101` (132.0 Annex D, figure D-2): output the
-/// low bit, shift right, and XOR `0x8020_0003` when the output bit is 1. The wiring was
-/// derived by searching for the configuration that reproduces the Annex D sequence, then
-/// checked equal to [`OidGenerator`] over 10⁷ bits.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct OidGeneratorGalois {
-    register: u32,
-}
-
-impl OidGeneratorGalois {
-    const SEED: u32 = 0b0000_0000_0011_1111_1111_1111_1111_1101;
-    const TAPS: u32 = 0x8020_0003;
-
-    /// The generator in its device start-up state.
-    #[must_use]
-    pub const fn new() -> Self {
-        Self {
-            register: Self::SEED,
-        }
-    }
-
-    /// The next bit of the sequence.
-    pub fn next_bit(&mut self) -> u8 {
-        let out = self.register & 1;
-        self.register >>= 1;
-        if out == 1 {
-            self.register ^= Self::TAPS;
-        }
-        u8::from(out == 1)
-    }
-
-    /// The next octet, MSB first.
-    pub fn next_octet(&mut self) -> u8 {
-        (0..8).fold(0, |octet, _| (octet << 1) | self.next_bit())
-    }
-
-    /// Fills `buf` with the next `buf.capacity()` octets (CMN-023).
-    pub fn fill(&mut self, buf: &mut (impl OutputBuffer + ?Sized)) {
-        self.fill_inner(buf.as_target());
-    }
-
-    fn fill_inner<B: OutputBuffer + ?Sized>(&mut self, buf: &mut B) {
-        let len = buf.capacity();
-        for octet in buf.init_range(0, len).into_iter().flatten() {
-            *octet = self.next_octet();
-        }
-    }
-}
-
-impl Default for OidGeneratorGalois {
-    fn default() -> Self {
-        Self::new()
-    }
-}
-
 #[cfg(test)]
 #[cfg_attr(coverage_nightly, coverage(off))]
 mod tests {
-    use super::{OidGenerator, OidGeneratorGalois};
+    use super::OidGenerator;
 
     const ANNEX_D: [u8; 20] = [
         0xFF, 0xFF, 0xFF, 0xFF, 0x6D, 0xB6, 0xD8, 0x61, 0x45, 0x1F, 0x11, 0xF1, 0x97, 0x16, 0x72,
@@ -131,7 +117,7 @@ mod tests {
         OidGenerator::new().fill(&mut fib);
         assert_eq!(fib, ANNEX_D);
         let mut gal = [0_u8; 20];
-        OidGeneratorGalois::default().fill(&mut gal);
+        OidGenerator::galois().fill(&mut gal);
         assert_eq!(gal, ANNEX_D);
     }
 
@@ -167,15 +153,15 @@ mod tests {
         let mut fib = OidGenerator::new();
         fib.fill(&mut RefusingBuf);
         assert_eq!(fib, OidGenerator::new());
-        let mut gal = OidGeneratorGalois::new();
+        let mut gal = OidGenerator::galois();
         gal.fill(&mut RefusingBuf);
-        assert_eq!(gal, OidGeneratorGalois::new());
+        assert_eq!(gal, OidGenerator::galois());
     }
 
     #[test]
     fn forms_are_identical_over_a_long_run() {
         // req: CMN-022
-        let (mut fib, mut gal) = (OidGenerator::new(), OidGeneratorGalois::new());
+        let (mut fib, mut gal) = (OidGenerator::new(), OidGenerator::galois());
         for _ in 0..1_000_000 {
             assert_eq!(fib.next_octet(), gal.next_octet());
         }

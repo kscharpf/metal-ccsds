@@ -9,9 +9,9 @@
 )]
 
 use ccsds_aos::{
-    AosAnomaly, AosEdition, AosFrame, AosFrameContent, AosFrameFields, AosPhysicalChannelConfig,
-    AosPlan, AosPrimaryHeader, AosVirtualChannelConfig, BitstreamPointer, DataFieldContent,
-    DataUnit, FrameCountCycle, PacketPointer, PduHeader, VcFrameCount, VcTable, encode, fhec,
+    AosAnomaly, AosEdition, AosFrame, AosFrameContent, AosFrameFields, AosPrimaryHeader,
+    BitstreamPointer, DataFieldContent, DataUnit, FrameCountCycle, PacketPointer, PduHeader,
+    PhysicalChannelConfig, VcConfig, VcFrameCount, VcTable, begin, begin_oid, encode, fhec,
 };
 use ccsds_aos::{PacketOffset, ValidBitCount};
 use ccsds_core::ids::{SpacecraftId, VcId};
@@ -59,14 +59,14 @@ fn mode(case: &CodecCase) -> DecodeMode {
 
 /// The physical channel and its virtual channel table, built in the order the model checks
 /// them.
-fn config(case: &CodecCase) -> Result<(AosPhysicalChannelConfig, Table), Error> {
+fn config(case: &CodecCase) -> Result<(PhysicalChannelConfig, Table), Error> {
     let cfg = case.config.as_ref().unwrap();
     let edition = match cfg.get("edition").and_then(Value::as_str) {
         None | Some("issue5") => AosEdition::Issue5,
         Some("issue4") => AosEdition::Issue4Compatible,
         Some(other) => panic!("{}: edition {other}", case.id),
     };
-    let pc = AosPhysicalChannelConfig::new(
+    let pc = PhysicalChannelConfig::new(
         uint(get(cfg, case, "frame_len")),
         flag(cfg, "fhec"),
         size(cfg, "insert_zone_len"),
@@ -90,7 +90,7 @@ fn config(case: &CodecCase) -> Result<(AosPhysicalChannelConfig, Table), Error> 
             "idle_data" => DataFieldContent::IdleData,
             other => panic!("{}: content {other}", case.id),
         };
-        let mut vc = AosVirtualChannelConfig::new(scid, vcid, content)?;
+        let mut vc = VcConfig::new(scid, vcid, content)?;
         if flag(v, "ocf") {
             vc = vc.with_ocf();
         }
@@ -114,8 +114,8 @@ const fn report(ocf: Ocf) -> &'static str {
 /// Every field of the Primary Header (TV-002).
 fn header_fields(h: &AosPrimaryHeader) -> Map<String, Value> {
     let v = json!({
-        "scid": h.scid().get(),
-        "vcid": h.vcid().get(),
+        "scid": h.spacecraft_id().get(),
+        "vcid": h.vc_id().get(),
         "vc_frame_count": h.vc_frame_count().get(),
         "replay_flag": h.replay_flag(),
         "cycle_use_flag": h.cycle_use_flag(),
@@ -217,7 +217,7 @@ fn cycle(p: &Map<String, Value>) -> Result<Option<FrameCountCycle>, Error> {
 }
 
 /// Encodes one frame with `encode` and checks that the two-phase writer agrees (API-020).
-fn encode_case(case: &CodecCase, pc: &AosPhysicalChannelConfig, t: &Table) -> Result<Value, Error> {
+fn encode_case(case: &CodecCase, pc: &PhysicalChannelConfig, t: &Table) -> Result<Value, Error> {
     let p = case.params.as_ref().unwrap();
     let fields = AosFrameFields {
         scid: SpacecraftId::try_from(uint::<u16>(get(p, case, "scid")))?,
@@ -252,7 +252,7 @@ fn encode_case(case: &CodecCase, pc: &AosPhysicalChannelConfig, t: &Table) -> Re
     }
     let n = n?;
     let mut two = vec![0_u8; n];
-    let mut w = AosPlan::begin(&mut two, pc, t, &fields).unwrap();
+    let mut w = begin(&mut two, pc, t, &fields).unwrap();
     w.secondary_mut().copy_from_slice(&iz);
     w.security_header_mut().copy_from_slice(&sh);
     w.data_mut().copy_from_slice(&zone);
@@ -271,11 +271,7 @@ fn encode_case(case: &CodecCase, pc: &AosPhysicalChannelConfig, t: &Table) -> Re
 }
 
 /// Consecutive OID frames of one SCID from one generator (AOS-016, CMN-021).
-fn encode_oid(
-    case: &CodecCase,
-    pc: &AosPhysicalChannelConfig,
-    table: &Table,
-) -> Result<Value, Error> {
+fn encode_oid(case: &CodecCase, pc: &PhysicalChannelConfig, table: &Table) -> Result<Value, Error> {
     let params = case.params.as_ref().unwrap();
     let scid = SpacecraftId::try_from(uint::<u16>(get(params, case, "scid")))?;
     let mut oid = OidGenerator::new();
@@ -288,7 +284,7 @@ fn encode_oid(
             ..AosFrameFields::oid(scid, count)
         };
         let mut out = vec![0_u8; pc.frame_len()];
-        let mut w = AosPlan::begin_oid(&mut out, pc, table, &fields, &mut oid)?;
+        let mut w = begin_oid(&mut out, pc, table, &fields, &mut oid)?;
         if let Some(iz) = f.get("insert_zone_hex") {
             w.secondary_mut().copy_from_slice(&octets(Some(iz)));
         }

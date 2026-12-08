@@ -6,7 +6,8 @@
 )]
 
 use ccsds_aos::{
-    AosEdition, AosPhysicalChannelConfig, AosVirtualChannelConfig, DataFieldContent as AosContent,
+    AosEdition, DataFieldContent as AosContent, PhysicalChannelConfig as AosPhysicalChannelConfig,
+    VcConfig as AosVirtualChannelConfig,
 };
 use ccsds_core::ErrorKind;
 use ccsds_core::ids::{MapId, SpacecraftId, VcId};
@@ -38,7 +39,10 @@ use ccsds_link::segmenter::{
     SegmenterService, TcSegmenterParams, UslpSegmenterParams,
 };
 use ccsds_tc::PhysicalChannelConfig as TcPhysicalChannelConfig;
-use ccsds_tm::{DataFieldContent as TmContent, TmPhysicalChannelConfig, TmVirtualChannelConfig};
+use ccsds_tm::{
+    DataFieldContent as TmContent, PhysicalChannelConfig as TmPhysicalChannelConfig,
+    VcConfig as TmVirtualChannelConfig,
+};
 use ccsds_uslp::{
     OcfUse, PhysicalChannelConfig as UslpPhysicalChannelConfig, SecurityScope, SourceOrDestination,
     TransferFrameType, Upid, VcConfig as UslpVcConfig, VcParams, VcfCountLen,

@@ -19,7 +19,7 @@ use ccsds_core::field;
 use ccsds_core::ids::{Apid, FrameSeqNum, MapId, PacketVersion, SeqCount, SpacecraftId, VcId};
 use ccsds_core::layout::{FrameLayout, LayoutSpec};
 use ccsds_core::mode::DecodeMode;
-use ccsds_core::oid::{OidGenerator, OidGeneratorGalois};
+use ccsds_core::oid::OidGenerator;
 use ccsds_core::security::{
     FixedPatternSecurity, FrameCtx, NoSecurity, Protocol, SecuredFields, SecurityHook,
     SecurityLayout,
@@ -77,7 +77,7 @@ fn vectors(t: &mut Tally) {
         t.check(crc16_bitwise(bb(c.input)).get() == c.value);
         t.check(crc16_table(bb(c.input)).get() == c.value);
     }
-    let (mut fib, mut gal) = (OidGenerator::new(), OidGeneratorGalois::new());
+    let (mut fib, mut gal) = (OidGenerator::new(), OidGenerator::galois());
     for &expected in OID_START {
         t.check(fib.next_octet() == expected);
         t.check(gal.next_octet() == expected);
@@ -299,7 +299,7 @@ fn apis_time_crc_oid_counter(tally: &mut Tally) {
     let mut gen_fib = OidGenerator::default();
     gen_fib.fill(bb(&mut fill));
     tally.check(fill.first() == Some(&0xFF) && gen_fib.next_bit() <= 1);
-    let mut gg = OidGeneratorGalois::default();
+    let mut gg = OidGenerator::galois();
     gg.fill(bb(&mut fill));
     tally.check(gg.next_bit() <= 1);
 

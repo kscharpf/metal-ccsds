@@ -12,17 +12,17 @@ Encode a frame with the FHEC and an M_PDU and decode it again, after a header sy
 
 ```rust
 use ccsds_aos::{
-    AosEdition, AosFrame, AosFrameContent, AosFrameFields, AosPhysicalChannelConfig,
-    AosVirtualChannelConfig, CorrectedSymbols, DataFieldContent, DataUnit, PacketOffset,
+    AosEdition, AosFrame, AosFrameContent, AosFrameFields, PhysicalChannelConfig,
+    VcConfig, CorrectedSymbols, DataFieldContent, DataUnit, PacketOffset,
     PacketPointer, PduHeader, VcFrameCount, VcTable, encode,
 };
 use ccsds_core::ids::{SpacecraftId, VcId};
 
 fn main() -> Result<(), ccsds_core::Error> {
     // 32-octet frames with the FHEC and the FECF; spacecraft 42, VC 1 carries M_PDUs.
-    let pc = AosPhysicalChannelConfig::new(32, true, 0, true, AosEdition::Issue5)?;
+    let pc = PhysicalChannelConfig::new(32, true, 0, true, AosEdition::Issue5)?;
     let (scid, vcid) = (SpacecraftId::try_from(42)?, VcId::try_from(1)?);
-    let vc = AosVirtualChannelConfig::new(scid, vcid, DataFieldContent::Mpdu)?;
+    let vc = VcConfig::new(scid, vcid, DataFieldContent::Mpdu)?;
     let table = VcTable::<4>::new(pc, &[vc])?;
 
     // 32 − 8 (header) − 2 (FECF) = 22 data octets: the M_PDU Header and 20.
@@ -39,7 +39,7 @@ fn main() -> Result<(), ccsds_core::Error> {
 
     frame[1] ^= 0x01; // a bit of the VCID
     let f = AosFrame::decode(&frame, &pc, &table)?;
-    assert_eq!((f.vcid(), f.corrected_symbols()), (vcid, CorrectedSymbols::One));
+    assert_eq!((f.vc_id(), f.corrected_symbols()), (vcid, CorrectedSymbols::One));
     assert!(matches!(f.data_unit(), DataUnit::Mpdu(m) if m.packet_zone() == zone));
     Ok(())
 }

@@ -16,7 +16,7 @@ use ccsds_testkit::strategies::uslp::{
 };
 use ccsds_testkit::strategies::{self, octets};
 use ccsds_uslp::{
-    Delimited, FrameContent, FrameDelimiter, Reason, UslpAnomaly, UslpFrame, UslpPlan, check_frame,
+    Delimited, FrameContent, FrameDelimiter, Reason, UslpAnomaly, UslpFrame, begin, check_frame,
     encode, encode_oid, next_frame,
 };
 
@@ -84,7 +84,7 @@ proptest! {
             FrameParts::Full { fields, tfdf, insert_zone, ocf } => {
                 let content = FrameContent { tfdf: *tfdf, insert_zone, ocf: *ocf };
                 let mut two = vec![fill; f.octets.len()];
-                let mut w = UslpPlan::begin(two.as_mut_slice(), t, *fields, content, f.tfdz.len()).unwrap();
+                let mut w = begin(two.as_mut_slice(), t, *fields, content, f.tfdz.len()).unwrap();
                 w.data_mut().copy_from_slice(&f.tfdz);
                 let ctx = FrameCtx::Uslp { scid: fields.spacecraft_id, vcid: fields.vc_id, map_id: Some(fields.map_id) };
                 let done = w.protect(f.tfdz.len(), &mut PreFilledSecurity, &ctx).unwrap().finalize();

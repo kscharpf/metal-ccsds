@@ -11,10 +11,7 @@ use core::fmt::Debug;
 
 use ccsds_core::ids::{SpacecraftId, VcId};
 use ccsds_core::security::SecurityLayout;
-use ccsds_tm::{
-    DataFieldContent, FshLen, TmMasterChannelConfig, TmPhysicalChannelConfig,
-    TmVirtualChannelConfig,
-};
+use ccsds_tm::{DataFieldContent, FshLen, PhysicalChannelConfig, TmMasterChannelConfig, VcConfig};
 
 /// What RS-012 and API-041 ask of a configuration type.
 const fn assert_plain_clone<T: Clone + PartialEq + Debug + Send + Sync + 'static>() {}
@@ -25,8 +22,8 @@ const fn assert_plain_copy<T: Copy + Clone + PartialEq + Debug + Send + Sync + '
 #[test]
 fn configurations_are_plain_data() {
     // req: API-041, RS-012
-    assert_plain_copy::<TmPhysicalChannelConfig>();
-    assert_plain_copy::<TmVirtualChannelConfig>();
+    assert_plain_copy::<PhysicalChannelConfig>();
+    assert_plain_copy::<VcConfig>();
     assert_plain_copy::<DataFieldContent>();
     assert_plain_clone::<TmMasterChannelConfig>();
 }
@@ -35,9 +32,9 @@ fn configurations_are_plain_data() {
 fn a_configuration_cannot_change_after_construction() {
     // req: GEN-061, RS-012
     let vcid = VcId::<3>::new(5).unwrap();
-    let pc = TmPhysicalChannelConfig::new(64, true).unwrap();
+    let pc = PhysicalChannelConfig::new(64, true).unwrap();
     let scid = SpacecraftId::<10>::new(0x2A5).unwrap();
-    let plain = TmVirtualChannelConfig::new(vcid, DataFieldContent::Packets);
+    let plain = VcConfig::new(vcid, DataFieldContent::Packets);
     // A builder takes the value and returns another: the original is a different value still.
     let with_ocf = plain.with_ocf();
     let with_fsh = plain.with_fsh(FshLen::new(4).unwrap());
@@ -53,7 +50,7 @@ fn a_configuration_cannot_change_after_construction() {
     // configuration and builds another, so the clone taken before is a different value.
     let other = mc
         .clone()
-        .with_vc(TmVirtualChannelConfig::new(
+        .with_vc(VcConfig::new(
             VcId::<3>::new(6).unwrap(),
             DataFieldContent::Packets,
         ))
@@ -61,7 +58,7 @@ fn a_configuration_cannot_change_after_construction() {
     assert_ne!(other, before);
     assert_eq!(mc, before);
     assert_eq!(mc.vcs().count(), 1);
-    assert_eq!(*mc.pc(), pc);
+    assert_eq!(mc.physical(), pc);
     // No method of the configuration types takes `&mut self`.
     let source = include_str!("../src/config.rs");
     assert!(!source.contains("&mut self"));

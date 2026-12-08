@@ -61,7 +61,7 @@ impl Check for TmFrame<'_> {
 }
 
 fn verify(frame: &TmFrame<'_>, mc: &TmMasterChannelConfig) -> Result<(), Error> {
-    let frame_len = mc.pc().frame_len();
+    let frame_len = mc.physical().frame_len();
     if frame.len() != frame_len {
         return Err(mismatch(
             ErrorKind::LengthMismatch,
@@ -70,11 +70,11 @@ fn verify(frame: &TmFrame<'_>, mc: &TmMasterChannelConfig) -> Result<(), Error> 
             len_u64(frame.len()),
         ));
     }
-    if frame.scid() != mc.scid() {
-        return Err(unknown_scid(frame.scid(), mc.scid()));
+    if frame.spacecraft_id() != mc.spacecraft_id() {
+        return Err(unknown_scid(frame.spacecraft_id(), mc.spacecraft_id()));
     }
     let vc = mc
-        .vc(frame.vcid())
+        .vc(frame.vc_id())
         .ok_or(Error::new(ErrorKind::UnknownChannel).with_field(field::VC_ID))?;
     let header = frame.header();
     let flags = [
@@ -136,8 +136,7 @@ mod tests {
     use std::vec::Vec;
 
     use crate::config::{
-        DataFieldContent, NoSdls, TmMasterChannelConfig, TmPhysicalChannelConfig,
-        TmVirtualChannelConfig,
+        DataFieldContent, NoSdls, PhysicalChannelConfig, TmMasterChannelConfig, VcConfig,
     };
     use crate::field;
     use crate::header::FshLen;
@@ -146,7 +145,7 @@ mod tests {
     use ccsds_core::security::SecurityLayout;
     use ccsds_core::{Check, ErrorDetail, ErrorKind, FieldId};
 
-    const PC: TmPhysicalChannelConfig = match TmPhysicalChannelConfig::new(24, false) {
+    const PC: PhysicalChannelConfig = match PhysicalChannelConfig::new(24, false) {
         Ok(pc) => pc,
         Err(_) => panic!("valid"),
     };
@@ -160,14 +159,13 @@ mod tests {
     fn mc() -> TmMasterChannelConfig {
         TmMasterChannelConfig::new(PC, SpacecraftId::new(5).unwrap(), None, false)
             .with_vc(
-                TmVirtualChannelConfig::new(vcid(0), DataFieldContent::Packets)
-                    .with_fsh(FshLen::new(3).unwrap()),
+                VcConfig::new(vcid(0), DataFieldContent::Packets).with_fsh(FshLen::new(3).unwrap()),
             )
             .unwrap()
-            .with_vc(TmVirtualChannelConfig::new(vcid(1), DataFieldContent::VcaSdu).with_ocf())
+            .with_vc(VcConfig::new(vcid(1), DataFieldContent::VcaSdu).with_ocf())
             .unwrap()
             .with_vc(
-                TmVirtualChannelConfig::new(vcid(2), DataFieldContent::Packets)
+                VcConfig::new(vcid(2), DataFieldContent::Packets)
                     .with_security(SecurityLayout::new(2, 2).unwrap()),
             )
             .unwrap()
@@ -188,7 +186,7 @@ mod tests {
         bytes: &[u8],
         mc: &TmMasterChannelConfig,
     ) -> (ErrorKind, Option<FieldId>, ErrorDetail) {
-        let f = TmFrame::decode(bytes, mc.pc()).unwrap();
+        let f = TmFrame::decode(bytes, &mc.physical()).unwrap();
         let e = f.check(mc).unwrap_err().error();
         (e.kind(), e.field(), e.detail())
     }
@@ -207,9 +205,9 @@ mod tests {
             (frame(2, false, 0x18, 0), true),
         ] {
             let f = if sdls {
-                TmFrame::decode_with(&bytes, mc.pc(), &mc)
+                TmFrame::decode_with(&bytes, &mc.physical(), &mc)
             } else {
-                TmFrame::decode(&bytes, mc.pc())
+                TmFrame::decode(&bytes, &mc.physical())
             }
             .unwrap();
             assert!(f.check(&mc).is_ok());
@@ -232,7 +230,7 @@ mod tests {
         );
         let (kind, f, _) = rejected(&frame(3, false, 0x18, 0), &mc);
         assert_eq!((kind, f), (ErrorKind::UnknownChannel, Some(field::VC_ID)));
-        let short = TmPhysicalChannelConfig::new(23, false).unwrap();
+        let short = PhysicalChannelConfig::new(23, false).unwrap();
         let bytes = frame(0, false, 0x98, 3);
         let f = TmFrame::decode(&bytes[..23], &short).unwrap();
         let e = f.check(&mc).unwrap_err().error();
@@ -294,7 +292,7 @@ mod tests {
         let header_only =
             TmMasterChannelConfig::new(PC, SpacecraftId::new(5).unwrap(), None, false)
                 .with_vc(
-                    TmVirtualChannelConfig::new(vcid(2), DataFieldContent::Packets)
+                    VcConfig::new(vcid(2), DataFieldContent::Packets)
                         .with_security(SecurityLayout::new(2, 0).unwrap()),
                 )
                 .unwrap();

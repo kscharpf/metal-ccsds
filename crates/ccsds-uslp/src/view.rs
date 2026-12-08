@@ -6,19 +6,15 @@
 //! two share (Annex D1.3.1 note 2). The checks, their order, and their errors are those of
 //! `docs/standards/uslp-frame.md` §3.1.
 
-use crate::config::PhysicalChannelConfig;
 use ccsds_core::crc;
 use ccsds_core::layout::{FECF_LEN, FrameLayout, FramedBytes, LayoutSpec, OCF_LEN};
-use ccsds_core::lookup::ChannelLookup;
-use ccsds_core::lookup::MapLookup;
-use ccsds_core::lookup::PhysicalLookup;
 use ccsds_core::ocf::Ocf;
 use ccsds_core::security::SecurityLayout;
 use ccsds_core::{AnomalySet, DecodeMode, Error, ErrorKind, FieldId, Lenient, Result};
 
 use crate::anomaly::UslpAnomaly;
 use crate::checked::Reason;
-use crate::config::{MapConfig, OcfUse, VcConfig, frame_layout, frame_security};
+use crate::config::{MapConfig, OcfUse, UslpChannels, VcConfig, frame_layout, frame_security};
 use crate::field;
 use crate::header::{
     ChannelFields, FrameKind, OID_VCID, PRIMARY_HEADER_LEN, RawRest, RawStart, SourceOrDestination,
@@ -150,12 +146,7 @@ const fn ocf_flag_ok(vc: &VcConfig, flag: bool) -> bool {
 /// Test (c) on the fields before the Frame Length: the flags, the Reserve Spares, the VCID and
 /// MAP ID, the VCF Count Length, and the OCF Flag (`docs/standards/uslp-frame.md` §3.1). The
 /// MAP is `None` on VCID 63, which carries none.
-fn check_channel<
-    L: ChannelLookup<UslpSpacecraftId, UslpVcId, Vc = VcConfig>
-        + MapLookup<UslpSpacecraftId, UslpVcId, UslpMapId, Map = MapConfig>
-        + PhysicalLookup<Physical = PhysicalChannelConfig>
-        + ?Sized,
->(
+fn check_channel<L: UslpChannels + ?Sized>(
     ch: ChannelFields,
     rest: RawRest,
     channels: &L,
@@ -219,13 +210,7 @@ fn check_channel<
 }
 
 /// The checks of a non-truncated frame after the SCID (`docs/standards/uslp-frame.md` §3.1).
-fn parse_full<
-    'a,
-    L: ChannelLookup<UslpSpacecraftId, UslpVcId, Vc = VcConfig>
-        + MapLookup<UslpSpacecraftId, UslpVcId, UslpMapId, Map = MapConfig>
-        + PhysicalLookup<Physical = PhysicalChannelConfig>
-        + ?Sized,
->(
+fn parse_full<'a, L: UslpChannels + ?Sized>(
     bytes: &'a [u8],
     (start, rest): (RawStart, RawRest),
     channels: &L,
@@ -329,13 +314,7 @@ pub(crate) struct Parsed<F> {
 ///
 /// With `exact`, `bytes` must be exactly one frame (test d); otherwise any octets after a
 /// variable-length or truncated frame are ignored (API-011).
-pub(crate) fn parse<
-    'a,
-    L: ChannelLookup<UslpSpacecraftId, UslpVcId, Vc = VcConfig>
-        + MapLookup<UslpSpacecraftId, UslpVcId, UslpMapId, Map = MapConfig>
-        + PhysicalLookup<Physical = PhysicalChannelConfig>
-        + ?Sized,
->(
+pub(crate) fn parse<'a, L: UslpChannels + ?Sized>(
     bytes: &'a [u8],
     channels: &L,
     known: Channels,
@@ -430,15 +409,7 @@ impl<'a> UslpFrame<'a> {
     /// links without SDLS; on SDLS-protected channels, verify with
     /// [`Plain::verify_with`](ccsds_core::Plain::verify_with) and a cryptographic
     /// [`SecurityHook`](ccsds_core::security::SecurityHook).
-    pub fn decode<
-        L: ChannelLookup<UslpSpacecraftId, UslpVcId, Vc = VcConfig>
-            + MapLookup<UslpSpacecraftId, UslpVcId, UslpMapId, Map = MapConfig>
-            + PhysicalLookup<Physical = PhysicalChannelConfig>
-            + ?Sized,
-    >(
-        bytes: &'a [u8],
-        channels: &L,
-    ) -> Result<Self> {
+    pub fn decode<L: UslpChannels + ?Sized>(bytes: &'a [u8], channels: &L) -> Result<Self> {
         parse(bytes, channels, Channels::Open, DecodeMode::Strict, false)
             .map(|p| p.frame)
             .map_err(Error::from)
@@ -450,12 +421,7 @@ impl<'a> UslpFrame<'a> {
     ///
     /// # Errors
     /// As for [`decode`](Self::decode), except the deviations that are anomalies.
-    pub fn decode_lenient<
-        L: ChannelLookup<UslpSpacecraftId, UslpVcId, Vc = VcConfig>
-            + MapLookup<UslpSpacecraftId, UslpVcId, UslpMapId, Map = MapConfig>
-            + PhysicalLookup<Physical = PhysicalChannelConfig>
-            + ?Sized,
-    >(
+    pub fn decode_lenient<L: UslpChannels + ?Sized>(
         bytes: &'a [u8],
         channels: &L,
     ) -> Result<Lenient<Self, UslpAnomaly>> {
@@ -477,15 +443,7 @@ impl<'a> UslpFrame<'a> {
     /// (`end_of_frame_primary_header_flag`: that VC carries only truncated frames, OI-48);
     /// otherwise, on a variable-length
     /// channel, `Incomplete` (`needed` = 6) for less than the Frame Length field.
-    pub fn peek_length<
-        L: ChannelLookup<UslpSpacecraftId, UslpVcId, Vc = VcConfig>
-            + MapLookup<UslpSpacecraftId, UslpVcId, UslpMapId, Map = MapConfig>
-            + PhysicalLookup<Physical = PhysicalChannelConfig>
-            + ?Sized,
-    >(
-        prefix: &[u8],
-        channels: &L,
-    ) -> Result<usize> {
+    pub fn peek_length<L: UslpChannels + ?Sized>(prefix: &[u8], channels: &L) -> Result<usize> {
         let start = RawStart::parse(prefix).ok_or(Error::incomplete(TRUNCATED_HEADER_LEN))?;
         start.check_version()?;
         let ch = start.channel;
@@ -1039,7 +997,7 @@ mod tests {
         assert!(matches!(
             FrameStream::new(&spare, &t, 31).next(),
             Some(IntakeItem::Discarded {
-                reason: DiscardReason::ReservedSpare,
+                reason: DiscardReason::Validation(Reason::ReservedSpare),
                 ..
             })
         ));

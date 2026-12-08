@@ -314,12 +314,13 @@ fn a_frame_of_another_channel_or_spacecraft_is_rejected() {
 /// A frame of an unconfigured VC, built on a channel that has it, with the FECF fixed up.
 fn frame_with(vc: u8, data: &[u8], tweak: impl FnOnce(&mut Vec<u8>)) -> Vec<u8> {
     use metal_ccsds::tm::{
-        DataFieldContent, TmMasterChannelConfig, TmPhysicalChannelConfig, TmVirtualChannelConfig,
+        DataFieldContent, PhysicalChannelConfig as TmPhysicalChannelConfig, TmMasterChannelConfig,
+        VcConfig as TmVirtualChannelConfig,
     };
     let base = FrameDownlink::<Tm>::new().unwrap();
     let channel = TmMasterChannelConfig::new(
         TmPhysicalChannelConfig::new(223, true).unwrap(),
-        base.channel.scid(),
+        base.channel.spacecraft_id(),
         None,
         true,
     )

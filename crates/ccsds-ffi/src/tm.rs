@@ -37,15 +37,15 @@ use metal_ccsds::core::security::SecurityLayout;
 use metal_ccsds::core::{AnomalySet, Error, ErrorDetail, ErrorKind, Result};
 use metal_ccsds::tm::{
     DataFieldContent, DataFieldStatus, FirstHeaderPointer, FshLen, McFrameCount, NoSdls,
-    PacketOffset, PacketPointer, SegmentLengthId, TmAnomaly, TmFrame, TmFrameContent,
-    TmFrameFields, TmMasterChannelConfig, TmPhysicalChannelConfig, TmPrimaryHeader,
-    TmVirtualChannelConfig, UncheckedTmFrame, VcFrameCount, encode, encode_oid, encode_oid_galois,
+    PacketOffset, PacketPointer, PhysicalChannelConfig, SegmentLengthId, TmAnomaly, TmFrame,
+    TmFrameContent, TmFrameFields, TmMasterChannelConfig, TmPrimaryHeader, UncheckedTmFrame,
+    VcConfig, VcFrameCount, encode, encode_oid,
 };
 
 use crate::abi::{self, Configs, invalid_argument};
 use crate::handle::{self, Storage};
 use crate::mirror::{mirror, parse};
-use crate::oid::{GeneratorState, ccsds_oid_generator_t, generator};
+use crate::oid::{ccsds_oid_generator_t, generator};
 use crate::range::ccsds_range_t;
 
 /// 64-bit words of caller storage for [`ccsds_tm_table_t`] (CABI-031, VER-011).
@@ -338,8 +338,8 @@ pub struct ccsds_tm_frame_t {
 }
 
 /// The physical channel of a C struct (132.0 §5.1).
-fn physical(c: &ccsds_tm_config_t) -> Result<TmPhysicalChannelConfig> {
-    TmPhysicalChannelConfig::new(c.frame_len, abi::flag(c.fecf)?)
+fn physical(c: &ccsds_tm_config_t) -> Result<PhysicalChannelConfig> {
+    PhysicalChannelConfig::new(c.frame_len, abi::flag(c.fecf)?)
 }
 
 /// A Secondary Header length of a C struct: 0 for none (Tables 5-2, 5-3; RS-020).
@@ -352,13 +352,13 @@ fn fsh_len(octets: u8) -> Result<Option<FshLen>> {
 
 /// The virtual channel of a C struct, each parameter parsed into its type (Table 5-3,
 /// Table 6-1; RS-020).
-fn virtual_channel(v: ccsds_tm_vc_config_t) -> Result<TmVirtualChannelConfig> {
+fn virtual_channel(v: ccsds_tm_vc_config_t) -> Result<VcConfig> {
     let vcid = VcId::try_from(v.vcid)?;
     let content = match parse::<ccsds_tm_content>(v.content)? {
         ccsds_tm_content::CCSDS_TM_CONTENT_PACKETS => DataFieldContent::Packets,
         ccsds_tm_content::CCSDS_TM_CONTENT_VCA_SDU => DataFieldContent::VcaSdu,
     };
-    let mut vc = TmVirtualChannelConfig::new(vcid, content);
+    let mut vc = VcConfig::new(vcid, content);
     if let Some(len) = fsh_len(v.fsh_len)? {
         vc = vc.with_fsh(len);
     }
@@ -864,8 +864,8 @@ pub unsafe extern "C" fn ccsds_tm_decode_with(
         let out = unsafe { abi::out_disjoint(out, &[(bytes, len), h.range()]) }?;
         h.read(|mc| {
             let (frame, anomalies) = mode.dispatch(
-                || TmFrame::decode_with(bytes_slice, mc.pc(), mc),
-                || TmFrame::decode_with_lenient(bytes_slice, mc.pc(), mc),
+                || TmFrame::decode_with(bytes_slice, &mc.physical(), mc),
+                || TmFrame::decode_with_lenient(bytes_slice, &mc.physical(), mc),
             )?;
             out.set(view(frame, anomalies)?);
             Ok(())
@@ -954,8 +954,8 @@ pub unsafe extern "C" fn ccsds_tm_decode_unchecked_with(
         let out = unsafe { abi::out_disjoint(out, &[(bytes, len), h.range()]) }?;
         h.read(|mc| {
             let (frame, anomalies) = mode.dispatch(
-                || TmFrame::decode_unchecked(bytes_slice, mc.pc(), mc),
-                || TmFrame::decode_unchecked_lenient(bytes_slice, mc.pc(), mc),
+                || TmFrame::decode_unchecked(bytes_slice, &mc.physical(), mc),
+                || TmFrame::decode_unchecked_lenient(bytes_slice, &mc.physical(), mc),
             )?;
             out.set(view(frame, anomalies)?);
             Ok(())
@@ -1009,11 +1009,11 @@ pub unsafe extern "C" fn ccsds_tm_validate(
         h.read(|mc| {
             let (_, found) = mode.dispatch(
                 || {
-                    TmFrame::decode_with(bytes_slice, mc.pc(), mc)
+                    TmFrame::decode_with(bytes_slice, &mc.physical(), mc)
                         .and_then(|f| f.check(mc).map_err(Error::from))
                 },
                 || {
-                    TmFrame::decode_with_lenient(bytes_slice, mc.pc(), mc)
+                    TmFrame::decode_with_lenient(bytes_slice, &mc.physical(), mc)
                         .and_then(|l| l.try_map(|f| f.check(mc).map_err(Error::from)))
                 },
             )?;
@@ -1201,12 +1201,7 @@ pub unsafe extern "C" fn ccsds_tm_encode_oid(
             )
         }?;
         let mut state = h.load();
-        let n = th.read(|mc| match &mut state {
-            GeneratorState::Fibonacci(g) => encode_oid(mc, &fields, fsh_data, ocf, g, &mut out_buf),
-            GeneratorState::Galois(g) => {
-                encode_oid_galois(mc, &fields, fsh_data, ocf, g, &mut out_buf)
-            }
-        })?;
+        let n = th.read(|mc| encode_oid(mc, &fields, fsh_data, ocf, &mut state, &mut out_buf))?;
         h.store(state);
         out_len.set(n);
         Ok(())

@@ -646,6 +646,25 @@ impl<const V: usize, const M: usize> VcTable<V, M> {
     }
 }
 
+/// A lookup of USLP physical, virtual, and MAP channels (732.1 §5; GEN-060, API-040).
+///
+/// Blanket-implemented for every type that implements [`ChannelLookup`], [`MapLookup`], and
+/// [`PhysicalLookup`] for the USLP identifier and configuration types (including [`VcTable`]).
+pub trait UslpChannels:
+    ChannelLookup<UslpSpacecraftId, UslpVcId, Vc = VcConfig>
+    + MapLookup<UslpSpacecraftId, UslpVcId, UslpMapId, Map = MapConfig>
+    + PhysicalLookup<Physical = PhysicalChannelConfig>
+{
+}
+
+impl<T> UslpChannels for T where
+    T: ChannelLookup<UslpSpacecraftId, UslpVcId, Vc = VcConfig>
+        + MapLookup<UslpSpacecraftId, UslpVcId, UslpMapId, Map = MapConfig>
+        + PhysicalLookup<Physical = PhysicalChannelConfig>
+        + ?Sized
+{
+}
+
 impl<const V: usize, const M: usize> PhysicalLookup for VcTable<V, M> {
     type Physical = PhysicalChannelConfig;
 

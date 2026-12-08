@@ -6,15 +6,15 @@ use core::hint::black_box as bb;
 use ccsds_aos::fhec::{self, CorrectedSymbols};
 use ccsds_aos::{
     AosAnomaly, AosEdition, AosFrame, AosFrameContent, AosFrameFields, AosFrameWriter,
-    AosPhysicalChannelConfig, AosPlan, AosPrimaryHeader, AosVirtualChannelConfig, BitstreamPointer,
-    Bpdu, DataFieldContent, DataUnit, FrameCountCycle, Mpdu, OID_VCID, PacketPointer, PduHeader,
-    VcFrameCount, VcTable, encode, encode_oid as encode_oid_frame, encode_oid_galois,
+    AosPrimaryHeader, BitstreamPointer, Bpdu, DataFieldContent, DataUnit, FrameCountCycle, Mpdu,
+    OID_VCID, PacketPointer, PduHeader, PhysicalChannelConfig, VcConfig, VcFrameCount, VcTable,
+    begin, begin_oid, encode, encode_oid as encode_oid_frame,
 };
 use ccsds_aos::{PacketOffset, ValidBitCount};
 use ccsds_core::ids::{SpacecraftId, VcId};
 use ccsds_core::lookup::ChannelLookup as _;
 use ccsds_core::ocf::Ocf;
-use ccsds_core::oid::{OidGenerator, OidGeneratorGalois};
+use ccsds_core::oid::OidGenerator;
 use ccsds_core::security::{FrameCtx, PreFilledSecurity, SecurityLayout};
 use ccsds_core::{Anomaly as _, AnomalySet, DecodeMode, ErrorKind};
 
@@ -130,26 +130,26 @@ fn frame_group(t: &mut Tally) {
         t.check(false);
         return;
     };
-    t.check(AosPhysicalChannelConfig::new(bb(10), true, 4, true, AosEdition::Issue5).is_err());
+    t.check(PhysicalChannelConfig::new(bb(10), true, 4, true, AosEdition::Issue5).is_err());
     let Ok(pc) =
-        AosPhysicalChannelConfig::new(bb(40), bb(true), bb(4), bb(true), AosEdition::default())
+        PhysicalChannelConfig::new(bb(40), bb(true), bb(4), bb(true), AosEdition::default())
     else {
         t.check(false);
         return;
     };
     t.check(pc.frame_len() == 40 && pc.fhec() && pc.insert_zone_len() == 4 && pc.fecf());
     t.check(pc.edition() == AosEdition::Issue5 && pc.primary_header_len() == 8);
-    t.check(AosVirtualChannelConfig::new(scid, bb(OID_VCID), DataFieldContent::IdleData).is_err());
+    t.check(VcConfig::new(scid, bb(OID_VCID), DataFieldContent::IdleData).is_err());
     let security = SecurityLayout::new(bb(2), bb(1)).unwrap_or(SecurityLayout::NONE);
     let (Ok(mpdu), Ok(vca)) = (
-        AosVirtualChannelConfig::new(scid, vc0, bb(DataFieldContent::Mpdu)),
-        AosVirtualChannelConfig::new(scid, vc1, bb(DataFieldContent::VcaSdu)),
+        VcConfig::new(scid, vc0, bb(DataFieldContent::Mpdu)),
+        VcConfig::new(scid, vc1, bb(DataFieldContent::VcaSdu)),
     ) else {
         t.check(false);
         return;
     };
     let mpdu = mpdu.with_ocf().with_security(bb(security));
-    t.check(mpdu.scid() == scid && mpdu.vcid() == vc0 && mpdu.ocf());
+    t.check(mpdu.spacecraft_id() == scid && mpdu.vc_id() == vc0 && mpdu.ocf());
     t.check(mpdu.content() == DataFieldContent::Mpdu && mpdu.security() == security);
     t.check(
         VcTable::<2>::new(pc, bb(&[mpdu, mpdu]))
@@ -159,7 +159,7 @@ fn frame_group(t: &mut Tally) {
         t.check(false);
         return;
     };
-    t.check(table.physical_channel() == pc && table.vcs().count() == 2);
+    t.check(table.physical() == pc && table.vcs().count() == 2);
     t.check(table.has_spacecraft(bb(scid)) && table.vc(scid, vc1) == Some(vca));
     t.check(
         table
@@ -182,7 +182,7 @@ fn frame_group(t: &mut Tally) {
 )]
 fn frames(
     t: &mut Tally,
-    pc: &AosPhysicalChannelConfig,
+    pc: &PhysicalChannelConfig,
     table: &VcTable<2>,
     scid: SpacecraftId<10>,
     vc0: VcId<6>,
@@ -207,7 +207,7 @@ fn frames(
             PduHeader::Mpdu(PacketPointer::StartsAt(offset)),
         )
     };
-    match AosPlan::begin(bb(&mut frame), pc, table, bb(&fields)) {
+    match begin(bb(&mut frame), pc, table, bb(&fields)) {
         Ok(mut w) => {
             t.check(copy(w.secondary_mut(), &[1, 2, 3, 4]));
             t.check(copy(w.security_header_mut(), &[0xA5, 0xA5]));
@@ -234,7 +234,7 @@ fn frames(
     bad[0] ^= bb(0x10);
     match AosFrame::decode(bb(&bad), pc, table) {
         Ok(f) => {
-            t.check(f.scid() == scid && f.vcid() == vc0 && f.vc_frame_count() == count);
+            t.check(f.spacecraft_id() == scid && f.vc_id() == vc0 && f.vc_frame_count() == count);
             t.check(f.replay_flag() && f.vc_frame_count_cycle() == FrameCountCycle::new(9));
             t.check(f.corrected_symbols() == CorrectedSymbols::One && !f.is_oid());
             t.check(f.insert_zone() == [1, 2, 3, 4] && f.security_header() == [0xA5, 0xA5]);
@@ -247,7 +247,7 @@ fn frames(
                     && f.data_unit().zone().len() == 17,
             );
             t.check(matches!(f.data_unit(), DataUnit::Mpdu(m) if m.pointer() == PacketPointer::StartsAt(offset)));
-            t.check(f.as_bytes().len() == 40 && f.len() == 40 && !f.is_empty());
+            t.check(f.octets().len() == 40 && f.len() == 40 && !f.is_empty());
             let h = f.header();
             t.check(
                 h.edition() == AosEdition::Issue5
@@ -260,7 +260,8 @@ fn frames(
         Err(_) => t.check(false),
     }
     t.check(
-        AosPrimaryHeader::decode(bb(&frame), pc).is_ok_and(|h| h.scid() == scid && h.vcid() == vc0),
+        AosPrimaryHeader::decode(bb(&frame), pc)
+            .is_ok_and(|h| h.spacecraft_id() == scid && h.vc_id() == vc0),
     );
     t.check(AosFrame::peek_length(bb(&frame), pc) == Ok(40));
     let sdu = [0x55; 26];
@@ -280,7 +281,7 @@ fn frames(
         return;
     };
     t.check(
-        AosPlan::begin_oid(
+        begin_oid(
             bb(&mut frame),
             pc,
             table,
@@ -293,12 +294,12 @@ fn frames(
     t.check(frame.get(12..16) == Some(&[0xFF; 4][..]));
     t.check(AosFrame::decode(bb(&frame), pc, table).is_ok_and(|f| f.is_oid()));
     // The one-shot encoders give the same frame from either form of the generator.
-    let (mut fib, mut gal, mut one) = (OidGenerator::new(), OidGeneratorGalois::new(), [0_u8; 40]);
+    let (mut fib, mut gal, mut one) = (OidGenerator::new(), OidGenerator::galois(), [0_u8; 40]);
     let fields = AosFrameFields::oid(scid, zero);
     t.check(encode_oid_frame(pc, table, bb(&fields), &[0; 4], &mut fib, &mut one) == Ok(40));
     t.check(one == frame);
     one.fill(0);
-    t.check(encode_oid_galois(pc, table, bb(&fields), &[0; 4], &mut gal, &mut one) == Ok(40));
+    t.check(encode_oid_frame(pc, table, bb(&fields), &[0; 4], &mut gal, &mut one) == Ok(40));
     t.check(one == frame);
 }
 
@@ -329,13 +330,13 @@ fn opt_size(map: Map, key: &str) -> Result<usize, Fail> {
 
 /// The physical channel and its table, built in the order of
 /// `crates/ccsds-aos/tests/vectors.rs`.
-fn config(cfg: Map) -> Result<(AosPhysicalChannelConfig, Table), Fail> {
+fn config(cfg: Map) -> Result<(PhysicalChannelConfig, Table), Fail> {
     let edition = match crate::vectors::get(cfg, "edition").and_then(Val::str) {
         None | Some("issue5") => AosEdition::Issue5,
         Some("issue4") => AosEdition::Issue4Compatible,
         Some(_) => return Err(Fail::Vector),
     };
-    let pc = AosPhysicalChannelConfig::new(
+    let pc = PhysicalChannelConfig::new(
         bb(cfg.size("frame_len")?),
         opt_flag(cfg, "fhec"),
         opt_size(cfg, "insert_zone_len")?,
@@ -347,7 +348,7 @@ fn config(cfg: Map) -> Result<(AosPhysicalChannelConfig, Table), Fail> {
         None => &[],
     };
     // Unused slots hold a copy of a valid configuration and are never handed to the table.
-    let filler = AosVirtualChannelConfig::new(
+    let filler = VcConfig::new(
         need(SpacecraftId::new(0))?,
         need(VcId::new(0))?,
         DataFieldContent::IdleData,
@@ -365,7 +366,7 @@ fn config(cfg: Map) -> Result<(AosPhysicalChannelConfig, Table), Fail> {
             "idle_data" => DataFieldContent::IdleData,
             _ => return Err(Fail::Vector),
         };
-        let mut vc = AosVirtualChannelConfig::new(scid, vcid, content)?;
+        let mut vc = VcConfig::new(scid, vcid, content)?;
         if opt_flag(v, "ocf") {
             vc = vc.with_ocf();
         }
@@ -390,8 +391,8 @@ const fn report(ocf: Ocf) -> &'static str {
 
 /// Every field of the Primary Header, as the host suite reports them (TV-002).
 fn header_fields(out: &mut Out, h: &AosPrimaryHeader) {
-    out.num("scid", h.scid().get());
-    out.num("vcid", h.vcid().get());
+    out.num("scid", h.spacecraft_id().get());
+    out.num("vcid", h.vc_id().get());
     out.num("vc_frame_count", h.vc_frame_count().get());
     out.flag("replay_flag", h.replay_flag());
     out.flag("cycle_use_flag", h.cycle_use_flag());
@@ -503,7 +504,7 @@ fn opt_bytes(p: Map, key: &str) -> Result<&'static [u8], Fail> {
 /// `encode`, checked against the two-phase writer (API-020).
 fn encode_case(
     p: Map,
-    pc: &AosPhysicalChannelConfig,
+    pc: &PhysicalChannelConfig,
     table: &Table,
     out: &mut Out,
     scratch: &mut Scratch,
@@ -538,8 +539,8 @@ fn encode_case(
         bb(&content),
         bb(fresh(&mut scratch.a, len)?),
     )?;
-    let mut w = AosPlan::begin(bb(fresh(&mut scratch.b, n)?), pc, table, &fields)
-        .map_err(|_| Fail::Vector)?;
+    let mut w =
+        begin(bb(fresh(&mut scratch.b, n)?), pc, table, &fields).map_err(|_| Fail::Vector)?;
     let ok = copy(w.secondary_mut(), content.insert_zone)
         && copy(w.security_header_mut(), content.security_header)
         && copy(w.data_mut(), content.zone)
@@ -563,7 +564,7 @@ fn encode_case(
 /// Consecutive OID frames of one SCID from one generator (AOS-016).
 fn encode_oid(
     p: Map,
-    pc: &AosPhysicalChannelConfig,
+    pc: &PhysicalChannelConfig,
     table: &Table,
     out: &mut Out,
     scratch: &mut Scratch,
@@ -579,7 +580,7 @@ fn encode_oid(
             ..AosFrameFields::oid(scid, count)
         };
         let buf = fresh(&mut scratch.a, pc.frame_len())?;
-        let mut w = AosPlan::begin_oid(bb(buf), pc, table, &fields, &mut oid)?;
+        let mut w = begin_oid(bb(buf), pc, table, &fields, &mut oid)?;
         if let Some(iz) = crate::vectors::get(f, "insert_zone_hex")
             && !copy(w.secondary_mut(), need(iz.bytes())?)
         {

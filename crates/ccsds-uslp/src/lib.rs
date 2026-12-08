@@ -39,7 +39,7 @@ pub use anomaly::UslpAnomaly;
 pub use checked::{Reason, check_frame};
 pub use config::{
     MapConfig, OcfUse, PhysicalChannelConfig, SecurityScope, TransferFrameType, TruncatedFrameLen,
-    VcConfig, VcParams, VcTable,
+    UslpChannels, VcConfig, VcParams, VcTable,
 };
 pub use delimit::{Delimited, FrameDelimiter, next_frame};
 pub use format::UslpFormat;
@@ -57,8 +57,7 @@ pub use truncated::UslpTruncatedFrame;
 pub use upid::{UnassignedUpid, Upid};
 pub use view::{UslpFrame, UslpFullFrame};
 pub use writer::{
-    FrameContent, FrameFields, UslpFrameWriter, UslpPlan, encode, encode_oid, encode_oid_galois,
-    encode_truncated,
+    FrameContent, FrameFields, UslpFrameWriter, begin, encode, encode_oid, encode_truncated,
 };
 
 /// Compiles and runs the examples in `README.md` as doctests; not part of the API.

@@ -1,7 +1,7 @@
 //! The AOS implementation of the `ChannelMux` (732.0 §4.1; LNK-030…LNK-036, LNK-076, LNK-082).
 
 use ccsds_aos::{
-    AosEdition, AosFormat, AosPhysicalChannelConfig, AosPrimaryHeader, AosVirtualChannelConfig,
+    AosEdition, AosFormat, AosPrimaryHeader, PhysicalChannelConfig, VcConfig as AosVcConfig,
     VcFrameCount,
 };
 use ccsds_core::ids::{SpacecraftId, VcId};
@@ -16,7 +16,7 @@ use super::{FrameFields, MuxVcParams, VcConfig};
 /// Built only by [`new`](Self::new), which relates the edition to the SCID (RS-020).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct AosChannel {
-    physical: AosPhysicalChannelConfig,
+    physical: PhysicalChannelConfig,
     scid: SpacecraftId<10>,
     cycle_in_use: bool,
 }
@@ -32,7 +32,7 @@ impl AosChannel {
     /// `InvalidConfig` (`spacecraft_id`) for a SCID above 255 in the Issue 4 edition, whose
     /// SCID has 8 bits (732.0 §4.1.2.2.3 and its note 1; AOS-002).
     pub const fn new(
-        physical: AosPhysicalChannelConfig,
+        physical: PhysicalChannelConfig,
         scid: SpacecraftId<10>,
         cycle_in_use: bool,
     ) -> Result<Self> {
@@ -49,7 +49,7 @@ impl AosChannel {
 
     /// The managed parameters of the physical channel.
     #[must_use]
-    pub const fn physical(&self) -> &AosPhysicalChannelConfig {
+    pub const fn physical(&self) -> &PhysicalChannelConfig {
         &self.physical
     }
 
@@ -87,14 +87,14 @@ impl AosChannel {
 /// relate the initial value to the configuration (RS-020).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct AosVc {
-    config: AosVirtualChannelConfig,
+    config: AosVcConfig,
     ocf: [u8; OCF_LEN],
 }
 
 impl AosVc {
     /// The VC of the configuration `config`, whose `VC_OCF` (if it has one) starts as 0.
     #[must_use]
-    pub const fn new(config: AosVirtualChannelConfig) -> Self {
+    pub const fn new(config: AosVcConfig) -> Self {
         Self {
             config,
             ocf: [0; OCF_LEN],
@@ -116,7 +116,7 @@ impl AosVc {
     /// The codec's configuration of the VC. Its data field content means nothing to the mux,
     /// which treats the field of an offer as opaque.
     #[must_use]
-    pub const fn config(&self) -> &AosVirtualChannelConfig {
+    pub const fn config(&self) -> &AosVcConfig {
         &self.config
     }
 
@@ -129,7 +129,7 @@ impl AosVc {
     }
 }
 
-// VCID 63 is no VC of the codec's configuration (`AosVirtualChannelConfig::new`), so the
+// VCID 63 is no VC of the codec's configuration (`AosVcConfig::new`), so the
 // OID VC cannot be listed; each VC belongs to the master channel of the physical channel.
 pub(super) const fn check_channel(channel: &AosChannel, vcs: &[Option<VcConfig>]) -> Result<()> {
     let mut rest = vcs;
@@ -137,7 +137,7 @@ pub(super) const fn check_channel(channel: &AosChannel, vcs: &[Option<VcConfig>]
     while let Some((slot, tail)) = rest.split_first() {
         if let Some(v) = slot
             && let MuxVcParams::Aos(aos_vc) = &v.params
-            && aos_vc.config.scid().get() != channel.scid.get()
+            && aos_vc.config.spacecraft_id().get() != channel.scid.get()
         {
             return Err(Error::new(ErrorKind::InvalidConfig).with_field(field::SPACECRAFT_ID));
         }

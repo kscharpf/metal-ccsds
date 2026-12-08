@@ -8,7 +8,8 @@
 // req: VER-022, LNK-030, LNK-032, LNK-074, LNK-075, LNK-076, API-057, API-058, GEN-020
 
 use ccsds_aos::{
-    AosEdition, AosPhysicalChannelConfig, AosVirtualChannelConfig, DataFieldContent as AosContent,
+    AosEdition, DataFieldContent as AosContent, PhysicalChannelConfig as AosPhysicalChannelConfig,
+    VcConfig as AosVirtualChannelConfig,
 };
 use ccsds_core::ErrorKind;
 use ccsds_core::ids::{MapId, SpacecraftId, VcId};
@@ -20,7 +21,8 @@ use ccsds_link::mux::{
 };
 use ccsds_link::policy::MuxPolicy;
 use ccsds_tm::{
-    DataFieldContent, FirstHeaderPointer, TmPhysicalChannelConfig, TmVirtualChannelConfig,
+    DataFieldContent, FirstHeaderPointer, PhysicalChannelConfig as TmPhysicalChannelConfig,
+    VcConfig as TmVirtualChannelConfig,
 };
 use ccsds_uslp::{
     PhysicalChannelConfig as UslpPhysicalChannelConfig, SourceOrDestination, TransferFrameType,
