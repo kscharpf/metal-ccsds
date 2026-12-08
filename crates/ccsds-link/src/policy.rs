@@ -58,12 +58,14 @@ impl Weight {
 ///
 /// Fixed priority has no state. A reconfiguration of the mux starts the walk afresh
 /// ([`Selector::new`]), because positions refer to the old configuration.
+#[cfg(any(feature = "tm", feature = "aos", feature = "uslp"))]
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub(crate) struct Selector {
     last: Option<usize>,
     left: u16,
 }
 
+#[cfg(any(feature = "tm", feature = "aos", feature = "uslp"))]
 impl Selector {
     /// The state at start-up: the first selection takes the first offered VC, with its full
     /// weight.
@@ -75,7 +77,6 @@ impl Selector {
         }
     }
 
-    #[cfg(any(feature = "tm", feature = "aos", feature = "uslp"))]
     pub(crate) fn hash_into(&self, h: &mut ccsds_core::integrity::StateHasher) {
         h.update_bool(self.last.is_some());
         h.update_usize(self.last.unwrap_or(0));
@@ -148,12 +149,8 @@ impl Selector {
 #[cfg(test)]
 #[cfg_attr(coverage_nightly, coverage(off))]
 mod tests {
-    use super::{MuxPolicy, Selector, Weight};
+    use super::Weight;
     use ccsds_core::{ErrorKind, field};
-
-    fn one(_: usize) -> Weight {
-        Weight::ONE
-    }
 
     #[test]
     fn weight_is_at_least_one() {
@@ -164,6 +161,16 @@ mod tests {
             (ErrorKind::InvalidConfig, Some(field::VC_WEIGHT))
         );
         assert_eq!(Weight::new(3).unwrap().get(), 3);
+    }
+}
+
+#[cfg(all(test, any(feature = "tm", feature = "aos", feature = "uslp")))]
+#[cfg_attr(coverage_nightly, coverage(off))]
+mod selector_tests {
+    use super::{MuxPolicy, Selector, Weight};
+
+    fn one(_: usize) -> Weight {
+        Weight::ONE
     }
 
     #[test]

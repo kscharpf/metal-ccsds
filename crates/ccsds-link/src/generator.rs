@@ -506,7 +506,9 @@ impl PacketGeneratorHead {
             && !self.continues_a_packet()
         {
             let pointer = match proto.idle_field() {
+                #[cfg(any(feature = "tm", all(feature = "uslp", feature = "epp")))]
                 IdleField::Packets => Pointer::StartsAt(0),
+                #[cfg(feature = "aos")]
                 IdleField::Pattern => Pointer::OnlyIdle,
             };
             (pointer, true)
@@ -573,10 +575,12 @@ impl PacketGeneratorHead {
     /// Writes an idle field's packet zone into `dst_zone` and updates counters (LNK-014).
     fn write_idle_field(&mut self, idle_field: IdleField, dst_zone: &mut [u8]) -> Result<()> {
         match idle_field {
+            #[cfg(any(feature = "tm", all(feature = "uslp", feature = "epp")))]
             IdleField::Packets => {
                 let mut none = [0_u8; MIN_SPACE_IDLE];
                 self.write_idle(dst_zone, &mut none)?;
             }
+            #[cfg(feature = "aos")]
             IdleField::Pattern => dst_zone.fill(self.config.idle_pattern),
         }
         self.status.idle_fields.incr();
