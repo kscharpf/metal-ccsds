@@ -1385,6 +1385,7 @@ impl<const Q: usize, const F: usize, const N: usize, P: Fop1Format> Fop1<Q, F, N
     }
 
     #[cfg(test)]
+    #[cfg_attr(coverage_nightly, coverage(off))]
     fn decide_inner<'e, 'a, B: ccsds_core::OutputBuffer + ?Sized>(
         &'e mut self,
         input: Fop1Input<'a, P::Fdu<'a>>,
