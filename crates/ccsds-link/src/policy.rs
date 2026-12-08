@@ -169,7 +169,7 @@ mod tests {
 mod selector_tests {
     use super::{MuxPolicy, Selector, Weight};
 
-    fn one(_: usize) -> Weight {
+    const fn one(_: usize) -> Weight {
         Weight::ONE
     }
 
