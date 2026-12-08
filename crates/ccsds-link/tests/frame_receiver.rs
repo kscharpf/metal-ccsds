@@ -11,7 +11,7 @@
     reason = "tests fail loudly by design"
 )]
 
-use ccsds_aos::{AosEdition, AosPhysicalChannelConfig};
+use ccsds_aos::{AosEdition, PhysicalChannelConfig as AosPhysicalChannelConfig};
 use ccsds_core::engine::OutRange;
 use ccsds_core::field;
 use ccsds_core::ids::{MapId, VcId};
@@ -24,7 +24,10 @@ use ccsds_link::receiver::{
     TmChannel, TmContent, TmVc, UslpChannel, UslpVc, VcEntry, VcService,
 };
 use ccsds_tc::PhysicalChannelConfig as TcPhysicalChannelConfig;
-use ccsds_tm::{DataFieldContent, FshLen, TmPhysicalChannelConfig, TmVirtualChannelConfig};
+use ccsds_tm::{
+    DataFieldContent, FshLen, PhysicalChannelConfig as TmPhysicalChannelConfig,
+    VcConfig as TmVirtualChannelConfig,
+};
 use ccsds_uslp::{PhysicalChannelConfig as UslpPhysicalChannelConfig, TransferFrameType};
 mod support;
 
@@ -1272,7 +1275,7 @@ fn a_configuration_is_checked_where_it_is_built() {
         (TmContent::Packets, true, Some(64))
     );
     // The entry's VC is the VC of the codec's configuration the parameters embed.
-    assert_eq!(v.config().vcid(), vc(1));
+    assert_eq!(v.config().vc_id(), vc(1));
     let e = FrameReceiverConfig::<8>::new(channel, &[VcEntry::tm(vc(2), v)]).unwrap_err();
     assert_eq!(
         (e.kind(), e.field()),
@@ -1570,7 +1573,7 @@ fn sdls_verified_tm_frame_recovers_data_field() {
     use ccsds_core::security::{FrameCtx, SecuredFields, SecurityLayout};
     use ccsds_tm::{
         DataFieldStatus, McFrameCount, PacketOffset, PacketPointer, TmFrame, TmFrameFields,
-        TmMasterChannelConfig, TmPlan, VcFrameCount,
+        TmMasterChannelConfig, VcFrameCount, begin as tm_begin,
     };
 
     let scid = SpacecraftId::<10>::new(0x123).unwrap();
@@ -1596,7 +1599,7 @@ fn sdls_verified_tm_frame_recovers_data_field() {
         VcFrameCount::new(1),
         DataFieldStatus::Packets(PacketPointer::StartsAt(PacketOffset::try_from(0).unwrap())),
     );
-    let mut writer = TmPlan::begin(&mut buf, &mc, &fields).unwrap();
+    let mut writer = tm_begin(&mut buf, &mc, &fields).unwrap();
     writer.data_mut()[..payload.len()].copy_from_slice(payload);
     let len = writer.protect(&mut hook, &ctx).unwrap().finalize().len();
     assert_eq!(len, 64);
@@ -1645,10 +1648,10 @@ fn sdls_verified_tm_frame_recovers_data_field() {
 fn sdls_verified_aos_frame_recovers_data_field() {
     // req: LNK-050, API-070, API-074, RS-023
     use ccsds_aos::{
-        AosFrame, AosFrameFields, AosPlan, AosVirtualChannelConfig,
-        DataFieldContent as AosDataContent, PacketOffset as AosPacketOffset,
-        PacketPointer as AosPacketPointer, PduHeader, VcFrameCount as AosVcFrameCount,
-        VcTable as AosVcTable,
+        AosFrame, AosFrameFields, DataFieldContent as AosDataContent,
+        PacketOffset as AosPacketOffset, PacketPointer as AosPacketPointer, PduHeader,
+        VcConfig as AosVirtualChannelConfig, VcFrameCount as AosVcFrameCount,
+        VcTable as AosVcTable, begin as aos_begin,
     };
     use ccsds_core::Plain;
     use ccsds_core::ids::SpacecraftId;
@@ -1679,7 +1682,7 @@ fn sdls_verified_aos_frame_recovers_data_field() {
             AosPacketOffset::try_from(0).unwrap(),
         )),
     );
-    let mut writer = AosPlan::begin(&mut buf, &pc, &table, &fields).unwrap();
+    let mut writer = aos_begin(&mut buf, &pc, &table, &fields).unwrap();
     writer.secondary_mut().copy_from_slice(&[0xB1, 0xB2]);
     writer.data_mut()[..payload.len()].copy_from_slice(payload);
     let len = writer.protect(&mut hook, &ctx).unwrap().finalize().len();
@@ -1741,7 +1744,7 @@ fn sdls_verified_uslp_frame_recovers_data_field() {
     use ccsds_uslp::{
         FrameContent as UslpFrameContent, FrameFields as UslpFrameFields, FrameKind, MapConfig,
         SecurityScope, SourceOrDestination, TfdfHeader, TfdzRule, Upid, UslpFrame, UslpMapId,
-        UslpPlan, UslpSpacecraftId, UslpVcId, VcConfig, VcParams, VcTable,
+        UslpSpacecraftId, UslpVcId, VcConfig, VcParams, VcTable, begin as uslp_begin,
     };
 
     let scid = UslpSpacecraftId::new(0x1234).unwrap();
@@ -1786,7 +1789,7 @@ fn sdls_verified_uslp_frame_recovers_data_field() {
         insert_zone: &[],
         ocf: None,
     };
-    let mut writer = UslpPlan::begin(&mut buf, &table, fields, content, payload.len()).unwrap();
+    let mut writer = uslp_begin(&mut buf, &table, fields, content, payload.len()).unwrap();
     writer.data_mut()[..payload.len()].copy_from_slice(payload);
     let len = writer
         .protect(payload.len(), &mut hook, &ctx)
@@ -1843,8 +1846,8 @@ fn sdls_verified_uslp_frame_recovers_data_field() {
 fn aos_fhec_corrected_header_drives_routing_and_counting() {
     // req: LNK-050, LNK-051; 732.0 §4.3.7.2; #708
     use ccsds_aos::{
-        AosFrame, AosFrameContent, AosFrameFields, AosVirtualChannelConfig,
-        DataFieldContent as AosDataFieldContent, FrameCountCycle, PduHeader, VcFrameCount, VcTable,
+        AosFrame, AosFrameContent, AosFrameFields, DataFieldContent as AosDataFieldContent,
+        FrameCountCycle, PduHeader, VcConfig as AosVirtualChannelConfig, VcFrameCount, VcTable,
         encode,
     };
     use ccsds_core::SecuritySlices;
@@ -1896,7 +1899,7 @@ fn aos_fhec_corrected_header_drives_routing_and_counting() {
 
     let step = |rx: &mut FrameReceiver<4>, wire: &[u8]| {
         let decoded = AosFrame::decode(wire, &pc, &vcs).unwrap();
-        assert_eq!(decoded.vcid(), vc1);
+        assert_eq!(decoded.vc_id(), vc1);
         let plain = decoded.into_plain(NoSecurity).unwrap();
         let mut area = vec![0_u8; rx.config().area_len()];
         rx.step(

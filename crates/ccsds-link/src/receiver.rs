@@ -190,11 +190,11 @@ impl<'a> PlainFrame<'a> {
     fn octets(&self) -> &'a [u8] {
         match self {
             #[cfg(feature = "tm")]
-            Self::Tm(f) => f.as_bytes(),
+            Self::Tm(f) => f.octets(),
             #[cfg(feature = "tc")]
             Self::Tc(f) => f.octets(),
             #[cfg(feature = "aos")]
-            Self::Aos(f) => f.as_bytes(),
+            Self::Aos(f) => f.octets(),
             #[cfg(feature = "uslp")]
             Self::Uslp(f) => f.octets(),
         }

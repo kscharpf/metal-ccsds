@@ -630,9 +630,9 @@ impl MuxVcParams {
     const fn vc_id(&self) -> u8 {
         match self {
             #[cfg(feature = "tm")]
-            Self::Tm(v) => v.config().vcid().get(),
+            Self::Tm(v) => v.config().vc_id().get(),
             #[cfg(feature = "aos")]
-            Self::Aos(v) => v.config().vcid().get(),
+            Self::Aos(v) => v.config().vc_id().get(),
             #[cfg(feature = "uslp")]
             Self::Uslp(v) => v.config().vc_id().get(),
         }
@@ -1736,7 +1736,8 @@ impl<const V: usize, const F: usize> StateIntegrity for ChannelMux<V, F> {
 )]
 mod tests {
     use ccsds_aos::{
-        AosEdition, AosPhysicalChannelConfig, AosVirtualChannelConfig, DataFieldContent,
+        AosEdition, DataFieldContent, PhysicalChannelConfig as AosPhysicalChannelConfig,
+        VcConfig as AosVirtualChannelConfig,
     };
     use ccsds_core::ids::{SpacecraftId, VcId};
 

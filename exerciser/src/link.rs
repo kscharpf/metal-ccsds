@@ -7,7 +7,7 @@
 
 use core::hint::black_box as bb;
 
-use ccsds_aos::{AosEdition, AosPhysicalChannelConfig};
+use ccsds_aos::{AosEdition, PhysicalChannelConfig as AosPhysicalChannelConfig};
 use ccsds_core::Check;
 use ccsds_core::SecuritySlices;
 use ccsds_core::ids::{MapId, SpacecraftId, VcId};
@@ -32,7 +32,7 @@ use ccsds_link::receiver::{
     ReceiverActions, ReceiverChannel, ReceiverInput, ReceiverOutput, ReceiverVcParams, TcChannel,
     TcVc, TmChannel, TmVc, UslpChannel, UslpVc, VcEntry,
 };
-use ccsds_tm::{DataFieldContent, FshLen, TmVirtualChannelConfig};
+use ccsds_tm::{DataFieldContent, FshLen, VcConfig as TmVirtualChannelConfig};
 use ccsds_uslp::{PhysicalChannelConfig as UslpPhysicalChannelConfig, TransferFrameType, Upid};
 
 use crate::exercise::Tally;
@@ -369,7 +369,7 @@ fn frame(len: usize, head: &[u8], fill: u8) -> [u8; 40] {
 /// Decodes a TM `Plain` frame from octets (RS-023): one physical channel of their length, no
 /// virtual channel, no FECF, `NoSecurity`.
 fn plain_tm(octets: &[u8]) -> Result<PlainFrame<'_>, Error> {
-    let pc = ccsds_tm::TmPhysicalChannelConfig::new(octets.len(), false)?;
+    let pc = ccsds_tm::PhysicalChannelConfig::new(octets.len(), false)?;
     Ok(PlainFrame::Tm(
         ccsds_tm::TmFrame::decode(octets, &pc)?.into_plain(NoSecurity)?,
     ))
@@ -379,26 +379,21 @@ fn plain_tm(octets: &[u8]) -> Result<PlainFrame<'_>, Error> {
 struct NoAosVcs;
 
 impl ccsds_core::lookup::ChannelLookup<SpacecraftId<10>, VcId<6>> for NoAosVcs {
-    type Vc = ccsds_aos::AosVirtualChannelConfig;
+    type Vc = ccsds_aos::VcConfig;
 
     fn has_spacecraft(&self, _: SpacecraftId<10>) -> bool {
         false
     }
 
-    fn vc(&self, _: SpacecraftId<10>, _: VcId<6>) -> Option<ccsds_aos::AosVirtualChannelConfig> {
+    fn vc(&self, _: SpacecraftId<10>, _: VcId<6>) -> Option<ccsds_aos::VcConfig> {
         None
     }
 }
 
 /// Decodes an AOS `Plain` frame from octets.
 fn plain_aos(octets: &[u8]) -> Result<PlainFrame<'_>, Error> {
-    let pc = ccsds_aos::AosPhysicalChannelConfig::new(
-        octets.len(),
-        false,
-        2,
-        false,
-        AosEdition::Issue5,
-    )?;
+    let pc =
+        ccsds_aos::PhysicalChannelConfig::new(octets.len(), false, 2, false, AosEdition::Issue5)?;
     let frame = ccsds_aos::AosFrame::decode(octets, &pc, &NoAosVcs)?;
     // The step a caller takes to reject the frame of a channel it does not hold.
     t_check(&frame);
@@ -407,7 +402,7 @@ fn plain_aos(octets: &[u8]) -> Result<PlainFrame<'_>, Error> {
 
 /// Calls `check`, which rejects a frame of a channel the lookup does not hold.
 fn t_check(frame: &ccsds_aos::AosFrame<'_>) -> bool {
-    bb(frame.clone()).check(&[]).is_err()
+    bb(frame.clone()).check(&NoAosVcs).is_err()
 }
 
 /// A lookup that holds no TC channel.
@@ -541,7 +536,7 @@ fn receivers(t: &mut Tally) {
         let content = TmVirtualChannelConfig::new(vcid, bb(DataFieldContent::Packets))
             .with_ocf()
             .with_fsh(fsh);
-        let physical = ccsds_tm::TmPhysicalChannelConfig::new(bb(LEN), bb(false))?;
+        let physical = ccsds_tm::PhysicalChannelConfig::new(bb(LEN), bb(false))?;
         FrameReceiverConfig::<4>::new(
             ReceiverChannel::Tm(TmChannel::new(
                 physical,

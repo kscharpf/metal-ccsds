@@ -24,9 +24,9 @@ use ccsds_testkit::bitflip::{
     sampled_pairs,
 };
 use ccsds_tm::{
-    DataFieldContent, DataFieldStatus, FshLen, McFrameCount, PacketOffset, PacketPointer, TmFrame,
-    TmFrameContent, TmFrameFields, TmMasterChannelConfig, TmPhysicalChannelConfig,
-    TmVirtualChannelConfig, VcFrameCount, encode,
+    DataFieldContent, DataFieldStatus, FshLen, McFrameCount, PacketOffset, PacketPointer,
+    PhysicalChannelConfig, TmFrame, TmFrameContent, TmFrameFields, TmMasterChannelConfig, VcConfig,
+    VcFrameCount, encode,
 };
 
 /// The longest TM Transfer Frame: 2 048 octets (131.0 §11.3, set by the 11-bit First Header
@@ -46,8 +46,8 @@ struct Frame {
 /// Header and an OCF if `extras`, and data from `seed`.
 fn frame(len: usize, extras: bool, seed: u32) -> Frame {
     let vcid = VcId::<3>::new(5).unwrap();
-    let pc = TmPhysicalChannelConfig::new(len, true).unwrap();
-    let mut vc = TmVirtualChannelConfig::new(vcid, DataFieldContent::Packets);
+    let pc = PhysicalChannelConfig::new(len, true).unwrap();
+    let mut vc = VcConfig::new(vcid, DataFieldContent::Packets);
     if extras {
         vc = vc.with_fsh(FshLen::new(4).unwrap()).with_ocf();
     }
@@ -80,17 +80,17 @@ fn frame(len: usize, extras: bool, seed: u32) -> Frame {
         encode(&mc, &fields, &content, octets.as_mut_slice()),
         Ok(len)
     );
-    assert!(TmFrame::decode(&octets, mc.pc()).is_ok());
-    assert!(TmFrame::decode_lenient(&octets, mc.pc()).is_ok());
+    assert!(TmFrame::decode(&octets, &mc.physical()).is_ok());
+    assert!(TmFrame::decode_lenient(&octets, &mc.physical()).is_ok());
     Frame { mc, octets }
 }
 
 /// Whether `bytes`, a valid frame with bit errors, is rejected with `CrcMismatch` (TM-005).
 fn rejected(f: &Frame, bytes: &[u8], mode: DecodeMode) -> bool {
-    let pc = f.mc.pc();
+    let pc = f.mc.physical();
     mode.dispatch(
-        || TmFrame::decode(bytes, pc),
-        || TmFrame::decode_lenient(bytes, pc),
+        || TmFrame::decode(bytes, &pc),
+        || TmFrame::decode_lenient(bytes, &pc),
     )
     .map_err(|e| e.kind())
         == Err(ErrorKind::CrcMismatch)

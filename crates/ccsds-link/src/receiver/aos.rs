@@ -1,7 +1,7 @@
 //! The `FrameReceiver` procedure for AOS frames (732.0 §4.3.3–§4.3.7; LNK-050…LNK-054, LNK-077;
 //! OI-70, OI-77, OI-78).
 
-use ccsds_aos::{AosFormat, AosFrame, AosPhysicalChannelConfig, BitstreamPointer, Bpdu};
+use ccsds_aos::{AosFormat, AosFrame, BitstreamPointer, Bpdu, PhysicalChannelConfig};
 use ccsds_core::{FrameFormat, Plain, Result};
 
 use super::{
@@ -15,20 +15,20 @@ const PRIMARY_HEADER_LEN: usize = AosFormat::PRIMARY_HEADER_LEN;
 /// The parameters of an AOS physical channel that the receiver needs (732.0 §5 Table 5-1).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct AosChannel {
-    physical: AosPhysicalChannelConfig,
+    physical: PhysicalChannelConfig,
 }
 
 impl AosChannel {
     /// The channel with an Insert Zone of `insert_zone_len` octets (0 for none) and a Frame
     /// Header Error Control if `fhec`.
     #[must_use]
-    pub const fn new(physical: AosPhysicalChannelConfig) -> Self {
+    pub const fn new(physical: PhysicalChannelConfig) -> Self {
         Self { physical }
     }
 
     /// The managed parameters of the physical channel.
     #[must_use]
-    pub const fn physical(&self) -> &AosPhysicalChannelConfig {
+    pub const fn physical(&self) -> &PhysicalChannelConfig {
         &self.physical
     }
 
@@ -112,11 +112,11 @@ pub(super) fn receive<const V: usize, B: ccsds_core::OutputBuffer + ?Sized>(
     channel: &AosChannel,
     plain: &Plain<AosFrame<'_>>,
 ) -> Result<()> {
-    let frame = plain.as_bytes();
+    let frame = plain.octets();
     // Route on the FHEC-corrected Primary Header produced by the codec (732.0 §4.3.7.2;
-    // LNK-050): `plain.as_bytes()` are the raw received octets before correction.
+    // LNK-050): `plain.octets()` are the raw received octets before correction.
     let header = plain.header();
-    let vc = header.vcid().get();
+    let vc = header.vc_id().get();
     let replay = header.replay_flag();
     let cycle = header.vc_frame_count_cycle();
     let oid = header.is_oid();

@@ -240,7 +240,7 @@ mod tm {
     use ccsds_tm::header::{
         FirstHeaderPointer, FshLen, McFrameCount, SegmentLengthId, TmPrimaryHeader, VcFrameCount,
     };
-    use ccsds_tm::{TmFrame, TmPhysicalChannelConfig};
+    use ccsds_tm::{PhysicalChannelConfig, TmFrame};
 
     use super::{Field, Header, encoded, flag, named, rejected};
 
@@ -393,7 +393,7 @@ mod tm {
     }
 
     pub fn secondary_id() -> Header {
-        let pc = TmPhysicalChannelConfig::new(16, false);
+        let pc = PhysicalChannelConfig::new(16, false);
         // A frame with the Secondary Header Flag, the Identification Field, one octet of
         // secondary header data, and the data field.
         let frame = |id: &[u8]| {
@@ -993,10 +993,10 @@ FECF; the Frame Length is set through the length of the data field",
 mod aos {
     //! The AOS Transfer Frame Primary Header (732.0 §4.1.2), in the edition of Issue 5.
 
-    use ccsds_aos::config::{AosEdition, AosVirtualChannelConfig, DataFieldContent};
+    use ccsds_aos::config::{AosEdition, DataFieldContent, VcConfig};
     use ccsds_aos::{
-        AosFrameContent, AosFrameFields, AosPhysicalChannelConfig, AosPrimaryHeader,
-        FrameCountCycle, PduHeader, VcFrameCount, encode,
+        AosFrameContent, AosFrameFields, AosPrimaryHeader, FrameCountCycle, PduHeader,
+        PhysicalChannelConfig, VcFrameCount, encode,
     };
     use ccsds_core::field;
     use ccsds_core::ids::{SpacecraftId, VcId};
@@ -1008,14 +1008,14 @@ mod aos {
     struct AnyChannel;
 
     impl ChannelLookup<SpacecraftId<10>, VcId<6>> for AnyChannel {
-        type Vc = AosVirtualChannelConfig;
+        type Vc = VcConfig;
 
         fn has_spacecraft(&self, _: SpacecraftId<10>) -> bool {
             true
         }
 
-        fn vc(&self, scid: SpacecraftId<10>, vcid: VcId<6>) -> Option<AosVirtualChannelConfig> {
-            AosVirtualChannelConfig::new(scid, vcid, DataFieldContent::VcaSdu).ok()
+        fn vc(&self, scid: SpacecraftId<10>, vcid: VcId<6>) -> Option<VcConfig> {
+            VcConfig::new(scid, vcid, DataFieldContent::VcaSdu).ok()
         }
     }
 
@@ -1033,8 +1033,8 @@ mod aos {
 
     const FRAME_LEN: usize = 16;
 
-    fn physical(fhec: bool) -> Option<AosPhysicalChannelConfig> {
-        AosPhysicalChannelConfig::new(FRAME_LEN, fhec, 0, false, AosEdition::Issue5).ok()
+    fn physical(fhec: bool) -> Option<PhysicalChannelConfig> {
+        PhysicalChannelConfig::new(FRAME_LEN, fhec, 0, false, AosEdition::Issue5).ok()
     }
 
     fn frame(p: P) -> Option<Vec<u8>> {

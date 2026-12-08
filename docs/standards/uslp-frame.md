@@ -108,7 +108,7 @@ The truncated frame has no Bypass/Sequence Control Flag, Reserve Spares, OCF, or
 
 ### 3.3 Writers
 
-`encode` and the two-phase `UslpFrameWriter` write a non-truncated frame, `encode_truncated` a truncated one, and `encode_oid` an OID frame (`encode_oid_galois` with the Galois form of the generator, which gives the same frame, CMN-022); each computes the Frame Length, the OCF Flag, the VCF Count Length (from the VC and the QoS of the Bypass/Sequence Control Flag), the TFDF Header, and the FECF, and takes the TFDZ, the Insert Zone, and the OCF as given (USLP-010, API-021). An OID frame's TFDZ comes from the caller's `OidGenerator`, its rule is `001`, its UPID "Only Idle Data", and its Last Valid Octet Pointer the last TFDZ octet (USLP-009). Security Headers and Trailers are written as zeros for the SDLS layer to fill (API-072). The writers check in this order and reject, with nothing written (API-022):
+`encode` and the two-phase `UslpFrameWriter` write a non-truncated frame, `encode_truncated` a truncated one, and `encode_oid` an OID frame (accepting either the Fibonacci or Galois form of `OidGenerator`, which give the same frame, CMN-022); each computes the Frame Length, the OCF Flag, the VCF Count Length (from the VC and the QoS of the Bypass/Sequence Control Flag), the TFDF Header, and the FECF, and takes the TFDZ, the Insert Zone, and the OCF as given (USLP-010, API-021). An OID frame's TFDZ comes from the caller's `OidGenerator`, its rule is `001`, its UPID "Only Idle Data", and its Last Valid Octet Pointer the last TFDZ octet (USLP-009). Security Headers and Trailers are written as zeros for the SDLS layer to fill (API-072). The writers check in this order and reject, with nothing written (API-022):
 
 | Condition | Error (field) |
 |---|---|
@@ -117,7 +117,7 @@ The truncated frame has no Bypass/Sequence Control Flag, Reserve Spares, OCF, or
 | `encode_oid`: MAP ID ≠ 0, or protocol control flags | `InvalidField` (`map_id`, `protocol_control_command_flag`) |
 | MAP ID not configured on the VC (not on VCID 63) | `UnknownChannel` (`map_id`) |
 | `encode_truncated` on a VC without a truncated frame length | `InvalidField` (`end_of_frame_primary_header_flag`) |
-| `encode` or `UslpPlan::begin` on a VC with a truncated frame length (OI-48) | `InvalidField` (`end_of_frame_primary_header_flag`) |
+| `encode` or `begin` on a VC with a truncated frame length (OI-48) | `InvalidField` (`end_of_frame_primary_header_flag`) |
 | a TFDZ Construction Rule of the other TFDZ type (USLP-016) | `InvalidField` (`tfdz_construction_rule`) |
 | a VCF Count that does not fit the VC's VCF Count Length for the QoS | `OutOfRange` (`vcf_count`) |
 | an OCF on a VC with `OcfUse::Absent`, or none on a VC with `Required` | `InvalidField` (`ocf_flag`) |
@@ -128,7 +128,7 @@ The truncated frame has no Bypass/Sequence Control Flag, Reserve Spares, OCF, or
 | a First Header or Last Valid Octet Pointer neither `0xFFFF` nor below the TFDZ length | `OutOfRange` (`fhp_lvo_pointer`) |
 | `out` shorter than the frame | `BufferTooSmall` |
 
-Until the writer's `protect` or `unsecured` (which fix the TFDZ length), the buffer holds a Primary Header whose TFVN is `1111`, which every decoder rejects with `UnsupportedVersion` and the delimiter treats as fill (API-023). `begin` stores the reserved frame length in the Frame Length field of that header. Only `encode`, `encode_oid`, and `encode_oid_galois` finish a frame without the SDLS step (they take the Security Header and Trailer as given, API-072); the writer's `taken_as_given` needs a proof that only the USLP writer module builds, so no other caller does (RS-023, API-073).
+Until the writer's `protect` or `unsecured` (which fix the TFDZ length), the buffer holds a Primary Header whose TFVN is `1111`, which every decoder rejects with `UnsupportedVersion` and the delimiter treats as fill (API-023). `begin` stores the reserved frame length in the Frame Length field of that header. Only `encode` and `encode_oid` finish a frame without the SDLS step (they take the Security Header and Trailer as given, API-072); the writer's `taken_as_given` needs a proof that only the USLP writer module builds, so no other caller does (RS-023, API-073).
 
 ## 4. Anomaly flags (lenient mode)
 

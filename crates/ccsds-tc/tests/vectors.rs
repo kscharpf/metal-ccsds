@@ -15,8 +15,8 @@ use ccsds_core::{AnomalySet, DecodeMode, Error, FieldId};
 use ccsds_tc::{
     Clcw, ClcwStatus, ControlCommand, CopInEffect, Delimited, FarmBCounter, FrameData,
     FrameDelimiter, FrameFields, FrameType, MapConfig, PhysicalChannelConfig, SegmentHeader,
-    SegmentHeaderUse, SequenceFlags, TcAnomaly, TcFrame, TcMapId, TcPlan, TcSpacecraftId, TcVcId,
-    VcConfig, VcTable, check_frame, encode,
+    SegmentHeaderUse, SequenceFlags, TcAnomaly, TcFrame, TcMapId, TcSpacecraftId, TcVcId, VcConfig,
+    VcTable, begin, check_frame, encode,
 };
 use ccsds_testkit::{CodecCase, Mode, Outcome, hex, run_codec_file};
 use serde_json::{Map, Value, json};
@@ -170,7 +170,7 @@ fn encode_fdu(
     let n = encode(channels, frame_fields, fdu, out)?;
     // The two-phase writer must produce the same octets (API-020).
     let mut two = vec![0_u8; n];
-    let mut w = TcPlan::begin(
+    let mut w = begin(
         two.as_mut_slice(),
         channels,
         frame_fields,

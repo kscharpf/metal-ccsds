@@ -5,8 +5,7 @@ use ccsds_core::FrameFormat;
 use ccsds_core::Plain;
 use ccsds_core::{Error, ErrorKind, Result, field};
 use ccsds_tm::{
-    DataFieldContent, FirstHeaderPointer, TmFormat, TmFrame, TmPhysicalChannelConfig,
-    TmVirtualChannelConfig,
+    DataFieldContent, FirstHeaderPointer, PhysicalChannelConfig, TmFormat, TmFrame, VcConfig,
 };
 
 use super::{
@@ -41,7 +40,7 @@ mod layout {
 /// Secondary Header are delivered (132.0 §3.5–3.9; LNK-053).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct TmChannel {
-    physical: TmPhysicalChannelConfig,
+    physical: PhysicalChannelConfig,
     ocf: DeliveryService,
     fsh: DeliveryService,
 }
@@ -51,7 +50,7 @@ impl TmChannel {
     /// Secondary Header by `fsh`.
     #[must_use]
     pub const fn new(
-        physical: TmPhysicalChannelConfig,
+        physical: PhysicalChannelConfig,
         ocf: DeliveryService,
         fsh: DeliveryService,
     ) -> Self {
@@ -60,7 +59,7 @@ impl TmChannel {
 
     /// The managed parameters of the physical channel.
     #[must_use]
-    pub const fn physical(&self) -> &TmPhysicalChannelConfig {
+    pub const fn physical(&self) -> &PhysicalChannelConfig {
         &self.physical
     }
 
@@ -99,7 +98,7 @@ pub enum TmContent {
 /// (132.0 §4.1.2.4.3, §4.1.2.7.2.3), so a frame that differs is refused.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct TmVc {
-    config: TmVirtualChannelConfig,
+    config: VcConfig,
     served: bool,
 }
 
@@ -107,13 +106,13 @@ impl TmVc {
     /// The VC of the configuration `config`, which the receiver serves if `served`: with
     /// `served` false it does not provide the VC's service, and its frames are `NotServed`.
     #[must_use]
-    pub const fn new(config: TmVirtualChannelConfig, served: bool) -> Self {
+    pub const fn new(config: VcConfig, served: bool) -> Self {
         Self { config, served }
     }
 
     /// The codec's configuration of the VC.
     #[must_use]
-    pub const fn config(&self) -> &TmVirtualChannelConfig {
+    pub const fn config(&self) -> &VcConfig {
         &self.config
     }
 
@@ -166,7 +165,7 @@ pub(super) const fn fits(frame_len: usize, channel: &TmChannel, vc: Option<&TmVc
 }
 
 pub(super) const fn agrees(vc: u8, params: &TmVc) -> bool {
-    params.config.vcid().get() == vc
+    params.config.vc_id().get() == vc
 }
 
 pub(super) fn receive<const V: usize, B: ccsds_core::OutputBuffer + ?Sized>(
@@ -174,7 +173,7 @@ pub(super) fn receive<const V: usize, B: ccsds_core::OutputBuffer + ?Sized>(
     channel: &TmChannel,
     plain: &Plain<TmFrame<'_>>,
 ) -> Result<()> {
-    let frame = plain.as_bytes();
+    let frame = plain.octets();
     let h = header::<{ PRIMARY_HEADER_LEN + 1 }>(frame)?;
     let vc = layout::Vcid::get_u8(&h);
     let ocf_flag = layout::OcfFlag::flag(&h);

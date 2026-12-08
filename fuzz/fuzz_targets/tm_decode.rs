@@ -10,16 +10,15 @@ use ccsds_core::ids::{SpacecraftId, VcId};
 use ccsds_core::security::SecurityLayout;
 use ccsds_core::{Check, ErrorKind};
 use ccsds_tm::{
-    DataFieldContent, DataFieldStatus, FshLen, PacketPointer, TmFrame, TmFrameContent,
-    TmFrameFields, TmMasterChannelConfig, TmPhysicalChannelConfig, TmVirtualChannelConfig,
-    UncheckedTmFrame, encode,
+    DataFieldContent, DataFieldStatus, FshLen, PacketPointer, PhysicalChannelConfig, TmFrame,
+    TmFrameContent, TmFrameFields, TmMasterChannelConfig, UncheckedTmFrame, VcConfig, encode,
 };
 use libfuzzer_sys::arbitrary::{Result, Unstructured};
 use libfuzzer_sys::fuzz_target;
 
 /// A master channel drawn from the input; `None` if the input's choices are rejected.
 fn master_channel(u: &mut Unstructured<'_>) -> Result<Option<TmMasterChannelConfig>> {
-    let Ok(pc) = TmPhysicalChannelConfig::new(u.int_in_range(0..=300)?, u.arbitrary()?) else {
+    let Ok(pc) = PhysicalChannelConfig::new(u.int_in_range(0..=300)?, u.arbitrary()?) else {
         return Ok(None);
     };
     let scid = SpacecraftId::new(u.int_in_range(0..=1023)?).unwrap();
@@ -37,8 +36,7 @@ fn master_channel(u: &mut Unstructured<'_>) -> Result<Option<TmMasterChannelConf
         } else {
             DataFieldContent::Packets
         };
-        let mut vc =
-            TmVirtualChannelConfig::new(VcId::new(u.int_in_range(0..=7)?).unwrap(), content);
+        let mut vc = VcConfig::new(VcId::new(u.int_in_range(0..=7)?).unwrap(), content);
         if let Some(len) = fsh(u)? {
             vc = vc.with_fsh(len);
         }
@@ -57,7 +55,7 @@ fn run(u: &mut Unstructured<'_>) -> Result<()> {
     let Some(mc) = master_channel(u)? else {
         return Ok(());
     };
-    let pc = mc.pc();
+    let pc = &mc.physical();
     let len = if u.ratio(7, 8)? {
         pc.frame_len()
     } else {
@@ -103,7 +101,7 @@ fn run(u: &mut Unstructured<'_>) -> Result<()> {
         && let Ok(f) = f.check(&mc)
     {
         let fields = TmFrameFields::new(
-            f.vcid(),
+            f.vc_id(),
             f.mc_frame_count(),
             f.vc_frame_count(),
             f.data_field_status(),

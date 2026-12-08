@@ -12,8 +12,8 @@ use ccsds_core::{Anomaly, AnomalySet, DecodeMode, Error, ErrorKind};
 use ccsds_tc::{
     Clcw, ClcwStatus, ControlCommand, CopInEffect, Delimited, FarmBCounter, FrameData,
     FrameDelimiter, FrameFields, FrameType, MapConfig, PhysicalChannelConfig, Reason,
-    SegmentHeader, SegmentHeaderUse, SequenceFlags, TcAnomaly, TcFrame, TcMapId, TcPlan,
-    TcSpacecraftId, TcVcId, VcConfig, VcTable, check_frame, encode, next_frame,
+    SegmentHeader, SegmentHeaderUse, SequenceFlags, TcAnomaly, TcFrame, TcMapId, TcSpacecraftId,
+    TcVcId, VcConfig, VcTable, begin, check_frame, encode, next_frame,
 };
 
 use crate::exercise::Tally;
@@ -175,7 +175,7 @@ fn frame_group(t: &mut Tally) {
         vcid: f.vc_id,
         map_id: None,
     });
-    match seg.map(|f| TcPlan::begin(&mut out, &table, f, sh, bb(4))) {
+    match seg.map(|f| begin(&mut out, &table, f, sh, bb(4))) {
         Some(Ok(mut w)) => {
             w.security_header_mut().fill(0xA5);
             w.security_trailer_mut().fill(0x5A);
@@ -199,7 +199,7 @@ fn frame_group(t: &mut Tally) {
     }));
     // Without `protect`, a channel with SDLS is not finished.
     t.check(
-        seg.map(|f| TcPlan::begin(&mut out, &table, f, sh, bb(4)))
+        seg.map(|f| begin(&mut out, &table, f, sh, bb(4)))
             .is_some_and(|w| {
                 w.and_then(|w| w.unsecured(bb(2)))
                     .is_err_and(|e| e.kind() == ErrorKind::InvalidField)
@@ -450,7 +450,7 @@ fn encode_case(case: &Case, o: &mut Out, scratch: &mut Scratch) -> Run {
         let n = encode(&channels, fields, fdu, bb(&mut *out))?;
         // The two-phase writer must produce the same octets (API-020).
         let two = fresh(&mut scratch.b, n)?;
-        let mut w = TcPlan::begin(two, &channels, fields, segment, user.len())?;
+        let mut w = begin(two, &channels, fields, segment, user.len())?;
         if !crate::vectors::copy(w.data_mut(), user) {
             return Err(Fail::Vector);
         }

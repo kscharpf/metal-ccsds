@@ -1,13 +1,13 @@
 //! Encoders: one-shot [`encode`] and the two-phase [`TmFrameWriter`].
 //!
-//! The writer has a finishing typestate and writes OID frames ([`TmPlan::begin_oid`]) (132.0-B-3 §4.1, §4.1.4.6, §6.3; TM-009,
+//! The writer has a finishing typestate and writes OID frames ([`begin_oid`]) (132.0-B-3 §4.1, §4.1.4.6, §6.3; TM-009,
 //! TM-010, API-020…API-023, API-072, API-074, RS-023, GEN-014, GEN-042, GEN-052).
 
 use ccsds_core::finishing::Unprotected;
 use ccsds_core::ids::VcId;
 use ccsds_core::layout::FrameLayout;
 use ccsds_core::ocf::Ocf;
-use ccsds_core::oid::{OidGenerator, OidGeneratorGalois};
+use ccsds_core::oid::OidGenerator;
 use ccsds_core::writer::{FinishPlan, Fixed, FramePlan, FrameWriter};
 use ccsds_core::{Error, ErrorKind, Result};
 
@@ -52,8 +52,7 @@ impl TmFrameFields {
     }
 
     /// The fields of an Only Idle Data frame of `vcid`: First Header Pointer `0x7FE`, for
-    /// [`TmPlan::begin_oid`], [`encode_oid`], and [`encode_oid_galois`] (132.0 §4.1.4.6;
-    /// TM-010).
+    /// [`begin_oid`] and [`encode_oid`] (132.0 §4.1.4.6; TM-010).
     #[must_use]
     pub const fn oid(
         vcid: VcId<3>,
@@ -173,7 +172,7 @@ impl Plan {
         let fsh = mc.fsh_of(vc);
         Ok(Self {
             header: TmPrimaryHeader {
-                scid: mc.scid(),
+                scid: mc.spacecraft_id(),
                 vcid: fields.vcid,
                 ocf_flag: mc.ocf_of(vc),
                 mc_frame_count: fields.mc_frame_count,
@@ -205,19 +204,18 @@ fn write_at(buf: &mut [u8], at: usize, src: &[u8]) {
 /// ```compile_fail
 /// let _ = ccsds_tm::writer::TmOneShot(());
 /// ```
+#[doc(hidden)]
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct TmOneShot(());
 
 /// The plan of a TM frame for [`FrameWriter`] (132.0 §4.1, §4.1.6.2; TM-009).
 ///
-/// Fixed-length, with no step of its own before the FECF. Its associated functions start the
-/// writer.
+/// Fixed-length, with no step of its own before the FECF.
+#[doc(hidden)]
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct TmPlan;
 
-impl FramePlan for TmPlan {
-    const SECONDARY_ID_LEN: usize = 1;
-}
+impl FramePlan for TmPlan {}
 
 impl FinishPlan for TmPlan {
     type OneShot = TmOneShot;
@@ -225,7 +223,7 @@ impl FinishPlan for TmPlan {
 
 /// Two-phase frame writer (132.0 §4.1; TM-009, API-020…API-023, API-072, API-074, RS-023).
 ///
-/// [`TmPlan::begin`] writes the Primary Header and the Secondary Header Identification
+/// [`begin`] writes the Primary Header and the Secondary Header Identification
 /// Field and returns the writer [`Unprotected`]; the caller fills the other fields in place and
 /// applies SDLS with `protect`, or `unsecured` without it, which gives the writer [`Protected`](ccsds_core::finishing::Protected);
 /// `finalize` computes the FECF last and gives it [`Finalized`](ccsds_core::finishing::Finalized), the only state that exposes the
@@ -264,57 +262,62 @@ impl FinishPlan for TmPlan {
 /// ```
 pub type TmFrameWriter<'b, S = Unprotected> = FrameWriter<'b, Fixed, TmPlan, S>;
 
-impl TmPlan {
-    /// Starts a frame of `fields.vcid` in the first frame-length octets of `out` (TM-009).
-    ///
-    /// # Errors
-    /// On error `out` is unchanged (API-022, GEN-042):
-    /// - `UnknownChannel` (`vc_id`) if the VC is not configured;
-    /// - `InvalidField` (`sync_flag`) if `fields.status` does not match the VC's data field
-    ///   content (132.0 §4.1.2.7.3.3, §4.1.4.4);
-    /// - `OutOfRange` (`first_header_pointer`) for a packet offset outside the data field, with
-    ///   the largest valid offset (132.0 §4.1.2.7.6.3);
-    /// - `InvalidField` (`vc_id`) for `Packets(OnlyIdleData)`, an Only Idle Data frame, on a VC
-    ///   that uses SDLS (132.0 §6.4.6.2; TM-010);
-    /// - `BufferTooSmall` (`needed` = frame length) if `out` is shorter than a frame.
-    pub fn begin<'b>(
-        out: &'b mut [u8],
-        mc: &TmMasterChannelConfig,
-        fields: &TmFrameFields,
-    ) -> Result<TmFrameWriter<'b>> {
-        let plan = Plan::new(mc, fields)?;
-        start(out, plan)
-    }
+/// The TM Secondary Header Data Field of `writer`, after the 1-octet Identification Field that
+/// [`begin`] writes; empty when the frame has no Secondary Header (132.0 §4.1.3.3; CMN-040).
+pub fn secondary_data_mut<'a>(writer: &'a mut TmFrameWriter<'_>) -> &'a mut [u8] {
+    writer.secondary_mut().get_mut(1..).unwrap_or_default()
+}
 
-    /// Starts an Only Idle Data frame of `fields`, built by [`TmFrameFields::oid`]: First Header
-    /// Pointer `0x7FE` and the data field filled with the next octets of `oid` (132.0 §4.1.4.6;
-    /// TM-010, CMN-020, CMN-021). The Secondary Header and OCF may still be filled with valid
-    /// data (132.0 §4.1.4.6.3 note 1).
-    ///
-    /// # Errors
-    /// First, `InvalidField` if `fields` are not those of [`TmFrameFields::oid`]: (`sync_flag`)
-    /// for the status of a `VCA_SDU`, (`first_header_pointer`) for another packet pointer than
-    /// Only Idle Data (TM-010). Then as for [`begin`](Self::begin), which names these in this
-    /// order: `InvalidField` (`sync_flag`) if the VC carries `VCA_SDUs`, since an OID frame uses
-    /// a VC that transfers Packets (132.0 §4.1.4.6.3); `InvalidField` (`vc_id`) if the VC uses
-    /// SDLS, a nonzero Security Header or Trailer length, since the multiplexing function that
-    /// creates an OID frame sets a VCID that does not use SDLS (132.0 §6.4.6.2; TM-010). On error
-    /// neither `out` nor `oid` is changed (GEN-042).
-    ///
-    /// The Idle Data cannot be checked on decode: it depends on where `oid` stands in the
-    /// sequence, which a stateless decoder does not know (CMN-021), and receivers discard it
-    /// (132.0 §4.1.4.6.2).
-    pub fn begin_oid<'b>(
-        out: &'b mut [u8],
-        mc: &TmMasterChannelConfig,
-        fields: &TmFrameFields,
-        oid: &mut OidGenerator,
-    ) -> Result<TmFrameWriter<'b>> {
-        let plan = Plan::oid(mc, fields)?;
-        let mut writer = start(out, plan)?;
-        oid.fill(writer.data_field_mut());
-        Ok(writer)
-    }
+/// Starts a frame of `fields.vcid` in the first frame-length octets of `out` (TM-009).
+///
+/// # Errors
+/// On error `out` is unchanged (API-022, GEN-042):
+/// - `UnknownChannel` (`vc_id`) if the VC is not configured;
+/// - `InvalidField` (`sync_flag`) if `fields.status` does not match the VC's data field
+///   content (132.0 §4.1.2.7.3.3, §4.1.4.4);
+/// - `OutOfRange` (`first_header_pointer`) for a packet offset outside the data field, with
+///   the largest valid offset (132.0 §4.1.2.7.6.3);
+/// - `InvalidField` (`vc_id`) for `Packets(OnlyIdleData)`, an Only Idle Data frame, on a VC
+///   that uses SDLS (132.0 §6.4.6.2; TM-010);
+/// - `BufferTooSmall` (`needed` = frame length) if `out` is shorter than a frame.
+pub fn begin<'b>(
+    out: &'b mut [u8],
+    mc: &TmMasterChannelConfig,
+    fields: &TmFrameFields,
+) -> Result<TmFrameWriter<'b>> {
+    let plan = Plan::new(mc, fields)?;
+    start(out, plan)
+}
+
+/// Starts an Only Idle Data frame of `fields`, built by [`TmFrameFields::oid`] (132.0 §4.1.4.6;
+/// TM-010, CMN-020, CMN-021).
+///
+/// Writes First Header Pointer `0x7FE` and fills the data field with the next octets of `oid`.
+/// The Secondary Header and OCF may still be filled with valid data (132.0 §4.1.4.6.3 note 1).
+///
+/// # Errors
+/// First, `InvalidField` if `fields` are not those of [`TmFrameFields::oid`]: (`sync_flag`)
+/// for the status of a `VCA_SDU`, (`first_header_pointer`) for another packet pointer than
+/// Only Idle Data (TM-010). Then as for [`begin`], which names these in this
+/// order: `InvalidField` (`sync_flag`) if the VC carries `VCA_SDUs`, since an OID frame uses
+/// a VC that transfers Packets (132.0 §4.1.4.6.3); `InvalidField` (`vc_id`) if the VC uses
+/// SDLS, a nonzero Security Header or Trailer length, since the multiplexing function that
+/// creates an OID frame sets a VCID that does not use SDLS (132.0 §6.4.6.2; TM-010). On error
+/// neither `out` nor `oid` is changed (GEN-042).
+///
+/// The Idle Data cannot be checked on decode: it depends on where `oid` stands in the
+/// sequence, which a stateless decoder does not know (CMN-021), and receivers discard it
+/// (132.0 §4.1.4.6.2).
+pub fn begin_oid<'b>(
+    out: &'b mut [u8],
+    mc: &TmMasterChannelConfig,
+    fields: &TmFrameFields,
+    oid: &mut OidGenerator,
+) -> Result<TmFrameWriter<'b>> {
+    let plan = Plan::oid(mc, fields)?;
+    let mut writer = start(out, plan)?;
+    oid.fill(writer.data_field_mut());
+    Ok(writer)
 }
 
 /// Takes up the frame of a checked plan in `out`: zero-fills it and writes the Primary Header and
@@ -357,7 +360,7 @@ fn finish_start<'b>(
 /// from the configuration (API-021).
 ///
 /// # Errors
-/// On error `out` is unchanged (API-022). The errors of [`TmPlan::begin`], checked
+/// On error `out` is unchanged (API-022). The errors of [`begin`], checked
 /// first, and then:
 /// - `LengthMismatch` (`fsh_len`, `security_header_len`, `frame_data_field`, or
 ///   `security_trailer_len`) for a field of `content` whose length is not the configured one,
@@ -424,7 +427,7 @@ fn encode_inner<B: ccsds_core::OutputBuffer + ?Sized>(
     let mut writer = start_buf(out, plan)?;
     // Each field has the length checked above, so it fills its range exactly.
     write_at(
-        writer.secondary_data_mut(),
+        secondary_data_mut(&mut writer),
         0,
         content.secondary_header_data,
     );
@@ -444,12 +447,12 @@ fn encode_inner<B: ccsds_core::OutputBuffer + ?Sized>(
 ///
 /// The data field is filled with the next octets of `oid`.
 ///
-/// The frame is that of [`TmPlan::begin_oid`] with `secondary_header_data` in the
+/// The frame is that of [`begin_oid`] with `secondary_header_data` in the
 /// Secondary Header Data Field, empty without a Secondary Header, and `ocf` as the OCF, present
 /// exactly when the VC carries one (132.0 §4.1.4.6.3 note 1).
 ///
 /// # Errors
-/// The errors of [`TmPlan::begin_oid`], checked first, and then `LengthMismatch`
+/// The errors of [`begin_oid`], checked first, and then `LengthMismatch`
 /// (`fsh_len`) for a `secondary_header_data` of another length than the configured one, and
 /// `InvalidField` (`ocf_flag`) for an OCF given where none is configured, or missing where one
 /// is. On error neither `out` nor `oid` is changed (GEN-042).
@@ -461,55 +464,7 @@ pub fn encode_oid(
     oid: &mut OidGenerator,
     out: &mut (impl ccsds_core::OutputBuffer + ?Sized),
 ) -> Result<usize> {
-    oid_frame(
-        mc,
-        fields,
-        secondary_header_data,
-        ocf,
-        out.as_target(),
-        OidSource::Fibonacci(oid),
-    )
-}
-
-/// Encodes an Only Idle Data frame as [`encode_oid`] does, with the OID generator in its Galois
-/// form (132.0 §4.1.4.6; TM-010, CMN-022).
-///
-/// The two forms give the same sequence, so the frames are the same. For a caller that keeps
-/// the Galois form, such as the C ABI's `ccsds_tm_encode_oid` with a generator initialized as
-/// `CCSDS_OID_GALOIS`.
-///
-/// # Errors
-/// As for [`encode_oid`]. On error neither `out` nor `oid` is changed (GEN-042).
-pub fn encode_oid_galois(
-    mc: &TmMasterChannelConfig,
-    fields: &TmFrameFields,
-    secondary_header_data: &[u8],
-    ocf: Option<Ocf>,
-    oid: &mut OidGeneratorGalois,
-    out: &mut (impl ccsds_core::OutputBuffer + ?Sized),
-) -> Result<usize> {
-    oid_frame(
-        mc,
-        fields,
-        secondary_header_data,
-        ocf,
-        out.as_target(),
-        OidSource::Galois(oid),
-    )
-}
-
-enum OidSource<'a> {
-    Fibonacci(&'a mut OidGenerator),
-    Galois(&'a mut OidGeneratorGalois),
-}
-
-impl OidSource<'_> {
-    fn fill(self, dst: &mut [u8]) {
-        match self {
-            Self::Fibonacci(oid) => oid.fill(dst),
-            Self::Galois(oid) => oid.fill(dst),
-        }
-    }
+    oid_frame(mc, fields, secondary_header_data, ocf, out.as_target(), oid)
 }
 
 /// The OID frame of [`encode_oid`], its data field filled by `oid` once every check has
@@ -520,7 +475,7 @@ fn oid_frame<B: ccsds_core::OutputBuffer + ?Sized>(
     secondary_header_data: &[u8],
     ocf: Option<Ocf>,
     out: &mut B,
-    oid: OidSource<'_>,
+    oid: &mut OidGenerator,
 ) -> Result<usize> {
     let plan = Plan::oid(mc, fields)?;
     let expected = plan.layout.secondary().len().saturating_sub(1);
@@ -542,7 +497,7 @@ fn oid_frame<B: ccsds_core::OutputBuffer + ?Sized>(
     }
     let mut writer = start_buf(out, plan)?;
     // Each field has the length checked above, so it fills its range exactly.
-    write_at(writer.secondary_data_mut(), 0, secondary_header_data);
+    write_at(secondary_data_mut(&mut writer), 0, secondary_header_data);
     if let Some(ocf) = ocf {
         write_at(writer.ocf_mut(), 0, &ocf.to_octets());
     }
@@ -559,10 +514,10 @@ mod tests {
 
     use ccsds_core::Check;
 
-    use super::{TmFrameContent, TmFrameFields, TmPlan, encode, encode_oid, encode_oid_galois};
-    use crate::config::{
-        DataFieldContent, TmMasterChannelConfig, TmPhysicalChannelConfig, TmVirtualChannelConfig,
+    use super::{
+        TmFrameContent, TmFrameFields, begin, begin_oid, encode, encode_oid, secondary_data_mut,
     };
+    use crate::config::{DataFieldContent, PhysicalChannelConfig, TmMasterChannelConfig, VcConfig};
     use crate::field;
     use crate::header::tests::starts_at;
     use crate::header::{
@@ -573,7 +528,7 @@ mod tests {
     use ccsds_core::crc::syndrome;
     use ccsds_core::ids::{SpacecraftId, VcId};
     use ccsds_core::ocf::Ocf;
-    use ccsds_core::oid::{OidGenerator, OidGeneratorGalois};
+    use ccsds_core::oid::OidGenerator;
     use ccsds_core::security::SecurityLayout;
     use ccsds_core::security::{
         FrameCtx, HookLayout, NoSecurity, PreFilledSecurity, SecuredFields, SecurityHook,
@@ -599,22 +554,18 @@ mod tests {
     /// 32-octet frames with FECF; MC 0x0AB with an `MC_OCF`; VC 0 packets with a 4-octet `VC_FSH` and
     /// SDLS 2/1, VC 1 `VCA_SDUs`.
     fn mc() -> TmMasterChannelConfig {
-        let pc = TmPhysicalChannelConfig::new(32, true).unwrap();
+        let pc = PhysicalChannelConfig::new(32, true).unwrap();
         TmMasterChannelConfig::new(pc, SpacecraftId::new(0x0AB).unwrap(), None, true)
             .with_vc(
-                TmVirtualChannelConfig::new(vcid(0), DataFieldContent::Packets)
+                VcConfig::new(vcid(0), DataFieldContent::Packets)
                     .with_fsh(FshLen::new(4).unwrap())
                     .with_security(SecurityLayout::new(2, 1).unwrap()),
             )
             .unwrap()
-            .with_vc(TmVirtualChannelConfig::new(
-                vcid(1),
-                DataFieldContent::VcaSdu,
-            ))
+            .with_vc(VcConfig::new(vcid(1), DataFieldContent::VcaSdu))
             .unwrap()
             .with_vc(
-                TmVirtualChannelConfig::new(vcid(5), DataFieldContent::Packets)
-                    .with_fsh(FshLen::new(4).unwrap()),
+                VcConfig::new(vcid(5), DataFieldContent::Packets).with_fsh(FshLen::new(4).unwrap()),
             )
             .unwrap()
     }
@@ -638,12 +589,12 @@ mod tests {
                 first_header_pointer: FirstHeaderPointer::NO_PACKET_START,
             },
         );
-        let mut w = TmPlan::begin(&mut out, &mc, &sdu).unwrap();
+        let mut w = begin(&mut out, &mc, &sdu).unwrap();
         assert_eq!(w.layout().secondary().len(), 0);
-        assert_eq!(w.secondary_data_mut().len(), 0);
-        let mut w = TmPlan::begin(&mut out, &mc, &packets(5, starts_at(0))).unwrap();
+        assert_eq!(secondary_data_mut(&mut w).len(), 0);
+        let mut w = begin(&mut out, &mc, &packets(5, starts_at(0))).unwrap();
         assert_eq!(w.layout().secondary().len(), 4);
-        assert_eq!(w.secondary_data_mut().len(), 3);
+        assert_eq!(secondary_data_mut(&mut w).len(), 3);
     }
 
     #[test]
@@ -651,9 +602,9 @@ mod tests {
         // req: TM-009, API-020, API-021, API-072, GEN-014
         let mc = mc();
         let mut out = [0xEE_u8; 40];
-        let mut w = TmPlan::begin(&mut out, &mc, &packets(0, starts_at(3))).unwrap();
+        let mut w = begin(&mut out, &mc, &packets(0, starts_at(3))).unwrap();
         assert_eq!(w.layout().frame_len(), 32);
-        w.secondary_data_mut().copy_from_slice(&[1, 2, 3]);
+        secondary_data_mut(&mut w).copy_from_slice(&[1, 2, 3]);
         w.security_header_mut().copy_from_slice(&[0xA5, 0xA5]);
         assert_eq!(w.data_field_mut().len(), 32 - 6 - 4 - 2 - 1 - 4 - 2);
         w.data_field_mut().fill(0xD0);
@@ -670,7 +621,7 @@ mod tests {
         assert_eq!(syndrome(&out[..32]).get(), 0);
         // SCID 0x0AB, VC 0, OCF 1; FSH 1, sync 0, POF 0, SLID 11, FHP 3; FSH ID 0x03.
         assert_eq!(out[..7], [0x0A, 0xB1, 7, 9, 0x98, 0x03, 0x03]);
-        let pc = *mc.pc();
+        let pc = mc.physical();
         let f = TmFrame::decode_with(&out[..32], &pc, &mc).unwrap();
         assert_eq!(f.secondary_header_data(), Some(&[1, 2, 3][..]));
         assert_eq!(f.security_header(), &[0xA5, 0xA5]);
@@ -752,7 +703,7 @@ mod tests {
             vcid: vcid(0),
         };
         let mut out = [0xEE_u8; 32];
-        let w = TmPlan::begin(&mut out, &mc, &packets(0, starts_at(3))).unwrap();
+        let w = begin(&mut out, &mc, &packets(0, starts_at(3))).unwrap();
         let e = w.protect(&mut NoSecurity, &ctx).unwrap_err();
         assert_eq!(
             (e.kind(), e.field()),
@@ -769,7 +720,7 @@ mod tests {
             vcid: vcid(0),
         };
         let mut out = [0xEE_u8; 32];
-        let w = TmPlan::begin(&mut out, &mc, &packets(0, starts_at(3))).unwrap();
+        let w = begin(&mut out, &mc, &packets(0, starts_at(3))).unwrap();
         let e = w.protect(&mut Refuse, &ctx).unwrap_err();
         assert_eq!(e.kind(), ErrorKind::Security);
     }
@@ -783,14 +734,14 @@ mod tests {
             vcid: vcid(0),
         };
         let mut out = [0xEE_u8; 32];
-        let w = TmPlan::begin(&mut out, &mc, &packets(0, starts_at(3))).unwrap();
+        let w = begin(&mut out, &mc, &packets(0, starts_at(3))).unwrap();
         let octets = w
             .protect(&mut OrderHook, &ctx)
             .unwrap()
             .finalize()
             .into_octets();
         assert_eq!(syndrome(octets).get(), 0);
-        let f = TmFrame::decode_with(octets, mc.pc(), &mc).unwrap();
+        let f = TmFrame::decode_with(octets, &mc.physical(), &mc).unwrap();
         assert_eq!(
             (f.security_header(), f.security_trailer()),
             (&[0xA5; 2][..], &[0x5A][..])
@@ -802,7 +753,7 @@ mod tests {
         // req: RS-023, API-070
         let mc = mc();
         let mut out = [0xEE_u8; 32];
-        let w = TmPlan::begin(&mut out, &mc, &packets(0, starts_at(3))).unwrap();
+        let w = begin(&mut out, &mc, &packets(0, starts_at(3))).unwrap();
         let e = w.unsecured().unwrap_err();
         assert_eq!(
             (e.kind(), e.field()),
@@ -815,7 +766,7 @@ mod tests {
         // req: API-023
         let mc = mc();
         let mut out = [0xEE_u8; 32];
-        TmPlan::begin(&mut out, &mc, &packets(0, PacketPointer::NoPacketStart)).unwrap();
+        begin(&mut out, &mc, &packets(0, PacketPointer::NoPacketStart)).unwrap();
         assert_eq!(out[..7], [0x0A, 0xB1, 7, 9, 0x9F, 0xFF, 0x03]);
         assert!(out[7..].iter().all(|&b| b == 0));
     }
@@ -826,7 +777,7 @@ mod tests {
         let mc = mc();
         let mut out = [0xEE_u8; 32];
         let check = |out: &mut [u8], fields: &TmFrameFields, kind, field| {
-            let e = TmPlan::begin(out, &mc, fields).unwrap_err();
+            let e = begin(out, &mc, fields).unwrap_err();
             assert_eq!((e.kind(), e.field()), (kind, field));
             assert!(out.iter().all(|&b| b == 0xEE));
             e
@@ -880,26 +831,23 @@ mod tests {
                 found: 13
             }
         );
-        let e = TmPlan::begin(&mut out[..31], &mc, &packets(0, starts_at(12))).unwrap_err();
+        let e = begin(&mut out[..31], &mc, &packets(0, starts_at(12))).unwrap_err();
         assert_eq!(
             (e.kind(), e.detail()),
             (ErrorKind::BufferTooSmall, ErrorDetail::Needed(32))
         );
-        assert!(TmPlan::begin(&mut out, &mc, &packets(0, starts_at(12))).is_ok());
+        assert!(begin(&mut out, &mc, &packets(0, starts_at(12))).is_ok());
     }
 
     #[test]
     fn offsets_stop_below_the_reserved_pointer_values() {
         // req: TM-009, TM-008
-        let pc = TmPhysicalChannelConfig::new(2100, false).unwrap();
+        let pc = PhysicalChannelConfig::new(2100, false).unwrap();
         let mc = TmMasterChannelConfig::new(pc, SpacecraftId::new(1).unwrap(), None, false)
-            .with_vc(TmVirtualChannelConfig::new(
-                vcid(0),
-                DataFieldContent::Packets,
-            ))
+            .with_vc(VcConfig::new(vcid(0), DataFieldContent::Packets))
             .unwrap();
         let mut out = vec![0; 2100];
-        assert!(TmPlan::begin(&mut out, &mc, &packets(0, starts_at(0x7FD))).is_ok());
+        assert!(begin(&mut out, &mc, &packets(0, starts_at(0x7FD))).is_ok());
         // 0x7FE is no offset: the type rejects it where it is parsed (RS-020).
         let e = crate::header::PacketOffset::try_from(0x7FE).unwrap_err();
         assert_eq!(
@@ -944,7 +892,7 @@ mod tests {
         // SCID 0x0AB, VC 1, OCF 1; FSH 0, sync 1, POF 1, SLID 10, FHP 0x123.
         assert_eq!(out[..6], [0x0A, 0xB3, 0xFF, 0x80, 0x71, 0x23]);
         assert_eq!(out[26..30], [0x80, 1, 2, 3]);
-        let f = TmFrame::decode(&out, mc.pc()).unwrap();
+        let f = TmFrame::decode(&out, &mc.physical()).unwrap();
         assert_eq!(f.data_field_status(), fields.status);
         assert_eq!(f.data_field(), &data);
     }
@@ -1040,22 +988,18 @@ mod tests {
     #[test]
     fn set_ocf_without_an_ocf() {
         // req: TM-009
-        let pc = TmPhysicalChannelConfig::new(16, false).unwrap();
+        let pc = PhysicalChannelConfig::new(16, false).unwrap();
         let mc = TmMasterChannelConfig::new(pc, SpacecraftId::new(1).unwrap(), None, false)
-            .with_vc(TmVirtualChannelConfig::new(
-                vcid(0),
-                DataFieldContent::Packets,
-            ))
+            .with_vc(VcConfig::new(vcid(0), DataFieldContent::Packets))
             .unwrap();
         let mut out = [0_u8; 16];
-        let mut w =
-            TmPlan::begin(&mut out, &mc, &packets(0, PacketPointer::NoPacketStart)).unwrap();
+        let mut w = begin(&mut out, &mc, &packets(0, PacketPointer::NoPacketStart)).unwrap();
         let e = w.set_ocf(Ocf::decode([0; 4])).unwrap_err();
         assert_eq!(
             (e.kind(), e.field()),
             (ErrorKind::InvalidField, Some(field::OCF_FLAG))
         );
-        assert_eq!(w.secondary_data_mut().len(), 0);
+        assert_eq!(secondary_data_mut(&mut w).len(), 0);
         assert_eq!(w.unsecured().unwrap().finalize().len(), 16);
         let f = TmFrame::decode(&out, &pc).unwrap();
         assert_eq!((f.fecf(), f.ocf()), (None, None));
@@ -1077,15 +1021,15 @@ mod tests {
         let mut oid = OidGenerator::new();
         let mut first = [0_u8; 32];
         let mut second = [0_u8; 32];
-        let writer = TmPlan::begin_oid(&mut first, &mc, &oid_fields(5, 1, 1), &mut oid).unwrap();
+        let writer = begin_oid(&mut first, &mc, &oid_fields(5, 1, 1), &mut oid).unwrap();
         assert_eq!(writer.unsecured().unwrap().finalize().len(), 32);
-        let writer = TmPlan::begin_oid(&mut second, &mc, &oid_fields(5, 2, 2), &mut oid).unwrap();
+        let writer = begin_oid(&mut second, &mc, &oid_fields(5, 2, 2), &mut oid).unwrap();
         assert_eq!(writer.unsecured().unwrap().finalize().len(), 32);
         let mut reference = OidGenerator::new();
         let mut expected = [0_u8; 32];
         reference.fill(&mut expected);
-        let one = TmFrame::decode_with(&first, mc.pc(), &mc).unwrap();
-        let two = TmFrame::decode_with(&second, mc.pc(), &mc).unwrap();
+        let one = TmFrame::decode_with(&first, &mc.physical(), &mc).unwrap();
+        let two = TmFrame::decode_with(&second, &mc.physical(), &mc).unwrap();
         assert_eq!(one.data_field(), &expected[..16]);
         assert_eq!(two.data_field(), &expected[16..]);
         assert_eq!(one.data_field()[..4], [0xFF; 4]);
@@ -1096,7 +1040,7 @@ mod tests {
         // Rejected on a `VCA_SDU` channel without advancing the generator.
         let before = oid.clone();
         let mut third = [0_u8; 32];
-        let e = TmPlan::begin_oid(&mut third, &mc, &oid_fields(1, 3, 3), &mut oid).unwrap_err();
+        let e = begin_oid(&mut third, &mc, &oid_fields(1, 3, 3), &mut oid).unwrap_err();
         assert_eq!(
             (e.kind(), e.field()),
             (ErrorKind::InvalidField, Some(field::SYNC_FLAG))
@@ -1104,14 +1048,13 @@ mod tests {
         assert_eq!(oid, before);
         // A buffer that is too short is rejected without advancing the generator.
         let mut short = [0_u8; 31];
-        let e = TmPlan::begin_oid(&mut short, &mc, &oid_fields(5, 3, 3), &mut oid).unwrap_err();
+        let e = begin_oid(&mut short, &mc, &oid_fields(5, 3, 3), &mut oid).unwrap_err();
         assert_eq!(e.kind(), ErrorKind::BufferTooSmall);
         assert_eq!((short, oid.clone()), ([0; 31], before.clone()));
         // Rejected on a channel that uses SDLS (132.0 §6.4.6.2), also when the buffer is short.
         for cap in [32, 4] {
             let mut fourth = [0_u8; 32];
-            let e = TmPlan::begin_oid(&mut fourth[..cap], &mc, &oid_fields(0, 3, 3), &mut oid)
-                .unwrap_err();
+            let e = begin_oid(&mut fourth[..cap], &mc, &oid_fields(0, 3, 3), &mut oid).unwrap_err();
             assert_eq!(
                 (e.kind(), e.field()),
                 (ErrorKind::InvalidField, Some(field::VC_ID))
@@ -1128,7 +1071,7 @@ mod tests {
                 (ErrorKind::InvalidField, Some(field::VC_ID))
             );
         };
-        rejected(TmPlan::begin(&mut out, &mc, &idle_sdls).unwrap_err());
+        rejected(begin(&mut out, &mc, &idle_sdls).unwrap_err());
         let data = [0_u8; 32];
         rejected(encode(&mc, &idle_sdls, &TmFrameContent::new(&data), &mut out).unwrap_err());
         assert_eq!(out, [0; 32]);
@@ -1169,9 +1112,9 @@ mod tests {
                 found: 1,
             },
         );
-        let e = TmPlan::begin_oid(&mut out, &mc, &pointer, &mut oid).unwrap_err();
+        let e = begin_oid(&mut out, &mc, &pointer, &mut oid).unwrap_err();
         assert_eq!(kf(e), pointer_error);
-        let e = TmPlan::begin_oid(&mut out, &mc, &vca, &mut oid).unwrap_err();
+        let e = begin_oid(&mut out, &mc, &vca, &mut oid).unwrap_err();
         assert_eq!(kf(e), vca_error);
         // req: TM-010
         // The status is checked before the channel: the pointer error also on a `VCA_SDU` VC
@@ -1179,17 +1122,17 @@ mod tests {
         // would give `UnknownChannel`) (TM-010).
         for vc in [1, 2] {
             let fields = packets(vc, starts_at(0));
-            let e = TmPlan::begin_oid(&mut out, &mc, &fields, &mut oid).unwrap_err();
+            let e = begin_oid(&mut out, &mc, &fields, &mut oid).unwrap_err();
             assert_eq!(kf(e), pointer_error);
         }
         let e = encode_oid(&mc, &pointer, &[1, 2, 3], None, &mut oid, &mut out).unwrap_err();
         assert_eq!(kf(e), pointer_error);
-        let e = encode_oid_galois(
+        let e = encode_oid(
             &mc,
             &vca,
             &[1, 2, 3],
             None,
-            &mut OidGeneratorGalois::new(),
+            &mut OidGenerator::galois(),
             &mut out,
         )
         .unwrap_err();
@@ -1204,7 +1147,7 @@ mod tests {
         let ocf = Ocf::decode([0x01, 0, 0, 0]);
         let (mut fib, mut gal, mut two_phase) = (
             OidGenerator::new(),
-            OidGeneratorGalois::new(),
+            OidGenerator::galois(),
             OidGenerator::new(),
         );
         let (mut fib_frame, mut gal_frame, mut two_frame) =
@@ -1219,7 +1162,7 @@ mod tests {
         )
         .unwrap();
         assert_eq!(n, 32);
-        let n = encode_oid_galois(
+        let n = encode_oid(
             &mc,
             &oid_fields(5, 1, 2),
             &[1, 2, 3],
@@ -1230,8 +1173,8 @@ mod tests {
         .unwrap();
         assert_eq!(n, 32);
         let mut writer =
-            TmPlan::begin_oid(&mut two_frame, &mc, &oid_fields(5, 1, 2), &mut two_phase).unwrap();
-        writer.secondary_data_mut().copy_from_slice(&[1, 2, 3]);
+            begin_oid(&mut two_frame, &mc, &oid_fields(5, 1, 2), &mut two_phase).unwrap();
+        secondary_data_mut(&mut writer).copy_from_slice(&[1, 2, 3]);
         writer.set_ocf(ocf).unwrap();
         assert_eq!(writer.unsecured().unwrap().finalize().len(), 32);
         assert_eq!(fib_frame[..32], two_frame);
@@ -1240,7 +1183,7 @@ mod tests {
         assert_eq!(syndrome(&two_frame).get(), 0);
         assert_eq!(fib, two_phase);
         assert_eq!(gal.next_octet(), fib.next_octet());
-        let frame = TmFrame::decode_with(&two_frame, mc.pc(), &mc).unwrap();
+        let frame = TmFrame::decode_with(&two_frame, &mc.physical(), &mc).unwrap();
         assert_eq!(frame.secondary_header_data(), Some(&[1, 2, 3][..]));
         assert_eq!(frame.ocf(), Some(ocf));
         assert_eq!(
@@ -1313,19 +1256,16 @@ mod tests {
     #[test]
     fn encode_oid_on_a_channel_without_an_ocf() {
         // req: TM-012, TM-010, API-021
-        let pc = TmPhysicalChannelConfig::new(32, true).unwrap();
+        let pc = PhysicalChannelConfig::new(32, true).unwrap();
         let mc = TmMasterChannelConfig::new(pc, SpacecraftId::new(0x0AB).unwrap(), None, false)
-            .with_vc(TmVirtualChannelConfig::new(
-                vcid(5),
-                DataFieldContent::Packets,
-            ))
+            .with_vc(VcConfig::new(vcid(5), DataFieldContent::Packets))
             .unwrap();
         let mut oid = OidGenerator::new();
         let mut out = [0xEE_u8; 32];
         let n = encode_oid(&mc, &oid_fields(5, 1, 2), &[], None, &mut oid, &mut out).unwrap();
         assert_eq!(n, 32);
         assert_eq!(syndrome(&out).get(), 0);
-        let frame = TmFrame::decode_with(&out, mc.pc(), &mc).unwrap();
+        let frame = TmFrame::decode_with(&out, &mc.physical(), &mc).unwrap();
         assert_eq!(frame.ocf(), None);
         assert_eq!(frame.data_field().len(), 32 - 6 - 2);
         let ocf = Some(Ocf::decode([0x01, 0, 0, 0]));

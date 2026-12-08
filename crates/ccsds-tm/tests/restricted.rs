@@ -27,8 +27,8 @@ use ccsds_tm::field;
 use ccsds_tm::header::PRIMARY_HEADER_LEN;
 use ccsds_tm::{
     DataFieldContent, DataFieldStatus, FirstHeaderPointer, FshLen, McFrameCount, PacketOffset,
-    PacketPointer, SegmentLengthId, TmFrame, TmFrameContent, TmFrameFields, TmMasterChannelConfig,
-    TmPhysicalChannelConfig, TmVirtualChannelConfig, VcFrameCount, encode,
+    PacketPointer, PhysicalChannelConfig, SegmentLengthId, TmFrame, TmFrameContent, TmFrameFields,
+    TmMasterChannelConfig, VcConfig, VcFrameCount, encode,
 };
 
 /// Failing cases are saved here and replayed first.
@@ -76,8 +76,8 @@ fn channel(
     content: DataFieldContent,
     fsh: Option<FshLen>,
 ) -> TmMasterChannelConfig {
-    let pc = TmPhysicalChannelConfig::new(frame_len, fecf).unwrap();
-    let mut vc = TmVirtualChannelConfig::new(VcId::new(0).unwrap(), content);
+    let pc = PhysicalChannelConfig::new(frame_len, fecf).unwrap();
+    let mut vc = VcConfig::new(VcId::new(0).unwrap(), content);
     if let Some(len) = fsh {
         vc = vc.with_fsh(len);
     }
@@ -100,14 +100,14 @@ fn round_trip(
         secondary_header_data: &fsh,
         ..TmFrameContent::new(&data)
     };
-    let mut out = vec![0_u8; mc.pc().frame_len()];
+    let mut out = vec![0_u8; mc.physical().frame_len()];
     let n = encode(
         mc,
         &TmFrameFields::new(vcid, McFrameCount::new(1), VcFrameCount::new(2), status),
         &content,
         out.as_mut_slice(),
     )?;
-    let f = TmFrame::decode_with(&out[..n], mc.pc(), mc)?;
+    let f = TmFrame::decode_with(&out[..n], &mc.physical(), mc)?;
     Ok((f.data_field_status(), f.fsh_len()))
 }
 
@@ -303,12 +303,12 @@ fn packet_pointer_classifies_every_raw_value() {
 /// at that length.
 #[test]
 fn physical_channel_frame_length_has_its_minimum() {
-    // restricted: TmPhysicalChannelConfig
+    // restricted: PhysicalChannelConfig
     // req: TM-001, TM-006, API-040, GEN-041, VER-023, VER-064
     for fecf in [false, true] {
         let min = PRIMARY_HEADER_LEN + DATA_MIN + if fecf { FECF_OCTETS } else { 0 };
         for len in (0..=300).chain([4094, 4095, 4096, 4097, usize::MAX - 1, usize::MAX]) {
-            match TmPhysicalChannelConfig::new(len, fecf) {
+            match PhysicalChannelConfig::new(len, fecf) {
                 Ok(pc) => {
                     assert!((min..=MAX_FRAME_LEN).contains(&len), "{len}");
                     assert_eq!((pc.frame_len(), pc.fecf()), (len, fecf));
@@ -363,7 +363,7 @@ proptest! {
         // restricted: SegmentLengthId, FirstHeaderPointer
         // req: TM-007, TM-008, TM-009, VER-023, VER-054
         let mc = TmMasterChannelConfig::new(pc, scid, None, false)
-            .with_vc(TmVirtualChannelConfig::new(vcid, DataFieldContent::VcaSdu))
+            .with_vc(VcConfig::new(vcid, DataFieldContent::VcaSdu))
             .unwrap();
         let status = DataFieldStatus::VcaSdu {
             packet_order_flag: pof,
@@ -373,7 +373,7 @@ proptest! {
         let data = vec![0_u8; mc.frame_layout(vcid).unwrap().data().len()];
         let mut out = vec![0_u8; pc.frame_len()];
         let n = encode(&mc, &TmFrameFields::new(vcid, McFrameCount::new(counts.0), VcFrameCount::new(counts.1), status), &TmFrameContent::new(&data), out.as_mut_slice()).unwrap();
-        let f = TmFrame::decode_with(&out[..n], mc.pc(), &mc).unwrap();
+        let f = TmFrame::decode_with(&out[..n], &mc.physical(), &mc).unwrap();
         prop_assert_eq!(f.data_field_status(), status);
     }
 
@@ -385,7 +385,7 @@ proptest! {
         // restricted: FshLen
         // req: TM-003, TM-009, VER-023, VER-054
         let vcid = VcId::new(1).unwrap();
-        let vc = TmVirtualChannelConfig::new(vcid, DataFieldContent::Packets).with_fsh(len);
+        let vc = VcConfig::new(vcid, DataFieldContent::Packets).with_fsh(len);
         // A channel that leaves no data octet with this Secondary Header is not drawn (CMN-041).
         let Ok(mc) = TmMasterChannelConfig::new(pc, SpacecraftId::new(7).unwrap(), None, false).with_vc(vc) else {
             return Err(TestCaseError::reject("no data octet"));
@@ -396,7 +396,7 @@ proptest! {
         let status = DataFieldStatus::Packets(PacketPointer::NoPacketStart);
         let mut out = vec![0_u8; pc.frame_len()];
         let n = encode(&mc, &TmFrameFields::new(vcid, McFrameCount::default(), VcFrameCount::default(), status), &content, out.as_mut_slice()).unwrap();
-        let f = TmFrame::decode_with(&out[..n], mc.pc(), &mc).unwrap();
+        let f = TmFrame::decode_with(&out[..n], &mc.physical(), &mc).unwrap();
         prop_assert_eq!(f.fsh_len(), Some(len));
         prop_assert_eq!(f.secondary_header_data(), Some(fsh_data));
     }
@@ -411,10 +411,10 @@ proptest! {
         raw in first_header_pointer(),
         use_offset in any::<bool>(),
     ) {
-        // restricted: PacketOffset, PacketPointer, TmPhysicalChannelConfig
+        // restricted: PacketOffset, PacketPointer, PhysicalChannelConfig
         // req: TM-001, TM-008, TM-009, VER-023, VER-054
         let mc = TmMasterChannelConfig::new(pc, SpacecraftId::new(9).unwrap(), None, false)
-            .with_vc(TmVirtualChannelConfig::new(VcId::new(0).unwrap(), DataFieldContent::Packets))
+            .with_vc(VcConfig::new(VcId::new(0).unwrap(), DataFieldContent::Packets))
             .unwrap();
         let data_len = mc.frame_layout(VcId::new(0).unwrap()).unwrap().data().len();
         let raw = if use_offset { offset.get() } else { raw.get() };
@@ -425,7 +425,7 @@ proptest! {
         prop_assert_eq!(n, pc.frame_len());
         with_pointer(&mut out, raw, pc.fecf());
         let expected = PacketPointer::classify(FirstHeaderPointer::new(raw).unwrap(), data_len);
-        let got = TmFrame::decode_with(&out, mc.pc(), &mc).map(|f| f.data_field_status());
+        let got = TmFrame::decode_with(&out, &mc.physical(), &mc).map(|f| f.data_field_status());
         prop_assert_eq!(got, expected.map(DataFieldStatus::Packets));
     }
 }

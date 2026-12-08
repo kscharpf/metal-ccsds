@@ -15,9 +15,9 @@ use ccsds_core::crc::crc16;
 use ccsds_core::security::{FrameCtx, PreFilledSecurity, SecurityLayout};
 use ccsds_uslp::{
     Delimited, FrameContent, FrameFields, MapConfig, OcfUse, PhysicalChannelConfig, Reason,
-    SecurityScope, TransferFrameType, TruncatedFrameLen, UslpFrame, UslpMapId, UslpPlan,
-    UslpSpacecraftId, UslpVcId, VcConfig, VcParams, VcTable, VcfCountLen, check_frame,
-    encode_truncated, next_frame,
+    SecurityScope, TransferFrameType, TruncatedFrameLen, UslpFrame, UslpMapId, UslpSpacecraftId,
+    UslpVcId, VcConfig, VcParams, VcTable, VcfCountLen, begin, check_frame, encode_truncated,
+    next_frame,
 };
 use libfuzzer_sys::arbitrary::{Result, Unstructured};
 use libfuzzer_sys::fuzz_target;
@@ -117,8 +117,7 @@ fn re_encode(table: &VcTable<4, 4>, f: &UslpFrame<'_>) {
                 ocf: full.ocf(),
             };
             let zone = full.tfdz();
-            let mut w =
-                UslpPlan::begin(out.as_mut_slice(), table, fields, content, zone.len()).unwrap();
+            let mut w = begin(out.as_mut_slice(), table, fields, content, zone.len()).unwrap();
             w.data_mut().copy_from_slice(zone);
             w.security_header_mut()
                 .copy_from_slice(full.security_header());

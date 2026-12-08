@@ -1,9 +1,9 @@
 //! Managed parameters of the physical, master, and virtual channels (132.0-B-3 §5, §6.6; TM-001,
 //! TM-011, API-040, API-041, API-070, GEN-060, GEN-061, RS-012, CMN-041).
 //!
-//! A [`TmPhysicalChannelConfig`] holds what every frame on the channel shares: the fixed frame
+//! A [`PhysicalChannelConfig`] holds what every frame on the channel shares: the fixed frame
 //! length and the presence of the FECF (Table 5-1). A [`TmMasterChannelConfig`] adds the SCID,
-//! the `MC_FSH` and `MC_OCF` (Table 5-2), and up to eight [`TmVirtualChannelConfig`]s, one per VCID
+//! the `MC_FSH` and `MC_OCF` (Table 5-2), and up to eight [`VcConfig`]s, one per VCID
 //! (Table 5-3, Table 6-1). Building it checks every combination 132.0 forbids, so a frame layout
 //! can be computed for each of its VCs without failing.
 //!
@@ -30,12 +30,12 @@ pub const MAX_FRAME_LEN: usize = 4095;
 
 /// Managed parameters of a physical channel (132.0 §5.1 Table 5-1; TM-001, API-041, RS-012).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub struct TmPhysicalChannelConfig {
+pub struct PhysicalChannelConfig {
     frame_len: usize,
     fecf: bool,
 }
 
-impl TmPhysicalChannelConfig {
+impl PhysicalChannelConfig {
     /// A physical channel of `frame_len`-octet frames, with or without the FECF (132.0 §4.1.1.2,
     /// §4.1.6.1.2).
     ///
@@ -88,7 +88,7 @@ impl TmPhysicalChannelConfig {
     }
 }
 
-impl PhysicalChannel for TmPhysicalChannelConfig {
+impl PhysicalChannel for PhysicalChannelConfig {
     fn frame_len(&self) -> usize {
         self.frame_len
     }
@@ -129,7 +129,7 @@ impl DataFieldContent {
 /// Every field is valid by its type; whether it fits its master channel is checked by
 /// [`TmMasterChannelConfig::with_vc`].
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub struct TmVirtualChannelConfig {
+pub struct VcConfig {
     vcid: VcId<3>,
     content: DataFieldContent,
     fsh: Option<FshLen>,
@@ -137,7 +137,7 @@ pub struct TmVirtualChannelConfig {
     security: SecurityLayout,
 }
 
-impl TmVirtualChannelConfig {
+impl VcConfig {
     /// A virtual channel carrying `content`, without `VC_FSH`, `VC_OCF`, or SDLS fields.
     #[must_use]
     pub const fn new(vcid: VcId<3>, content: DataFieldContent) -> Self {
@@ -173,7 +173,7 @@ impl TmVirtualChannelConfig {
 
     /// Virtual Channel Identifier (132.0 §4.1.2.3, Table 5-3).
     #[must_use]
-    pub const fn vcid(&self) -> VcId<3> {
+    pub const fn vc_id(&self) -> VcId<3> {
         self.vcid
     }
 
@@ -205,7 +205,7 @@ impl TmVirtualChannelConfig {
 /// A virtual channel of a master channel, with the layout of its frames.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub(crate) struct VcEntry {
-    pub(crate) config: TmVirtualChannelConfig,
+    pub(crate) config: VcConfig,
     pub(crate) layout: FrameLayout,
 }
 
@@ -217,7 +217,7 @@ pub(crate) struct VcEntry {
 /// 132.0 forbids.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct TmMasterChannelConfig {
-    pc: TmPhysicalChannelConfig,
+    pc: PhysicalChannelConfig,
     scid: SpacecraftId<10>,
     fsh: Option<FshLen>,
     ocf: bool,
@@ -229,7 +229,7 @@ impl TmMasterChannelConfig {
     /// (Table 5-2), and no virtual channel yet.
     #[must_use]
     pub const fn new(
-        pc: TmPhysicalChannelConfig,
+        pc: PhysicalChannelConfig,
         scid: SpacecraftId<10>,
         fsh: Option<FshLen>,
         ocf: bool,
@@ -253,7 +253,7 @@ impl TmMasterChannelConfig {
     /// - `frame_data_field` if the headers, SDLS fields, OCF, and FECF leave no data octet in a
     ///   frame of the VC (132.0 §4.1.4.2, §6.3.5.2; CMN-041);
     /// - `vc_id` if the VCID is already configured.
-    pub fn with_vc(mut self, vc: TmVirtualChannelConfig) -> Result<Self> {
+    pub fn with_vc(mut self, vc: VcConfig) -> Result<Self> {
         if self.fsh.is_some() && vc.fsh.is_some() {
             return Err(Error::new(ErrorKind::InvalidConfig).with_field(field::FSH_LEN));
         }
@@ -277,13 +277,13 @@ impl TmMasterChannelConfig {
 
     /// The physical channel (Table 5-1).
     #[must_use]
-    pub const fn pc(&self) -> &TmPhysicalChannelConfig {
-        &self.pc
+    pub const fn physical(&self) -> PhysicalChannelConfig {
+        self.pc
     }
 
     /// Spacecraft Identifier (Table 5-2).
     #[must_use]
-    pub const fn scid(&self) -> SpacecraftId<10> {
+    pub const fn spacecraft_id(&self) -> SpacecraftId<10> {
         self.scid
     }
 
@@ -301,12 +301,12 @@ impl TmMasterChannelConfig {
 
     /// The virtual channel `vcid`, if configured (Valid VCIDs, Table 5-2).
     #[must_use]
-    pub fn vc(&self, vcid: VcId<3>) -> Option<&TmVirtualChannelConfig> {
+    pub fn vc(&self, vcid: VcId<3>) -> Option<&VcConfig> {
         self.entry(vcid).map(|e| &e.config)
     }
 
     /// The configured virtual channels in VCID order (Table 5-2).
-    pub fn vcs(&self) -> impl Iterator<Item = &TmVirtualChannelConfig> {
+    pub fn vcs(&self) -> impl Iterator<Item = &VcConfig> {
         self.vcs.iter().flatten().map(|e| &e.config)
     }
 
@@ -319,7 +319,7 @@ impl TmMasterChannelConfig {
 
     /// The Secondary Header length of frames on `vc`: the `MC_FSH`, or else the `VC_FSH` (132.0
     /// §4.1.3.1.4; TM-011).
-    pub(crate) const fn fsh_of(&self, vc: &TmVirtualChannelConfig) -> Option<FshLen> {
+    pub(crate) const fn fsh_of(&self, vc: &VcConfig) -> Option<FshLen> {
         match self.fsh {
             Some(len) => Some(len),
             None => vc.fsh,
@@ -328,7 +328,7 @@ impl TmMasterChannelConfig {
 
     /// Whether frames on `vc` carry an OCF: the `MC_OCF`, or else the `VC_OCF` (132.0 §4.1.5.2;
     /// TM-011).
-    pub(crate) const fn ocf_of(&self, vc: &TmVirtualChannelConfig) -> bool {
+    pub(crate) const fn ocf_of(&self, vc: &VcConfig) -> bool {
         self.ocf || vc.ocf
     }
 
@@ -380,7 +380,7 @@ impl ChannelLookup<SpacecraftId<10>, VcId<3>> for TmMasterChannelConfig {
 
     fn vc(&self, scid: SpacecraftId<10>, vcid: VcId<3>) -> Option<SecurityLayout> {
         if self.has_spacecraft(scid) {
-            Self::vc(self, vcid).map(TmVirtualChannelConfig::security)
+            Self::vc(self, vcid).map(VcConfig::security)
         } else {
             None
         }
@@ -427,8 +427,8 @@ mod tests {
     use ccsds_core::lookup::ChannelLookup;
 
     use super::{
-        DataFieldContent, NoSdls, TmMasterChannelConfig, TmPhysicalChannelConfig,
-        TmVirtualChannelConfig, security_layout,
+        DataFieldContent, NoSdls, PhysicalChannelConfig, TmMasterChannelConfig, VcConfig,
+        security_layout,
     };
     use crate::field;
     use crate::header::FshLen;
@@ -447,15 +447,15 @@ mod tests {
     #[test]
     fn physical_channel_minimum() {
         // req: TM-001, API-040, CMN-041, RS-012
-        const PC: TmPhysicalChannelConfig = match TmPhysicalChannelConfig::new(1115, true) {
+        const PC: PhysicalChannelConfig = match PhysicalChannelConfig::new(1115, true) {
             Ok(pc) => pc,
             Err(_) => panic!("valid"),
         };
         assert_eq!((PC.frame_len(), PC.fecf()), (1115, true));
-        assert!(TmPhysicalChannelConfig::new(7, false).is_ok());
-        assert!(TmPhysicalChannelConfig::new(9, true).is_ok());
+        assert!(PhysicalChannelConfig::new(7, false).is_ok());
+        assert!(PhysicalChannelConfig::new(9, true).is_ok());
         for (len, fecf, min) in [(6, false, 7), (8, true, 9), (0, false, 7)] {
-            let e = TmPhysicalChannelConfig::new(len, fecf).unwrap_err();
+            let e = PhysicalChannelConfig::new(len, fecf).unwrap_err();
             assert_eq!(
                 (e.kind(), e.field(), e.detail()),
                 (
@@ -475,16 +475,16 @@ mod tests {
         // req: API-070, RS-012, GEN-060
         let fsh = FshLen::new(4).unwrap();
         let sec = SecurityLayout::new(6, 8).unwrap();
-        let vc = TmVirtualChannelConfig::new(vcid(3), DataFieldContent::VcaSdu)
+        let vc = VcConfig::new(vcid(3), DataFieldContent::VcaSdu)
             .with_fsh(fsh)
             .with_ocf()
             .with_security(sec);
-        assert_eq!(vc.vcid(), vcid(3));
+        assert_eq!(vc.vc_id(), vcid(3));
         assert_eq!(vc.content(), DataFieldContent::VcaSdu);
         assert_eq!((vc.fsh(), vc.ocf(), vc.security()), (Some(fsh), true, sec));
         assert!(DataFieldContent::VcaSdu.sync_flag());
         assert!(!DataFieldContent::Packets.sync_flag());
-        let plain = TmVirtualChannelConfig::new(vcid(0), DataFieldContent::Packets);
+        let plain = VcConfig::new(vcid(0), DataFieldContent::Packets);
         assert_eq!((plain.fsh(), plain.ocf()), (None, false));
         assert!(plain.security().is_none());
     }
@@ -492,9 +492,9 @@ mod tests {
     #[test]
     fn master_channel_rejects_what_132_forbids() {
         // req: TM-011, API-040, CMN-041
-        let pc = TmPhysicalChannelConfig::new(20, true).unwrap();
+        let pc = PhysicalChannelConfig::new(20, true).unwrap();
         let fsh = FshLen::new(4).unwrap();
-        let packets = |n| TmVirtualChannelConfig::new(vcid(n), DataFieldContent::Packets);
+        let packets = |n| VcConfig::new(vcid(n), DataFieldContent::Packets);
         let invalid = |r: Result<TmMasterChannelConfig, ccsds_core::Error>, f| {
             let e = r.unwrap_err();
             assert_eq!((e.kind(), e.field()), (ErrorKind::InvalidConfig, Some(f)));
@@ -519,20 +519,26 @@ mod tests {
             .with_vc(packets(1).with_security(SecurityLayout::new(4, 3).unwrap()))
             .unwrap();
         assert_eq!(mc.frame_layout(vcid(1)).unwrap().data(), 10..11);
-        assert_eq!(mc.vcs().map(|v| v.vcid().get()).collect::<Vec<_>>(), [0, 1]);
+        assert_eq!(
+            mc.vcs().map(|v| v.vc_id().get()).collect::<Vec<_>>(),
+            [0, 1]
+        );
         assert_eq!(mc.vc(vcid(2)), None);
         assert_eq!(mc.frame_layout(vcid(2)), None);
-        assert_eq!((mc.scid(), mc.fsh(), mc.ocf()), (scid(1), None, true));
-        assert_eq!(mc.pc(), &pc);
+        assert_eq!(
+            (mc.spacecraft_id(), mc.fsh(), mc.ocf()),
+            (scid(1), None, true)
+        );
+        assert_eq!(mc.physical(), pc);
     }
 
     #[test]
     fn effective_fsh_and_ocf() {
         // req: TM-011, CMN-040
-        let pc = TmPhysicalChannelConfig::new(100, false).unwrap();
+        let pc = PhysicalChannelConfig::new(100, false).unwrap();
         let mc_fsh = FshLen::new(10).unwrap();
         let vc_fsh = FshLen::new(5).unwrap();
-        let vc0 = TmVirtualChannelConfig::new(vcid(0), DataFieldContent::Packets).with_ocf();
+        let vc0 = VcConfig::new(vcid(0), DataFieldContent::Packets).with_ocf();
         let mc = TmMasterChannelConfig::new(pc, scid(9), Some(mc_fsh), false)
             .with_vc(vc0)
             .unwrap();
@@ -540,7 +546,7 @@ mod tests {
         assert!(mc.ocf_of(&vc0));
         let layout = mc.frame_layout(vcid(0)).unwrap();
         assert_eq!((layout.secondary(), layout.ocf()), (6..16, 96..100));
-        let vc1 = TmVirtualChannelConfig::new(vcid(1), DataFieldContent::Packets).with_fsh(vc_fsh);
+        let vc1 = VcConfig::new(vcid(1), DataFieldContent::Packets).with_fsh(vc_fsh);
         let mc = TmMasterChannelConfig::new(pc, scid(9), None, true)
             .with_vc(vc1)
             .unwrap();
@@ -551,14 +557,11 @@ mod tests {
     #[test]
     fn lookups_find_the_security_layout() {
         // req: API-070, TM-011
-        let pc = TmPhysicalChannelConfig::new(64, true).unwrap();
+        let pc = PhysicalChannelConfig::new(64, true).unwrap();
         let sec = SecurityLayout::new(2, 4).unwrap();
         let mc = |s| {
             TmMasterChannelConfig::new(pc, scid(s), None, false)
-                .with_vc(
-                    TmVirtualChannelConfig::new(vcid(2), DataFieldContent::Packets)
-                        .with_security(sec),
-                )
+                .with_vc(VcConfig::new(vcid(2), DataFieldContent::Packets).with_security(sec))
                 .unwrap()
         };
         let one = mc(7);
@@ -603,7 +606,7 @@ mod physical_channel_tests {
     #[test]
     fn the_physical_set_reports_its_managed_parameters() {
         // req: LNK-001, LNK-078
-        let p = super::TmPhysicalChannelConfig::new(24, true).unwrap();
+        let p = super::PhysicalChannelConfig::new(24, true).unwrap();
         assert_eq!(PhysicalChannel::frame_len(&p), 24);
         assert!(PhysicalChannel::fecf(&p));
         assert_eq!(PhysicalChannel::insert_zone_len(&p), 0);

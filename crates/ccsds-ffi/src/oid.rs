@@ -13,7 +13,7 @@
 //! (CMN-021). It has no build-time capacity.
 
 use metal_ccsds::core::Result;
-use metal_ccsds::core::oid::{OidGenerator, OidGeneratorGalois};
+use metal_ccsds::core::oid::OidGenerator;
 
 use crate::abi;
 use crate::handle::{self, Storage};
@@ -36,23 +36,7 @@ mirror!(pub ccsds_oid_form: u32 { CCSDS_OID_FIBONACCI, CCSDS_OID_GALOIS });
 pub const CCSDS_OID_GENERATOR_WORDS: usize = 4;
 
 /// The state of an `ccsds_oid_generator_t`: the generator in the form `_init` chose.
-#[derive(Debug, Clone)]
-pub(crate) enum GeneratorState {
-    /// The Fibonacci form (CMN-020).
-    Fibonacci(OidGenerator),
-    /// The Galois form (CMN-022).
-    Galois(OidGeneratorGalois),
-}
-
-impl GeneratorState {
-    /// Fills `buf` with the next `buf.capacity()` octets of the sequence (CMN-023).
-    fn fill(&mut self, buf: &mut crate::abi::UninitBuf<'_>) {
-        match self {
-            Self::Fibonacci(g) => g.fill(buf),
-            Self::Galois(g) => g.fill(buf),
-        }
-    }
-}
+pub(crate) type GeneratorState = OidGenerator;
 
 /// An OID generator in caller storage: the caller declares an object of this type, and the
 /// pointer to it is the handle (CMN-020…023, CABI-031, CABI-032).
@@ -94,8 +78,8 @@ pub unsafe extern "C" fn ccsds_oid_generator_init(
     // alignment and range.
     unsafe { abi::err_slot(err) }.call(|| {
         let state = match parse::<ccsds_oid_form>(form)? {
-            ccsds_oid_form::CCSDS_OID_FIBONACCI => GeneratorState::Fibonacci(OidGenerator::new()),
-            ccsds_oid_form::CCSDS_OID_GALOIS => GeneratorState::Galois(OidGeneratorGalois::new()),
+            ccsds_oid_form::CCSDS_OID_FIBONACCI => OidGenerator::new(),
+            ccsds_oid_form::CCSDS_OID_GALOIS => OidGenerator::galois(),
         };
         // SAFETY: `storage` is valid for writes as `# Safety` states; `handle::init` checks NULL
         // and alignment.

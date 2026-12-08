@@ -19,7 +19,7 @@ use ccsds_core::security::{FrameCtx, PreFilledSecurity, SecurityLayout};
 use ccsds_uslp::{
     FrameContent, FrameFields, FrameKind, MapConfig, PhysicalChannelConfig, SecurityScope,
     SourceOrDestination, TfdfHeader, TfdzRule, TransferFrameType, Upid, UslpFrame, UslpMapId,
-    UslpPlan, UslpSpacecraftId, UslpVcId, VcConfig, VcParams, VcTable, check_frame, encode,
+    UslpSpacecraftId, UslpVcId, VcConfig, VcParams, VcTable, begin, check_frame, encode,
 };
 
 const BUFFER: usize = 300;
@@ -124,8 +124,7 @@ fn begin_and_finish_write_only_the_reservation() {
         for tfdz_len in [max_tfdz, 25, 1] {
             let before = pattern(BUFFER);
             let mut out = before.clone();
-            let mut w =
-                UslpPlan::begin(out.as_mut_slice(), &t, fields(vc), CONTENT, max_tfdz).unwrap();
+            let mut w = begin(out.as_mut_slice(), &t, fields(vc), CONTENT, max_tfdz).unwrap();
             assert_eq!(w.data_mut().len(), max_tfdz);
             let security = w.security_header_mut().len() + w.security_trailer_mut().len();
             // The Primary Header (7), the TFDF Header (1), the reservation, and the FECF (2).
@@ -152,17 +151,17 @@ fn a_failed_begin_or_finish_changes_nothing_of_the_frame() {
     let before = pattern(BUFFER);
     // Too small for the reservation: 7 + 1 + 40 + 2 = 50 octets.
     let mut out = before[..49].to_vec();
-    let e = UslpPlan::begin(out.as_mut_slice(), &t, fields(1), CONTENT, 40).unwrap_err();
+    let e = begin(out.as_mut_slice(), &t, fields(1), CONTENT, 40).unwrap_err();
     assert_eq!(e.kind(), ErrorKind::BufferTooSmall);
     assert_eq!(out, before[..49]);
     // A failed finish leaves the unfinished frame as `begin` wrote it.
     let mut begun = before.clone();
     {
-        let _begun = UslpPlan::begin(begun.as_mut_slice(), &t, fields(1), CONTENT, 40).unwrap();
+        let _begun = begin(begun.as_mut_slice(), &t, fields(1), CONTENT, 40).unwrap();
     }
     for tfdz_len in [0, 41] {
         let mut out = before.clone();
-        let w = UslpPlan::begin(out.as_mut_slice(), &t, fields(1), CONTENT, 40).unwrap();
+        let w = begin(out.as_mut_slice(), &t, fields(1), CONTENT, 40).unwrap();
         w.protect(tfdz_len, &mut PreFilledSecurity, &ctx(1))
             .unwrap_err();
         assert_eq!(out, begun, "tfdz_len {tfdz_len}");

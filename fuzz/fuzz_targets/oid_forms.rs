@@ -4,14 +4,14 @@
 
 // req: CMN-020, CMN-021, CMN-022, CMN-023, VER-022
 
-use ccsds_core::oid::{OidGenerator, OidGeneratorGalois};
+use ccsds_core::oid::OidGenerator;
 use libfuzzer_sys::fuzz_target;
 
 fuzz_target!(|data: &[u8]| {
     let mut fib = OidGenerator::new();
-    let mut gal = OidGeneratorGalois::new();
+    let mut gal = OidGenerator::galois();
     let mut fill = OidGenerator::new();
-    let mut by_bit = OidGeneratorGalois::new();
+    let mut by_bit = OidGenerator::galois();
     // Each input octet is one step: low bit 0 = one bit, 1 = `op >> 1` octets.
     for &op in data.iter().take(256) {
         if op & 1 == 0 {

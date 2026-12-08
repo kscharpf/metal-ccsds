@@ -36,9 +36,9 @@
 )]
 
 use ccsds_aos::{
-    AosEdition, AosFrame, AosFrameContent, AosFrameFields, AosPhysicalChannelConfig,
-    AosVirtualChannelConfig, CorrectedSymbols, DataFieldContent, PacketOffset, PacketPointer,
-    PduHeader, VcFrameCount, VcTable, encode,
+    AosEdition, AosFrame, AosFrameContent, AosFrameFields, CorrectedSymbols, DataFieldContent,
+    PacketOffset, PacketPointer, PduHeader, PhysicalChannelConfig, VcConfig, VcFrameCount, VcTable,
+    encode,
 };
 use ccsds_core::ids::{SpacecraftId, VcId};
 use ccsds_core::ocf::Ocf;
@@ -62,8 +62,8 @@ struct Frame {
 }
 
 impl Frame {
-    const fn pc(&self) -> AosPhysicalChannelConfig {
-        self.table.physical_channel()
+    const fn pc(&self) -> PhysicalChannelConfig {
+        self.table.physical()
     }
 
     fn decode<'a>(&self, bytes: &'a [u8], mode: DecodeMode) -> ccsds_core::Result<AosFrame<'a>> {
@@ -89,13 +89,13 @@ fn frame(len: usize, extras: bool, seed: u32) -> Frame {
     let scid = SpacecraftId::<10>::new(0x2A5).unwrap();
     let vcid = VcId::<6>::new(9).unwrap();
     let iz = if extras { 4 } else { 0 };
-    let pc = AosPhysicalChannelConfig::new(len, extras, iz, true, AosEdition::Issue5).unwrap();
+    let pc = PhysicalChannelConfig::new(len, extras, iz, true, AosEdition::Issue5).unwrap();
     let content = if extras {
         DataFieldContent::Mpdu
     } else {
         DataFieldContent::VcaSdu
     };
-    let mut vc = AosVirtualChannelConfig::new(scid, vcid, content).unwrap();
+    let mut vc = VcConfig::new(scid, vcid, content).unwrap();
     if extras {
         vc = vc.with_ocf();
     }

@@ -17,9 +17,9 @@ use ccsds_testkit::{CodecCase, Mode, Outcome, hex, run_codec_file};
 use ccsds_tm::TmAnomaly;
 use ccsds_tm::{
     DataFieldContent, DataFieldStatus, FirstHeaderPointer, FshLen, McFrameCount, NoSdls,
-    PacketOffset, PacketPointer, SegmentLengthId, TmFrame, TmFrameContent, TmFrameFields,
-    TmMasterChannelConfig, TmPhysicalChannelConfig, TmPlan, TmVirtualChannelConfig,
-    UncheckedTmFrame, VcFrameCount, encode,
+    PacketOffset, PacketPointer, PhysicalChannelConfig, SegmentLengthId, TmFrame, TmFrameContent,
+    TmFrameFields, TmMasterChannelConfig, UncheckedTmFrame, VcConfig, VcFrameCount, begin,
+    begin_oid, encode, secondary_data_mut,
 };
 use serde_json::{Map, Value, json};
 
@@ -59,9 +59,9 @@ fn fsh(v: Option<&Value>) -> Result<Option<FshLen>, Error> {
 /// the order the model checks them.
 fn config(
     case: &CodecCase,
-) -> Result<(TmPhysicalChannelConfig, Option<TmMasterChannelConfig>), Error> {
+) -> Result<(PhysicalChannelConfig, Option<TmMasterChannelConfig>), Error> {
     let cfg = case.config.as_ref().unwrap();
-    let pc = TmPhysicalChannelConfig::new(
+    let pc = PhysicalChannelConfig::new(
         uint(get(cfg, case, "frame_len")),
         get(cfg, case, "fecf").as_bool().unwrap(),
     )?;
@@ -84,7 +84,7 @@ fn config(
             "vca_sdu" => DataFieldContent::VcaSdu,
             other => panic!("{}: content {other}", case.id),
         };
-        let mut vc = TmVirtualChannelConfig::new(vcid, content);
+        let mut vc = VcConfig::new(vcid, content);
         if let Some(len) = fsh(v.get("fsh"))? {
             vc = vc.with_fsh(len);
         }
@@ -149,8 +149,8 @@ fn decoded(f: &UncheckedTmFrame<'_>, anomalies: AnomalySet<TmAnomaly>) -> Value 
         DataFieldStatus::VcaSdu { .. } => (None, None),
     };
     json!({
-        "scid": f.scid().get(),
-        "vcid": f.vcid().get(),
+        "scid": f.spacecraft_id().get(),
+        "vcid": f.vc_id().get(),
         "ocf_flag": h.ocf_flag,
         "mc_frame_count": f.mc_frame_count().get(),
         "vc_frame_count": f.vc_frame_count().get(),
@@ -196,7 +196,9 @@ fn encode_case(case: &CodecCase, mc: &TmMasterChannelConfig) -> Result<Value, Er
         security_trailer: &st,
         ocf: ocf_of(p.get("ocf_hex")),
     };
-    let out_len = p.get("out_len").map_or(mc.pc().frame_len(), uint::<usize>);
+    let out_len = p
+        .get("out_len")
+        .map_or(mc.physical().frame_len(), uint::<usize>);
     let mut out = vec![0xEE_u8; out_len];
     let n = encode(mc, &fields, &content, out.as_mut_slice());
     if n.is_err() {
@@ -204,8 +206,8 @@ fn encode_case(case: &CodecCase, mc: &TmMasterChannelConfig) -> Result<Value, Er
     }
     let n = n?;
     let mut two = vec![0_u8; n];
-    let mut w = TmPlan::begin(&mut two, mc, &fields).unwrap();
-    w.secondary_data_mut().copy_from_slice(&fsh_data);
+    let mut w = begin(&mut two, mc, &fields).unwrap();
+    secondary_data_mut(&mut w).copy_from_slice(&fsh_data);
     w.security_header_mut().copy_from_slice(&sh);
     w.data_field_mut().copy_from_slice(&data);
     w.security_trailer_mut().copy_from_slice(&st);
@@ -213,7 +215,7 @@ fn encode_case(case: &CodecCase, mc: &TmMasterChannelConfig) -> Result<Value, Er
         w.set_ocf(ocf).unwrap();
     }
     let ctx = FrameCtx::Tm {
-        scid: mc.scid(),
+        scid: mc.spacecraft_id(),
         vcid: fields.vcid,
     };
     let done = w.protect(&mut PreFilledSecurity, &ctx).unwrap().finalize();
@@ -230,15 +232,15 @@ fn encode_oid(case: &CodecCase, mc: &TmMasterChannelConfig) -> Result<Value, Err
     let mut frames = Vec::new();
     for f in get(p, case, "frames").as_array().unwrap() {
         let f = f.as_object().unwrap();
-        let mut out = vec![0_u8; mc.pc().frame_len()];
+        let mut out = vec![0_u8; mc.physical().frame_len()];
         let fields = TmFrameFields::oid(
             vcid,
             McFrameCount::new(uint(get(f, case, "mc_frame_count"))),
             VcFrameCount::new(uint(get(f, case, "vc_frame_count"))),
         );
-        let mut w = TmPlan::begin_oid(&mut out, mc, &fields, &mut oid)?;
+        let mut w = begin_oid(&mut out, mc, &fields, &mut oid)?;
         if let Some(data) = f.get("fsh_data_hex") {
-            w.secondary_data_mut().copy_from_slice(&octets(data));
+            secondary_data_mut(&mut w).copy_from_slice(&octets(data));
         }
         if let Some(ocf) = ocf_of(f.get("ocf_hex")) {
             w.set_ocf(ocf)?;

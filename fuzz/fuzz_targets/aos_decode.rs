@@ -8,9 +8,9 @@
 // req: GEN-020, API-010, API-012, API-013, API-020, API-030, API-032, AOS-010, AOS-011, AOS-014, AOS-017, VER-022
 
 use ccsds_aos::{
-    AosEdition, AosFrame, AosFrameContent, AosFrameFields, AosPhysicalChannelConfig,
-    AosPrimaryHeader, AosVirtualChannelConfig, BitstreamPointer, Bpdu, CorrectedSymbols,
-    DataFieldContent, DataUnit, Mpdu, PacketPointer, PduHeader, VcTable, encode,
+    AosEdition, AosFrame, AosFrameContent, AosFrameFields, AosPrimaryHeader, BitstreamPointer,
+    Bpdu, CorrectedSymbols, DataFieldContent, DataUnit, Mpdu, PacketPointer, PduHeader,
+    PhysicalChannelConfig, VcConfig, VcTable, encode,
 };
 use ccsds_core::ErrorKind;
 use ccsds_core::ids::{SpacecraftId, VcId};
@@ -21,13 +21,13 @@ use libfuzzer_sys::fuzz_target;
 
 /// A physical channel and a table of its virtual channels drawn from the input; `None` if the
 /// input's choices are rejected.
-fn table(u: &mut Unstructured<'_>) -> Result<Option<(AosPhysicalChannelConfig, VcTable<4>)>> {
+fn table(u: &mut Unstructured<'_>) -> Result<Option<(PhysicalChannelConfig, VcTable<4>)>> {
     let edition = if u.ratio(1, 4)? {
         AosEdition::Issue4Compatible
     } else {
         AosEdition::Issue5
     };
-    let Ok(pc) = AosPhysicalChannelConfig::new(
+    let Ok(pc) = PhysicalChannelConfig::new(
         u.int_in_range(0..=300)?,
         u.arbitrary()?,
         u.int_in_range(0..=8)?,
@@ -45,11 +45,8 @@ fn table(u: &mut Unstructured<'_>) -> Result<Option<(AosPhysicalChannelConfig, V
             _ => DataFieldContent::IdleData,
         };
         let scid = SpacecraftId::new(u.int_in_range(0..=1023)?).unwrap();
-        let Ok(mut vc) = AosVirtualChannelConfig::new(
-            scid,
-            VcId::new(u.int_in_range(0..=63)?).unwrap(),
-            content,
-        ) else {
+        let Ok(mut vc) = VcConfig::new(scid, VcId::new(u.int_in_range(0..=63)?).unwrap(), content)
+        else {
             continue;
         };
         if u.ratio(1, 4)? {
@@ -122,12 +119,12 @@ fn run(u: &mut Unstructured<'_>) -> Result<()> {
     }
     if let Ok(f) = strict
         && !f.is_oid()
-        && vcs_table.vc(f.scid(), f.vcid()).is_some()
+        && vcs_table.vc(f.spacecraft_id(), f.vc_id()).is_some()
         && f.corrected_symbols() == CorrectedSymbols::Zero
     {
         let fields = AosFrameFields {
-            scid: f.scid(),
-            vcid: f.vcid(),
+            scid: f.spacecraft_id(),
+            vcid: f.vc_id(),
             vc_frame_count: f.vc_frame_count(),
             replay_flag: f.replay_flag(),
             cycle: f.vc_frame_count_cycle(),

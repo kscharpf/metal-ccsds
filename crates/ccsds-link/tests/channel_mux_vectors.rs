@@ -9,7 +9,8 @@
 )]
 
 use ccsds_aos::{
-    AosEdition, AosPhysicalChannelConfig, AosVirtualChannelConfig, DataFieldContent as AosContent,
+    AosEdition, DataFieldContent as AosContent, PhysicalChannelConfig as AosPhysicalChannelConfig,
+    VcConfig as AosVirtualChannelConfig,
 };
 use ccsds_core::ids::{MapId, SpacecraftId, VcId};
 use ccsds_core::security::SecurityLayout;
@@ -24,7 +25,8 @@ use ccsds_link::policy::{MuxPolicy, Weight};
 use ccsds_link::protocol::{LinkProtocol, Route};
 use ccsds_testkit::{ScenarioFile, VectorFile, hex};
 use ccsds_tm::{
-    DataFieldContent, FirstHeaderPointer, TmPhysicalChannelConfig, TmVirtualChannelConfig,
+    DataFieldContent, FirstHeaderPointer, PhysicalChannelConfig as TmPhysicalChannelConfig,
+    VcConfig as TmVirtualChannelConfig,
 };
 use ccsds_uslp::{
     OcfUse, PhysicalChannelConfig as UslpPhysicalChannelConfig, SecurityScope, SourceOrDestination,

@@ -22,16 +22,8 @@
 //! [`Delimited::LeftoverFill`], discarded all the same, so that a Frame Length error that
 //! shortens a frame cannot pass as fill unreported (OI-47, P-USLP-01).
 
-use crate::config::MapConfig;
-use crate::config::PhysicalChannelConfig;
-use crate::config::VcConfig;
-use crate::header::UslpMapId;
-use crate::header::UslpSpacecraftId;
-use crate::header::UslpVcId;
+use crate::config::UslpChannels;
 use crate::header::{PRIMARY_HEADER_LEN, RawRest, RawStart, VERSION};
-use ccsds_core::lookup::ChannelLookup;
-use ccsds_core::lookup::MapLookup;
-use ccsds_core::lookup::PhysicalLookup;
 
 /// One item of a data unit (732.1 §4.3.11.2.2–4; USLP-015).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -103,12 +95,7 @@ pub(crate) enum Declared {
 }
 
 /// What the header at the start of `rest` declares, or `None` for no valid header.
-pub(crate) fn declared_len<
-    L: ChannelLookup<UslpSpacecraftId, UslpVcId, Vc = VcConfig>
-        + MapLookup<UslpSpacecraftId, UslpVcId, UslpMapId, Map = MapConfig>
-        + PhysicalLookup<Physical = PhysicalChannelConfig>
-        + ?Sized,
->(
+pub(crate) fn declared_len<L: UslpChannels + ?Sized>(
     rest: &[u8],
     channels: &L,
 ) -> Option<Declared> {
@@ -145,13 +132,7 @@ pub(crate) fn declared_len<
 /// [`Delimited::LeftoverFill`] above (OI-47). `usize::MAX` is no bound, and `0` makes every
 /// octet of fill leftover.
 #[must_use]
-pub fn next_frame<
-    'a,
-    L: ChannelLookup<UslpSpacecraftId, UslpVcId, Vc = VcConfig>
-        + MapLookup<UslpSpacecraftId, UslpVcId, UslpMapId, Map = MapConfig>
-        + PhysicalLookup<Physical = PhysicalChannelConfig>
-        + ?Sized,
->(
+pub fn next_frame<'a, L: UslpChannels + ?Sized>(
     rest: &'a [u8],
     channels: &L,
     max_fill: usize,
@@ -178,28 +159,13 @@ pub fn next_frame<
 /// An iterator over the frames and discarded octets of one data unit (732.1 §4.3.11.2;
 /// USLP-015).
 #[derive(Debug)]
-pub struct FrameDelimiter<
-    'a,
-    'c,
-    L: ChannelLookup<UslpSpacecraftId, UslpVcId, Vc = VcConfig>
-        + MapLookup<UslpSpacecraftId, UslpVcId, UslpMapId, Map = MapConfig>
-        + PhysicalLookup<Physical = PhysicalChannelConfig>
-        + ?Sized,
-> {
+pub struct FrameDelimiter<'a, 'c, L: UslpChannels + ?Sized> {
     rest: &'a [u8],
     channels: &'c L,
     max_fill: usize,
 }
 
-impl<
-    'a,
-    'c,
-    L: ChannelLookup<UslpSpacecraftId, UslpVcId, Vc = VcConfig>
-        + MapLookup<UslpSpacecraftId, UslpVcId, UslpMapId, Map = MapConfig>
-        + PhysicalLookup<Physical = PhysicalChannelConfig>
-        + ?Sized,
-> FrameDelimiter<'a, 'c, L>
-{
+impl<'a, 'c, L: UslpChannels + ?Sized> FrameDelimiter<'a, 'c, L> {
     /// A delimiter over the octets of one error-free data unit, with the channels whose
     /// truncated frame lengths delimit truncated frames (732.1 §4.3.11.2.1; USLP-015), where
     /// `max_fill` is the longest fill the coding sublayer appends (OI-47).
@@ -219,14 +185,7 @@ impl<
     }
 }
 
-impl<
-    'a,
-    L: ChannelLookup<UslpSpacecraftId, UslpVcId, Vc = VcConfig>
-        + MapLookup<UslpSpacecraftId, UslpVcId, UslpMapId, Map = MapConfig>
-        + PhysicalLookup<Physical = PhysicalChannelConfig>
-        + ?Sized,
-> Iterator for FrameDelimiter<'a, '_, L>
-{
+impl<'a, L: UslpChannels + ?Sized> Iterator for FrameDelimiter<'a, '_, L> {
     type Item = Delimited<'a>;
 
     fn next(&mut self) -> Option<Delimited<'a>> {
@@ -236,14 +195,7 @@ impl<
     }
 }
 
-impl<
-    L: ChannelLookup<UslpSpacecraftId, UslpVcId, Vc = VcConfig>
-        + MapLookup<UslpSpacecraftId, UslpVcId, UslpMapId, Map = MapConfig>
-        + PhysicalLookup<Physical = PhysicalChannelConfig>
-        + ?Sized,
-> core::iter::FusedIterator for FrameDelimiter<'_, '_, L>
-{
-}
+impl<L: UslpChannels + ?Sized> core::iter::FusedIterator for FrameDelimiter<'_, '_, L> {}
 
 #[cfg(test)]
 #[cfg_attr(coverage_nightly, coverage(off))]

@@ -596,8 +596,9 @@ fn a_failed_slot_raises_downlink_refused_with_the_error_code_alone() {
 // The AOS downlink (A4 WP-3a, docs/reference-application.md §4.3.1, APP-169…APP-173).
 
 use metal_ccsds::aos::{
-    AosEdition, AosFrame, AosPhysicalChannelConfig, AosVirtualChannelConfig, DataFieldContent,
-    DataUnit, PacketPointer, VcTable, fhec,
+    AosEdition, AosFrame, DataFieldContent, DataUnit, PacketPointer,
+    PhysicalChannelConfig as AosPhysicalChannelConfig, VcConfig as AosVirtualChannelConfig,
+    VcTable, fhec,
 };
 use metal_ccsds::core::ids::{SpacecraftId, VcId};
 use refapp_scenario::generated::aos;
@@ -650,7 +651,7 @@ fn aos_view(octets: &[u8]) -> AosView {
         panic!("an M_PDU")
     };
     AosView {
-        vc: frame.vcid().get(),
+        vc: frame.vc_id().get(),
         pointer: mpdu.pointer(),
         zone: mpdu.packet_zone().to_vec(),
         ocf: frame.ocf().unwrap().to_octets(),
@@ -695,7 +696,7 @@ fn aos_frames_have_the_geometry_and_decode_strictly_with_fhec_and_fecf() {
         let (physical, table) = aos_channels();
         let frame = AosFrame::decode(octets, &physical, &table).unwrap();
         assert_eq!(frame.corrected_symbols().get(), 0);
-        assert_eq!(frame.scid().get(), SPACECRAFT_ID);
+        assert_eq!(frame.spacecraft_id().get(), SPACECRAFT_ID);
         assert_eq!(frame.insert_zone(), []);
         // Version 01 (`0b01` in the top bits), the SCID, and the VCID: octets 0 and 1.
         assert_eq!(octets[0] >> 6, 0b01);
@@ -723,7 +724,7 @@ fn the_aos_vc_frame_count_starts_at_0_and_counts_each_vc_idle_frames_included() 
     for octets in &frames {
         let (physical, table) = aos_channels();
         let frame = AosFrame::decode(octets, &physical, &table).unwrap();
-        let vc = usize::from(frame.vcid().get());
+        let vc = usize::from(frame.vc_id().get());
         assert_eq!(frame.vc_frame_count().get(), next[vc], "VC {vc}");
         next[vc] += 1;
         // Replay Flag 0, VC Frame Count Cycle Use Flag 0, cycle field 0000 (APP-171).

@@ -44,14 +44,14 @@ use metal_ccsds::uslp::{
     LenientFrameStream, MapConfig, OcfUse, PhysicalChannelConfig, SecurityScope,
     SourceOrDestination, TfdfHeader, TfdzRule, TransferFrameType, TruncatedFrameLen, Upid,
     UslpAnomaly, UslpFrame, UslpMapId, UslpSpacecraftId, UslpVcId, VcConfig, VcParams, VcTable,
-    VcfCountLen, encode, encode_oid, encode_oid_galois, encode_truncated,
+    VcfCountLen, encode, encode_oid, encode_truncated,
 };
 
 use crate::abi::{self, invalid_argument};
 use crate::capacities::{CCSDS_USLP_MAX_MAPS, CCSDS_USLP_MAX_VCS};
 use crate::handle::{self, Storage};
 use crate::mirror::{mirror, parse};
-use crate::oid::{GeneratorState, ccsds_oid_generator_t, generator};
+use crate::oid::{ccsds_oid_generator_t, generator};
 use crate::range::ccsds_range_t;
 
 /// Length of the non-truncated Primary Header without its VCF Count, in octets (732.1
@@ -1361,14 +1361,7 @@ pub unsafe extern "C" fn ccsds_uslp_encode_oid(
             )
         }?;
         let mut state = h.load();
-        let n = th.read(|t| match &mut state {
-            GeneratorState::Fibonacci(g) => {
-                encode_oid(t, fields, insert_zone, ocf, g, &mut out_buf)
-            }
-            GeneratorState::Galois(g) => {
-                encode_oid_galois(t, fields, insert_zone, ocf, g, &mut out_buf)
-            }
-        })?;
+        let n = th.read(|t| encode_oid(t, fields, insert_zone, ocf, &mut state, &mut out_buf))?;
         h.store(state);
         out_len.set(n);
         Ok(())

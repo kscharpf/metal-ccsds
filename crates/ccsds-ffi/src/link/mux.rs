@@ -23,7 +23,8 @@
 
 #[cfg(feature = "aos")]
 use metal_ccsds::aos::{
-    AosEdition, AosPhysicalChannelConfig, AosVirtualChannelConfig, DataFieldContent as AosContent,
+    AosEdition, DataFieldContent as AosContent, PhysicalChannelConfig as AosPhysicalChannelConfig,
+    VcConfig as AosVirtualChannelConfig,
 };
 use metal_ccsds::core::ids::{MapId, SpacecraftId, VcId};
 use metal_ccsds::core::layout::OCF_LEN;
@@ -55,7 +56,8 @@ use metal_ccsds::link::policy::{MuxPolicy, Weight};
 use metal_ccsds::link::protocol::{LinkProtocol, Route};
 #[cfg(feature = "tm")]
 use metal_ccsds::tm::{
-    DataFieldContent, FirstHeaderPointer, TmPhysicalChannelConfig, TmVirtualChannelConfig,
+    DataFieldContent, FirstHeaderPointer, PhysicalChannelConfig as TmPhysicalChannelConfig,
+    VcConfig as TmVirtualChannelConfig,
 };
 #[cfg(feature = "uslp")]
 use metal_ccsds::uslp::{

@@ -14,7 +14,7 @@ use ccsds_core::lookup::MapLookup;
 use ccsds_core::security::{FrameCtx, PreFilledSecurity, SecurityLayout};
 use ccsds_tc::{
     FrameData, MapConfig, PhysicalChannelConfig, Reason, SegmentHeaderUse, TcFrame, TcMapId,
-    TcPlan, TcSpacecraftId, TcVcId, VcConfig, VcTable, check_frame, encode,
+    TcSpacecraftId, TcVcId, VcConfig, VcTable, begin, check_frame, encode,
 };
 use libfuzzer_sys::arbitrary::{Result, Unstructured};
 use libfuzzer_sys::fuzz_target;
@@ -130,7 +130,7 @@ fn run(u: &mut Unstructured<'_>) -> Result<()> {
             )
         } else {
             let data = f.data_field();
-            let mut w = TcPlan::begin(
+            let mut w = begin(
                 out.as_mut_slice(),
                 &table,
                 f.header().fields(),

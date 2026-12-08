@@ -7,9 +7,9 @@
 // req: API-020, API-021, API-022, API-023, AOS-013, AOS-014, AOS-015, AOS-016, AOS-019, CMN-021, GEN-042, VER-022
 
 use ccsds_aos::{
-    AosEdition, AosFrame, AosFrameContent, AosFrameFields, AosPhysicalChannelConfig, AosPlan,
-    AosVirtualChannelConfig, BitstreamPointer, DataFieldContent, DataUnit, FrameCountCycle,
-    PacketPointer, PduHeader, VcFrameCount, VcTable, encode,
+    AosEdition, AosFrame, AosFrameContent, AosFrameFields, BitstreamPointer, DataFieldContent,
+    DataUnit, FrameCountCycle, PacketPointer, PduHeader, PhysicalChannelConfig, VcConfig,
+    VcFrameCount, VcTable, begin, begin_oid, encode,
 };
 use ccsds_aos::{PacketOffset, ValidBitCount};
 use ccsds_core::ids::{SpacecraftId, VcId};
@@ -21,13 +21,13 @@ use libfuzzer_sys::fuzz_target;
 
 /// A physical channel and a table of its virtual channels drawn from the input; `None` if the
 /// input's choices are rejected.
-fn table(u: &mut Unstructured<'_>) -> Result<Option<(AosPhysicalChannelConfig, VcTable<4>)>> {
+fn table(u: &mut Unstructured<'_>) -> Result<Option<(PhysicalChannelConfig, VcTable<4>)>> {
     let edition = if u.ratio(1, 4)? {
         AosEdition::Issue4Compatible
     } else {
         AosEdition::Issue5
     };
-    let Ok(pc) = AosPhysicalChannelConfig::new(
+    let Ok(pc) = PhysicalChannelConfig::new(
         u.int_in_range(0..=300)?,
         u.arbitrary()?,
         u.int_in_range(0..=8)?,
@@ -45,11 +45,8 @@ fn table(u: &mut Unstructured<'_>) -> Result<Option<(AosPhysicalChannelConfig, V
             _ => DataFieldContent::IdleData,
         };
         let scid = SpacecraftId::new(u.int_in_range(0..=1023)?).unwrap();
-        let Ok(mut vc) = AosVirtualChannelConfig::new(
-            scid,
-            VcId::new(u.int_in_range(0..=63)?).unwrap(),
-            content,
-        ) else {
+        let Ok(mut vc) = VcConfig::new(scid, VcId::new(u.int_in_range(0..=63)?).unwrap(), content)
+        else {
             continue;
         };
         if u.ratio(1, 4)? {
@@ -87,7 +84,7 @@ fn fields(u: &mut Unstructured<'_>, vcs_table: &VcTable<4>) -> Result<AosFrameFi
     let vcs: Vec<_> = vcs_table.vcs().copied().collect();
     let (scid, vcid) = if u.ratio(7, 8)? {
         let vc = u.choose(&vcs)?;
-        (vc.scid(), vc.vcid())
+        (vc.spacecraft_id(), vc.vc_id())
     } else {
         (
             SpacecraftId::new(u.int_in_range(0..=1023)?).unwrap(),
@@ -166,7 +163,7 @@ fn run(u: &mut Unstructured<'_>) -> Result<()> {
         ),
         Ok(n) => {
             let f = AosFrame::decode(&out[..n], &pc, &vcs_table).unwrap();
-            assert_eq!((f.scid(), f.vcid()), (fields.scid, fields.vcid));
+            assert_eq!((f.spacecraft_id(), f.vc_id()), (fields.scid, fields.vcid));
             assert_eq!(f.vc_frame_count(), fields.vc_frame_count);
             assert_eq!(
                 (f.replay_flag(), f.vc_frame_count_cycle()),
@@ -184,7 +181,7 @@ fn run(u: &mut Unstructured<'_>) -> Result<()> {
             assert_eq!(f.security_trailer(), st.as_slice());
             assert_eq!(f.ocf(), ocf);
             let mut two = vec![0x5A_u8; n];
-            let mut w = AosPlan::begin(&mut two, &pc, &vcs_table, &fields).unwrap();
+            let mut w = begin(&mut two, &pc, &vcs_table, &fields).unwrap();
             w.secondary_mut().copy_from_slice(&iz);
             w.security_header_mut().copy_from_slice(&sh);
             w.data_mut().copy_from_slice(&zone);
@@ -214,7 +211,7 @@ fn run(u: &mut Unstructured<'_>) -> Result<()> {
 /// (AOS-013, AOS-014).
 fn corrected(
     u: &mut Unstructured<'_>,
-    pc: &AosPhysicalChannelConfig,
+    pc: &PhysicalChannelConfig,
     vcs_table: &VcTable<4>,
     frame: &[u8],
     clean: &AosFrame<'_>,
@@ -239,7 +236,7 @@ fn corrected(
 /// CMN-021, GEN-042).
 fn oid_frame(
     u: &mut Unstructured<'_>,
-    pc: &AosPhysicalChannelConfig,
+    pc: &PhysicalChannelConfig,
     vcs_table: &VcTable<4>,
     scid: SpacecraftId<10>,
     cap: usize,
@@ -253,7 +250,7 @@ fn oid_frame(
     let before = oid.clone();
     let count = VcFrameCount::new(u.int_in_range(0..=0xFF_FFFF)?).unwrap();
     let mut frame = vec![0_u8; cap];
-    match AosPlan::begin_oid(
+    match begin_oid(
         &mut frame,
         pc,
         vcs_table,

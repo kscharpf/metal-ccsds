@@ -41,40 +41,8 @@ pub enum DiscardReason {
     },
     /// A truncated header whose SCID and VCID name no configured VC or no truncated length.
     NoTruncatedLength,
-    /// 1, test (a): TFVN is not `1100` (§4.1.2.2.2; USLP-001).
-    UnexpectedVersion,
-    /// 2, test (b): SCID names no Master Channel of the Physical Channel.
-    UnexpectedSpacecraft,
-    /// 3, test (c): Bypass/Sequence Control Flag `0` with Protocol Control Command Flag `1` (Table 4-1; USLP-001).
-    ReservedFlags,
-    /// 4, test (c), strict mode only: Reserve Spares are not `00` (§4.1.2.9.2).
-    ReservedSpare,
-    InvalidVcid,
-    InvalidMapId,
-    /// 7, test (c): a truncated frame on a VC without a truncated frame length (Annex D1.2.1; USLP-002).
-    TruncatedFrameNotAllowed,
-    /// 8, test (c): VCF Count Length is not the VC's for the frame's quality of service (§4.1.2.11.4; USLP-004).
-    VcfCountLengthMismatch,
-    /// 9, test (c): OCF Flag disagrees with the VC's OCF use (§4.1.5.3–4).
-    OcfFlagMismatch,
-    /// 10, test (c): on a fixed-length Physical Channel, Frame Length is not the configured length (§4.1.2.7; USLP-003).
-    FixedLengthMismatch,
-    /// 11, test (c): on a variable-length Physical Channel, Frame Length exceeds the maximum (Table 5-1 note 2; USLP-003).
-    FrameTooLong,
-    /// 12, test (c): Frame Length leaves no TFDZ octet after the fields present (CMN-041; OI-44 item 2).
-    FrameTooShort,
-    /// 13, test (d): octets present disagree with Frame Length or truncated frame length (§4.3.11.3.4 d).
-    LengthMismatch,
-    /// 14, test (e): FECF does not match recomputed CRC (§4.1.6; Annex B).
-    FecfMismatch,
-    /// 15: TFDZ Construction Rule is of the other TFDZ type than the VC's (USLP-016).
-    ConstructionRuleMismatch,
-    /// 16: First Header or Last Valid Octet Pointer lies beyond the TFDZ (USLP-006).
-    PointerBeyondZone,
-    /// 17: OID frame on VCID 63 deviates from required header or length (Annex D1.2.4; USLP-007).
-    OidHeaderMismatch,
-    /// 18: a non-truncated frame on a VC that has a truncated frame length (Annex D1.2.1; USLP-002; OI-48).
-    NonTruncatedFrameNotAllowed,
+    /// Discarded by a Frame Validation Check (732.1 §4.3.11.3.4).
+    Validation(Reason),
 }
 
 impl DiscardReason {
@@ -85,24 +53,7 @@ impl DiscardReason {
     #[must_use]
     pub const fn code(self) -> u8 {
         match self {
-            Self::UnexpectedVersion => 1,
-            Self::UnexpectedSpacecraft => 2,
-            Self::ReservedFlags => 3,
-            Self::ReservedSpare => 4,
-            Self::InvalidVcid => 5,
-            Self::InvalidMapId => 6,
-            Self::TruncatedFrameNotAllowed => 7,
-            Self::VcfCountLengthMismatch => 8,
-            Self::OcfFlagMismatch => 9,
-            Self::FixedLengthMismatch => 10,
-            Self::FrameTooLong => 11,
-            Self::FrameTooShort => 12,
-            Self::LengthMismatch => 13,
-            Self::FecfMismatch => 14,
-            Self::ConstructionRuleMismatch => 15,
-            Self::PointerBeyondZone => 16,
-            Self::OidHeaderMismatch => 17,
-            Self::NonTruncatedFrameNotAllowed => 18,
+            Self::Validation(reason) => reason.code(),
             Self::Fill => 20,
             Self::IncompleteFrame { .. } => 21,
             Self::NoTruncatedLength => 22,
@@ -114,24 +65,7 @@ impl DiscardReason {
     #[must_use]
     pub const fn validation_reason(self) -> Option<Reason> {
         match self {
-            Self::UnexpectedVersion => Some(Reason::UnexpectedVersion),
-            Self::UnexpectedSpacecraft => Some(Reason::UnexpectedSpacecraft),
-            Self::ReservedFlags => Some(Reason::ReservedFlags),
-            Self::ReservedSpare => Some(Reason::ReservedSpare),
-            Self::InvalidVcid => Some(Reason::InvalidVcid),
-            Self::InvalidMapId => Some(Reason::InvalidMapId),
-            Self::TruncatedFrameNotAllowed => Some(Reason::TruncatedFrameNotAllowed),
-            Self::VcfCountLengthMismatch => Some(Reason::VcfCountLengthMismatch),
-            Self::OcfFlagMismatch => Some(Reason::OcfFlagMismatch),
-            Self::FixedLengthMismatch => Some(Reason::FixedLengthMismatch),
-            Self::FrameTooLong => Some(Reason::FrameTooLong),
-            Self::FrameTooShort => Some(Reason::FrameTooShort),
-            Self::LengthMismatch => Some(Reason::LengthMismatch),
-            Self::FecfMismatch => Some(Reason::FecfMismatch),
-            Self::ConstructionRuleMismatch => Some(Reason::ConstructionRuleMismatch),
-            Self::PointerBeyondZone => Some(Reason::PointerBeyondZone),
-            Self::OidHeaderMismatch => Some(Reason::OidHeaderMismatch),
-            Self::NonTruncatedFrameNotAllowed => Some(Reason::NonTruncatedFrameNotAllowed),
+            Self::Validation(reason) => Some(reason),
             Self::Fill
             | Self::LeftoverFill
             | Self::IncompleteFrame { .. }
@@ -142,26 +76,7 @@ impl DiscardReason {
 
 impl From<Reason> for DiscardReason {
     fn from(r: Reason) -> Self {
-        match r {
-            Reason::UnexpectedVersion => Self::UnexpectedVersion,
-            Reason::UnexpectedSpacecraft => Self::UnexpectedSpacecraft,
-            Reason::ReservedFlags => Self::ReservedFlags,
-            Reason::ReservedSpare => Self::ReservedSpare,
-            Reason::InvalidVcid => Self::InvalidVcid,
-            Reason::InvalidMapId => Self::InvalidMapId,
-            Reason::TruncatedFrameNotAllowed => Self::TruncatedFrameNotAllowed,
-            Reason::VcfCountLengthMismatch => Self::VcfCountLengthMismatch,
-            Reason::OcfFlagMismatch => Self::OcfFlagMismatch,
-            Reason::FixedLengthMismatch => Self::FixedLengthMismatch,
-            Reason::FrameTooLong => Self::FrameTooLong,
-            Reason::FrameTooShort => Self::FrameTooShort,
-            Reason::LengthMismatch => Self::LengthMismatch,
-            Reason::FecfMismatch => Self::FecfMismatch,
-            Reason::ConstructionRuleMismatch => Self::ConstructionRuleMismatch,
-            Reason::PointerBeyondZone => Self::PointerBeyondZone,
-            Reason::OidHeaderMismatch => Self::OidHeaderMismatch,
-            Reason::NonTruncatedFrameNotAllowed => Self::NonTruncatedFrameNotAllowed,
-        }
+        Self::Validation(r)
     }
 }
 
@@ -216,7 +131,7 @@ impl Delimiter for UslpIntake {
         if let Some((cut, error)) = unexpected_version_frame {
             return Peek::Discard {
                 cut,
-                reason: DiscardReason::UnexpectedVersion,
+                reason: DiscardReason::Validation(Reason::UnexpectedVersion),
                 error,
             };
         }
@@ -281,6 +196,7 @@ pub type LenientFrameStream<'a, 'c, L> =
 #[cfg_attr(coverage_nightly, coverage(off))]
 mod tests {
     use super::{DiscardReason, FrameStream, IntakeItem, LenientFrameStream};
+    use crate::checked::Reason;
     use crate::config::tests::variable;
 
     const TRUNCATED: [u8; 12] = [0xC0, 0x15, 0x58, 0x85, 0xE5, 1, 2, 3, 4, 5, 6, 7];
@@ -321,7 +237,7 @@ mod tests {
         let first = stream.next().unwrap();
         match first {
             IntakeItem::Discarded { reason, octets, .. } => {
-                assert_eq!(reason, DiscardReason::UnexpectedVersion);
+                assert_eq!(reason, DiscardReason::Validation(Reason::UnexpectedVersion));
                 assert_eq!(octets.len(), 12);
             }
             IntakeItem::Accepted { .. } => panic!("expected version rejection"),
@@ -342,7 +258,10 @@ mod tests {
         let first = stream.next().unwrap();
         match first {
             IntakeItem::Discarded { reason, octets, .. } => {
-                assert_eq!(reason, DiscardReason::NonTruncatedFrameNotAllowed);
+                assert_eq!(
+                    reason,
+                    DiscardReason::Validation(Reason::NonTruncatedFrameNotAllowed)
+                );
                 assert_eq!(octets.len(), 7);
             }
             IntakeItem::Accepted { .. } => panic!("expected non-truncated rejection"),
@@ -425,91 +344,20 @@ mod tests {
     #[test]
     fn discard_reason_codes_and_validation_conversions() {
         // req: USLP-015
-        use crate::checked::Reason;
-
-        let pairs = [
-            (
-                DiscardReason::UnexpectedVersion,
-                1,
-                Some(Reason::UnexpectedVersion),
-            ),
-            (
-                DiscardReason::UnexpectedSpacecraft,
-                2,
-                Some(Reason::UnexpectedSpacecraft),
-            ),
-            (DiscardReason::ReservedFlags, 3, Some(Reason::ReservedFlags)),
-            (DiscardReason::ReservedSpare, 4, Some(Reason::ReservedSpare)),
-            (DiscardReason::InvalidVcid, 5, Some(Reason::InvalidVcid)),
-            (DiscardReason::InvalidMapId, 6, Some(Reason::InvalidMapId)),
-            (
-                DiscardReason::TruncatedFrameNotAllowed,
-                7,
-                Some(Reason::TruncatedFrameNotAllowed),
-            ),
-            (
-                DiscardReason::VcfCountLengthMismatch,
-                8,
-                Some(Reason::VcfCountLengthMismatch),
-            ),
-            (
-                DiscardReason::OcfFlagMismatch,
-                9,
-                Some(Reason::OcfFlagMismatch),
-            ),
-            (
-                DiscardReason::FixedLengthMismatch,
-                10,
-                Some(Reason::FixedLengthMismatch),
-            ),
-            (DiscardReason::FrameTooLong, 11, Some(Reason::FrameTooLong)),
-            (
-                DiscardReason::FrameTooShort,
-                12,
-                Some(Reason::FrameTooShort),
-            ),
-            (
-                DiscardReason::LengthMismatch,
-                13,
-                Some(Reason::LengthMismatch),
-            ),
-            (DiscardReason::FecfMismatch, 14, Some(Reason::FecfMismatch)),
-            (
-                DiscardReason::ConstructionRuleMismatch,
-                15,
-                Some(Reason::ConstructionRuleMismatch),
-            ),
-            (
-                DiscardReason::PointerBeyondZone,
-                16,
-                Some(Reason::PointerBeyondZone),
-            ),
-            (
-                DiscardReason::OidHeaderMismatch,
-                17,
-                Some(Reason::OidHeaderMismatch),
-            ),
-            (
-                DiscardReason::NonTruncatedFrameNotAllowed,
-                18,
-                Some(Reason::NonTruncatedFrameNotAllowed),
-            ),
-            (DiscardReason::Fill, 20, None),
-            (DiscardReason::LeftoverFill, 23, None),
-            (
-                DiscardReason::IncompleteFrame { declared_len: 20 },
-                21,
-                None,
-            ),
-            (DiscardReason::NoTruncatedLength, 22, None),
-        ];
-
-        for (reason, code, val) in pairs {
+        for r in Reason::ALL {
+            let dr = DiscardReason::from(r);
+            assert_eq!(dr, DiscardReason::Validation(r));
+            assert_eq!(dr.code(), r.code());
+            assert_eq!(dr.validation_reason(), Some(r));
+        }
+        for (reason, code) in [
+            (DiscardReason::Fill, 20),
+            (DiscardReason::IncompleteFrame { declared_len: 20 }, 21),
+            (DiscardReason::NoTruncatedLength, 22),
+            (DiscardReason::LeftoverFill, 23),
+        ] {
             assert_eq!(reason.code(), code);
-            assert_eq!(reason.validation_reason(), val);
-            if let Some(r) = val {
-                assert_eq!(DiscardReason::from(r), reason);
-            }
+            assert_eq!(reason.validation_reason(), None);
         }
     }
 
@@ -558,7 +406,7 @@ mod tests {
         assert!(matches!(
             item_scid,
             IntakeItem::Discarded {
-                reason: DiscardReason::UnexpectedSpacecraft,
+                reason: DiscardReason::Validation(Reason::UnexpectedSpacecraft),
                 ..
             }
         ));
@@ -577,7 +425,7 @@ mod tests {
         assert!(matches!(
             item1,
             IntakeItem::Discarded {
-                reason: DiscardReason::UnexpectedVersion,
+                reason: DiscardReason::Validation(Reason::UnexpectedVersion),
                 ..
             }
         ));
@@ -589,7 +437,7 @@ mod tests {
         assert!(matches!(
             stream1b.next(),
             Some(IntakeItem::Discarded {
-                reason: DiscardReason::UnexpectedVersion,
+                reason: DiscardReason::Validation(Reason::UnexpectedVersion),
                 octets,
                 ..
             }) if octets.len() == 7
@@ -664,7 +512,7 @@ mod tests {
         assert!(matches!(
             item,
             IntakeItem::Discarded {
-                reason: DiscardReason::FecfMismatch,
+                reason: DiscardReason::Validation(Reason::FecfMismatch),
                 ..
             }
         ));

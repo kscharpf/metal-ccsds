@@ -28,8 +28,8 @@ pub mod writer;
 
 pub use anomaly::TmAnomaly;
 pub use config::{
-    DataFieldContent, MAX_FRAME_LEN, NoSdls, TmMasterChannelConfig, TmPhysicalChannelConfig,
-    TmVirtualChannelConfig, security_layout,
+    DataFieldContent, MAX_FRAME_LEN, NoSdls, PhysicalChannelConfig, TmMasterChannelConfig,
+    VcConfig, security_layout,
 };
 pub use format::TmFormat;
 pub use header::{
@@ -38,7 +38,8 @@ pub use header::{
 };
 pub use view::{TmFrame, UncheckedTmFrame};
 pub use writer::{
-    TmFrameContent, TmFrameFields, TmFrameWriter, TmPlan, encode, encode_oid, encode_oid_galois,
+    TmFrameContent, TmFrameFields, TmFrameWriter, begin, begin_oid, encode, encode_oid,
+    secondary_data_mut,
 };
 
 /// Compiles and runs the examples in `README.md` as doctests; not part of the API.

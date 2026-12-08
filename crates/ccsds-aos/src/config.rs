@@ -4,9 +4,9 @@
 //!
 //! | Level | Type | Parameters kept |
 //! |---|---|---|
-//! | Physical Channel (Table 5-1) | [`AosPhysicalChannelConfig`] | Transfer Frame Length, presence of the FHEC, Insert Zone length, presence of the FECF, and the [`AosEdition`] |
-//! | Master Channel (Table 5-2) | the [`AosVirtualChannelConfig`] entries of one SCID | Spacecraft ID, valid VCIDs 0–62; VCID 63 is always valid for OID frames |
-//! | Virtual Channel (Tables 5-3, 6-1) | [`AosVirtualChannelConfig`] | SCID, VCID 0–62, Data Field Content, presence of the `VC_OCF`, Security Header and Trailer lengths |
+//! | Physical Channel (Table 5-1) | [`PhysicalChannelConfig`] | Transfer Frame Length, presence of the FHEC, Insert Zone length, presence of the FECF, and the [`AosEdition`] |
+//! | Master Channel (Table 5-2) | the [`VcConfig`] entries of one SCID | Spacecraft ID, valid VCIDs 0–62; VCID 63 is always valid for OID frames |
+//! | Virtual Channel (Tables 5-3, 6-1) | [`VcConfig`] | SCID, VCID 0–62, Data Field Content, presence of the `VC_OCF`, Security Header and Trailer lengths |
 //!
 //! The decoder and the writers look the channels up through [`ChannelLookup`]; [`VcTable`] is its
 //! fixed-capacity implementation (M2 plan D14). The Valid Spacecraft IDs of the physical channel
@@ -61,7 +61,7 @@ impl AosEdition {
 /// The managed parameters of a Physical Channel that the codec reads (732.0 §5.2 Table 5-1;
 /// AOS-001, AOS-015, GEN-060, API-041, RS-012).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub struct AosPhysicalChannelConfig {
+pub struct PhysicalChannelConfig {
     frame_len: usize,
     fhec: bool,
     insert_zone_len: usize,
@@ -69,7 +69,7 @@ pub struct AosPhysicalChannelConfig {
     edition: AosEdition,
 }
 
-impl AosPhysicalChannelConfig {
+impl PhysicalChannelConfig {
     /// A physical channel of `frame_len`-octet frames (732.0 §4.1.1.2), with the Frame Header
     /// Error Control if `fhec` (§4.1.2.6.2), an Insert Zone of `insert_zone_len` octets, none if
     /// 0 (§4.1.3), the Frame Error Control Field if `fecf` (§4.1.6.1.2), and the wire format of
@@ -149,7 +149,7 @@ impl AosPhysicalChannelConfig {
     }
 }
 
-impl PhysicalChannel for AosPhysicalChannelConfig {
+impl PhysicalChannel for PhysicalChannelConfig {
     fn frame_len(&self) -> usize {
         self.frame_len
     }
@@ -195,7 +195,7 @@ pub enum DataFieldContent {
 /// The Spacecraft ID names the Master Channel the Virtual Channel belongs to; the valid VCIDs of
 /// a Master Channel are those of its entries, and VCID 63 (Table 5-2 note 2).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub struct AosVirtualChannelConfig {
+pub struct VcConfig {
     scid: SpacecraftId<10>,
     vcid: VcId<6>,
     content: DataFieldContent,
@@ -203,7 +203,7 @@ pub struct AosVirtualChannelConfig {
     security: SecurityLayout,
 }
 
-impl AosVirtualChannelConfig {
+impl VcConfig {
     /// A virtual channel carrying `content`, without `VC_OCF` or SDLS fields (Table 5-3).
     ///
     /// # Errors
@@ -245,13 +245,13 @@ impl AosVirtualChannelConfig {
 
     /// Spacecraft ID of the virtual channel's master channel (Table 5-3).
     #[must_use]
-    pub const fn scid(&self) -> SpacecraftId<10> {
+    pub const fn spacecraft_id(&self) -> SpacecraftId<10> {
         self.scid
     }
 
     /// Virtual Channel Identifier, 0–62 (Table 5-3).
     #[must_use]
-    pub const fn vcid(&self) -> VcId<6> {
+    pub const fn vc_id(&self) -> VcId<6> {
         self.vcid
     }
 
@@ -285,7 +285,7 @@ const OID_VCID_U64: u64 = 63;
 /// # Errors
 /// `InvalidConfig` (`frame_data_field`) if the other fields leave no data octet (CMN-041).
 pub(crate) fn frame_layout(
-    pc: &AosPhysicalChannelConfig,
+    pc: &PhysicalChannelConfig,
     security: SecurityLayout,
     ocf: bool,
 ) -> Result<FrameLayout> {
@@ -313,7 +313,7 @@ pub(crate) const fn pdu_header_len(content: DataFieldContent) -> usize {
 /// Spacecraft ID if it is not valid on the physical channel, else the VCID (732.0 §4.3.5.4,
 /// §4.3.6.3).
 pub(crate) fn unknown_channel_field<
-    L: ChannelLookup<SpacecraftId<10>, VcId<6>, Vc = AosVirtualChannelConfig> + ?Sized,
+    L: ChannelLookup<SpacecraftId<10>, VcId<6>, Vc = VcConfig> + ?Sized,
 >(
     vcs: &L,
     scid: SpacecraftId<10>,
@@ -328,7 +328,7 @@ pub(crate) fn unknown_channel_field<
 /// `UnknownChannel` for a frame of (`scid`, a VCID not configured), as
 /// [`unknown_channel_field`] names it.
 pub(crate) fn unknown_channel<
-    L: ChannelLookup<SpacecraftId<10>, VcId<6>, Vc = AosVirtualChannelConfig> + ?Sized,
+    L: ChannelLookup<SpacecraftId<10>, VcId<6>, Vc = VcConfig> + ?Sized,
 >(
     vcs: &L,
     scid: SpacecraftId<10>,
@@ -343,8 +343,8 @@ pub(crate) fn unknown_channel<
 /// channel (RS-020).
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct VcTable<const N: usize> {
-    pc: AosPhysicalChannelConfig,
-    vcs: [Option<AosVirtualChannelConfig>; N],
+    pc: PhysicalChannelConfig,
+    vcs: [Option<VcConfig>; N],
 }
 
 impl<const N: usize> VcTable<N> {
@@ -366,10 +366,7 @@ impl<const N: usize> VcTable<N> {
     ///   (`frame_data_field`) for a Bitstream Data Zone longer than 2 047 octets, each with its
     ///   limit;
     /// - `CapacityExceeded` (`vc_id`) for more than `N` virtual channels (GEN-011).
-    pub const fn new(
-        pc: AosPhysicalChannelConfig,
-        vcs: &[AosVirtualChannelConfig],
-    ) -> Result<Self> {
+    pub const fn new(pc: PhysicalChannelConfig, vcs: &[VcConfig]) -> Result<Self> {
         if vcs.is_empty() {
             return Err(Error::new(ErrorKind::InvalidConfig).with_field(field::VC_ID));
         }
@@ -382,19 +379,19 @@ impl<const N: usize> VcTable<N> {
 
     /// The physical channel (Table 5-1).
     #[must_use]
-    pub const fn physical_channel(&self) -> AosPhysicalChannelConfig {
+    pub const fn physical(&self) -> PhysicalChannelConfig {
         self.pc
     }
 
     /// The slots of the virtual channels, the lookup that
     /// [`Check`](ccsds_core::Check) for `AosFrame` checks a frame against (AOS-010, AOS-016).
     #[must_use]
-    pub const fn slots(&self) -> &[Option<AosVirtualChannelConfig>] {
+    pub const fn slots(&self) -> &[Option<VcConfig>] {
         &self.vcs
     }
 
     /// The virtual channels, in the order given (Table 5-3).
-    pub fn vcs(&self) -> impl Iterator<Item = &AosVirtualChannelConfig> {
+    pub fn vcs(&self) -> impl Iterator<Item = &VcConfig> {
         self.vcs.iter().flatten()
     }
 
@@ -411,8 +408,8 @@ impl<const N: usize> VcTable<N> {
     /// # Errors
     /// First iterator error, or the same configuration errors and order as [`Self::new`].
     pub fn try_from_iter(
-        pc: AosPhysicalChannelConfig,
-        vcs: impl IntoIterator<Item = Result<AosVirtualChannelConfig>>,
+        pc: PhysicalChannelConfig,
+        vcs: impl IntoIterator<Item = Result<VcConfig>>,
     ) -> Result<Self> {
         let mut slots = [None; N];
         let mut len = 0_usize;
@@ -429,10 +426,10 @@ impl<const N: usize> VcTable<N> {
 /// Validates and stores one Virtual Channel in `slots[*len]` (VER-024: non-generic so one copy is
 /// compiled and measured whatever the capacity).
 fn push_vc_slot(
-    slots: &mut [Option<AosVirtualChannelConfig>],
+    slots: &mut [Option<VcConfig>],
     len: &mut usize,
-    pc: &AosPhysicalChannelConfig,
-    vc: AosVirtualChannelConfig,
+    pc: &PhysicalChannelConfig,
+    vc: VcConfig,
 ) -> Result<()> {
     if find(slots, vc.scid, vc.vcid).is_some() {
         return Err(Error::new(ErrorKind::InvalidConfig).with_field(field::VC_ID));
@@ -451,9 +448,9 @@ fn push_vc_slot(
 
 /// Fills `slots` with `vcs` in order, checking each as [`VcTable::new`] documents.
 const fn fill(
-    slots: &mut [Option<AosVirtualChannelConfig>],
-    pc: &AosPhysicalChannelConfig,
-    vcs: &[AosVirtualChannelConfig],
+    slots: &mut [Option<VcConfig>],
+    pc: &PhysicalChannelConfig,
+    vcs: &[VcConfig],
 ) -> Result<()> {
     let mut index = 0_usize;
     let mut rest = vcs;
@@ -484,7 +481,7 @@ const fn fill(
 
 /// Whether (`scid`, `vcid`) appears in the first `before` entries of `vcs`.
 const fn has_vc_before(
-    vcs: &[AosVirtualChannelConfig],
+    vcs: &[VcConfig],
     mut before: usize,
     scid: SpacecraftId<10>,
     vcid: VcId<6>,
@@ -506,10 +503,10 @@ const fn has_vc_before(
 
 /// The virtual channel (`scid`, `vcid`) of `slots`.
 pub(crate) const fn find(
-    slots: &[Option<AosVirtualChannelConfig>],
+    slots: &[Option<VcConfig>],
     scid: SpacecraftId<10>,
     vcid: VcId<6>,
-) -> Option<AosVirtualChannelConfig> {
+) -> Option<VcConfig> {
     let mut rest = slots;
     // bound: each pass drops the first entry of `rest`, so at most `slots.len()`.
     while let [slot, tail @ ..] = rest {
@@ -525,14 +522,14 @@ pub(crate) const fn find(
 }
 
 /// Whether `slots` hold a virtual channel of `scid`.
-pub(crate) fn has(slots: &[Option<AosVirtualChannelConfig>], scid: SpacecraftId<10>) -> bool {
+pub(crate) fn has(slots: &[Option<VcConfig>], scid: SpacecraftId<10>) -> bool {
     slots.iter().flatten().any(|vc| vc.scid == scid)
 }
 
 /// [`VcTable::frame_layout`] over the slots.
 fn slots_layout(
-    pc: &AosPhysicalChannelConfig,
-    slots: &[Option<AosVirtualChannelConfig>],
+    pc: &PhysicalChannelConfig,
+    slots: &[Option<VcConfig>],
     scid: SpacecraftId<10>,
     vcid: VcId<6>,
 ) -> Option<FrameLayout> {
@@ -558,7 +555,7 @@ const fn u16_u64(n: u16) -> u64 {
 }
 
 /// The checks of [`VcTable::new`] for one virtual channel after the duplicate check.
-const fn check_vc(pc: &AosPhysicalChannelConfig, vc: &AosVirtualChannelConfig) -> Result<()> {
+const fn check_vc(pc: &PhysicalChannelConfig, vc: &VcConfig) -> Result<()> {
     let max_scid = pc.edition.max_scid();
     if vc.scid.get() > max_scid {
         return Err(mismatch(
@@ -612,13 +609,13 @@ const fn check_vc(pc: &AosPhysicalChannelConfig, vc: &AosVirtualChannelConfig) -
 }
 
 impl<const N: usize> ChannelLookup<SpacecraftId<10>, VcId<6>> for VcTable<N> {
-    type Vc = AosVirtualChannelConfig;
+    type Vc = VcConfig;
 
     fn has_spacecraft(&self, scid: SpacecraftId<10>) -> bool {
         has(&self.vcs, scid)
     }
 
-    fn vc(&self, scid: SpacecraftId<10>, vcid: VcId<6>) -> Option<AosVirtualChannelConfig> {
+    fn vc(&self, scid: SpacecraftId<10>, vcid: VcId<6>) -> Option<VcConfig> {
         find(&self.vcs, scid, vcid)
     }
 }
@@ -629,9 +626,7 @@ pub(crate) mod tests {
     extern crate std;
     use std::vec::Vec;
 
-    use super::{
-        AosEdition, AosPhysicalChannelConfig, AosVirtualChannelConfig, DataFieldContent, VcTable,
-    };
+    use super::{AosEdition, DataFieldContent, PhysicalChannelConfig, VcConfig, VcTable};
     use crate::field;
     use ccsds_core::ids::{SpacecraftId, VcId};
     use ccsds_core::lookup::ChannelLookup;
@@ -650,8 +645,8 @@ pub(crate) mod tests {
         crate::mpdu::PacketPointer::StartsAt(crate::mpdu::PacketOffset::new(n).unwrap())
     }
 
-    pub(crate) fn vc(s: u16, v: u8, content: DataFieldContent) -> AosVirtualChannelConfig {
-        AosVirtualChannelConfig::new(scid(s), vcid(v), content).unwrap()
+    pub(crate) fn vc(s: u16, v: u8, content: DataFieldContent) -> VcConfig {
+        VcConfig::new(scid(s), vcid(v), content).unwrap()
     }
 
     pub(crate) fn pc(
@@ -660,8 +655,8 @@ pub(crate) mod tests {
         iz: usize,
         fecf: bool,
         edition: AosEdition,
-    ) -> AosPhysicalChannelConfig {
-        AosPhysicalChannelConfig::new(len, fhec, iz, fecf, edition).unwrap()
+    ) -> PhysicalChannelConfig {
+        PhysicalChannelConfig::new(len, fhec, iz, fecf, edition).unwrap()
     }
 
     fn invalid(
@@ -682,8 +677,8 @@ pub(crate) mod tests {
     #[test]
     fn physical_channel_minimum() {
         // req: AOS-001, API-040, CMN-041, RS-012
-        const PC: AosPhysicalChannelConfig =
-            match AosPhysicalChannelConfig::new(1115, true, 8, true, AosEdition::Issue5) {
+        const PC: PhysicalChannelConfig =
+            match PhysicalChannelConfig::new(1115, true, 8, true, AosEdition::Issue5) {
                 Ok(pc) => pc,
                 Err(_) => panic!("valid"),
             };
@@ -706,10 +701,10 @@ pub(crate) mod tests {
             (10, false, 4, false, 11),
             (14, true, 3, true, 14),
         ] {
-            assert!(AosPhysicalChannelConfig::new(min, fhec, iz, fecf, AosEdition::Issue5).is_ok());
+            assert!(PhysicalChannelConfig::new(min, fhec, iz, fecf, AosEdition::Issue5).is_ok());
             if len < min {
                 assert_eq!(
-                    invalid(AosPhysicalChannelConfig::new(
+                    invalid(PhysicalChannelConfig::new(
                         len,
                         fhec,
                         iz,
@@ -728,10 +723,10 @@ pub(crate) mod tests {
             }
         }
         assert!(
-            AosPhysicalChannelConfig::new(13, true, 3, true, AosEdition::Issue4Compatible).is_err()
+            PhysicalChannelConfig::new(13, true, 3, true, AosEdition::Issue4Compatible).is_err()
         );
         assert!(
-            AosPhysicalChannelConfig::new(usize::MAX, false, usize::MAX, false, AosEdition::Issue5)
+            PhysicalChannelConfig::new(usize::MAX, false, usize::MAX, false, AosEdition::Issue5)
                 .is_err()
         );
     }
@@ -744,18 +739,14 @@ pub(crate) mod tests {
             .with_ocf()
             .with_security(sec);
         assert_eq!(
-            (v.scid(), v.vcid(), v.content()),
+            (v.spacecraft_id(), v.vc_id(), v.content()),
             (scid(0x2A5), vcid(62), DataFieldContent::Bpdu)
         );
         assert_eq!((v.ocf(), v.security()), (true, sec));
         let plain = vc(1, 0, DataFieldContent::VcaSdu);
         assert!(!plain.ocf() && plain.security().is_none());
         assert_eq!(
-            invalid(AosVirtualChannelConfig::new(
-                scid(1),
-                vcid(63),
-                DataFieldContent::IdleData
-            )),
+            invalid(VcConfig::new(scid(1), vcid(63), DataFieldContent::IdleData)),
             (
                 ErrorKind::InvalidConfig,
                 Some(field::VC_ID),
@@ -790,8 +781,13 @@ pub(crate) mod tests {
             ],
         )
         .unwrap();
-        assert_eq!(ok.physical_channel(), p);
-        assert_eq!(ok.vcs().map(|v| v.scid().get()).collect::<Vec<_>>(), [1, 2]);
+        assert_eq!(ok.physical(), p);
+        assert_eq!(
+            ok.vcs()
+                .map(|v| v.spacecraft_id().get())
+                .collect::<Vec<_>>(),
+            [1, 2]
+        );
         let dup = VcTable::<4>::new(
             p,
             &[
@@ -964,7 +960,7 @@ pub(crate) mod tests {
         let a = vc(7, 1, DataFieldContent::Mpdu);
         let b = vc(7, 2, DataFieldContent::Bpdu);
         let c = vc(7, 3, DataFieldContent::VcaSdu);
-        let run = |p, items: &[ccsds_core::Result<AosVirtualChannelConfig>]| {
+        let run = |p, items: &[ccsds_core::Result<VcConfig>]| {
             VcTable::<2>::try_from_iter(p, items.iter().copied())
         };
 
@@ -1003,7 +999,7 @@ pub(crate) mod tests {
         );
 
         // Helper boundary: `before` past slice end.
-        assert!(!super::has_vc_before(&[], 1, a.scid(), a.vcid()));
+        assert!(!super::has_vc_before(&[], 1, a.spacecraft_id(), a.vc_id()));
     }
 }
 
@@ -1015,7 +1011,7 @@ mod physical_channel_tests {
     #[test]
     fn the_physical_set_reports_its_managed_parameters() {
         // req: LNK-001, LNK-078
-        let p = super::AosPhysicalChannelConfig::new(24, false, 3, true, super::AosEdition::Issue5)
+        let p = super::PhysicalChannelConfig::new(24, false, 3, true, super::AosEdition::Issue5)
             .unwrap();
         assert_eq!(PhysicalChannel::frame_len(&p), 24);
         assert!(PhysicalChannel::fecf(&p));

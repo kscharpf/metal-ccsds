@@ -1,5 +1,4 @@
-//! Encoders: [`encode`], [`UslpFrameWriter`], [`encode_truncated`], [`encode_oid`], and
-//! [`encode_oid_galois`].
+//! Encoders: [`encode`], [`UslpFrameWriter`], [`encode_truncated`], and [`encode_oid`].
 //!
 //! 732.1 §4.1, §6.3, Annex D; USLP-009, USLP-010, USLP-016, API-020…API-023, API-072, API-074,
 //! RS-023, GEN-014, GEN-042, GEN-052.
@@ -14,20 +13,17 @@
 //! OI-34). Their checks and errors are those of `docs/standards/uslp-frame.md` §3.3, in its
 //! order.
 
-use crate::config::MapConfig;
-use ccsds_core::lookup::ChannelLookup;
-use ccsds_core::lookup::MapLookup;
-use ccsds_core::lookup::PhysicalLookup;
-
 use ccsds_core::finishing::Unprotected;
 use ccsds_core::layout::{FrameLayout, LayoutSpec, OCF_LEN};
 use ccsds_core::ocf::Ocf;
-use ccsds_core::oid::{OidGenerator, OidGeneratorGalois};
+use ccsds_core::oid::OidGenerator;
 use ccsds_core::security::SecurityLayout;
 use ccsds_core::writer::{FinishPlan, FramePlan, FrameWriter, Variable, VariablePlan};
 use ccsds_core::{Error, Result};
 
-use crate::config::{OcfUse, PhysicalChannelConfig, VcConfig, frame_layout, frame_security};
+use crate::config::{
+    OcfUse, PhysicalChannelConfig, UslpChannels, VcConfig, frame_layout, frame_security,
+};
 use crate::field;
 use crate::header::{
     ChannelFields, FrameKind, OID_VCID, PRIMARY_HEADER_LEN, TRUNCATED_HEADER_LEN,
@@ -125,12 +121,7 @@ fn oid_tfdf(tfdz_len: usize) -> Result<TfdfHeader> {
 
 /// The VC of `fields`, checked: the SCID and VCID configured, and VCID 63 exactly for OID
 /// frames (§3.3 rows 1–2).
-fn find_vc<
-    L: ChannelLookup<UslpSpacecraftId, UslpVcId, Vc = VcConfig>
-        + MapLookup<UslpSpacecraftId, UslpVcId, UslpMapId, Map = MapConfig>
-        + PhysicalLookup<Physical = PhysicalChannelConfig>
-        + ?Sized,
->(
+fn find_vc<L: UslpChannels + ?Sized>(
     channels: &L,
     channel: ChannelFields,
     oid: bool,
@@ -193,12 +184,7 @@ fn reserve(
 impl Plan {
     /// Checks a frame of `tfdz_len` TFDZ octets in the order of
     /// `docs/standards/uslp-frame.md` §3.3 (USLP-009, USLP-010, USLP-016).
-    fn new<
-        L: ChannelLookup<UslpSpacecraftId, UslpVcId, Vc = VcConfig>
-            + MapLookup<UslpSpacecraftId, UslpVcId, UslpMapId, Map = MapConfig>
-            + PhysicalLookup<Physical = PhysicalChannelConfig>
-            + ?Sized,
-    >(
+    fn new<L: UslpChannels + ?Sized>(
         channels: &L,
         fields: FrameFields,
         content: FrameContent<'_>,
@@ -303,12 +289,7 @@ impl Plan {
 /// `LengthMismatch` (`frame_data_field`) for a TFDZ that does not fill a fixed-length frame;
 /// `OutOfRange` (`frame_len`) above a variable-length channel's maximum; `OutOfRange`
 /// (`fhp_lvo_pointer`); `BufferTooSmall`. On error `out` is unchanged (API-022).
-pub fn encode<
-    L: ChannelLookup<UslpSpacecraftId, UslpVcId, Vc = VcConfig>
-        + MapLookup<UslpSpacecraftId, UslpVcId, UslpMapId, Map = MapConfig>
-        + PhysicalLookup<Physical = PhysicalChannelConfig>
-        + ?Sized,
->(
+pub fn encode<L: UslpChannels + ?Sized>(
     channels: &L,
     fields: FrameFields,
     content: FrameContent<'_>,
@@ -318,13 +299,7 @@ pub fn encode<
     encode_inner(channels, fields, content, tfdz, out.as_target())
 }
 
-fn encode_inner<
-    L: ChannelLookup<UslpSpacecraftId, UslpVcId, Vc = VcConfig>
-        + MapLookup<UslpSpacecraftId, UslpVcId, UslpMapId, Map = MapConfig>
-        + PhysicalLookup<Physical = PhysicalChannelConfig>
-        + ?Sized,
-    B: ccsds_core::OutputBuffer + ?Sized,
->(
+fn encode_inner<L: UslpChannels + ?Sized, B: ccsds_core::OutputBuffer + ?Sized>(
     channels: &L,
     fields: FrameFields,
     content: FrameContent<'_>,
@@ -357,12 +332,7 @@ fn encode_inner<
 /// The errors of [`encode`], with `InvalidField` (`vc_id`) for another VCID, `InvalidField`
 /// (`map_id`) for a MAP ID other than 0, and `InvalidField` (`protocol_control_command_flag`)
 /// for protocol control flags. On error neither `out` nor `oid` is changed (GEN-042).
-pub fn encode_oid<
-    L: ChannelLookup<UslpSpacecraftId, UslpVcId, Vc = VcConfig>
-        + MapLookup<UslpSpacecraftId, UslpVcId, UslpMapId, Map = MapConfig>
-        + PhysicalLookup<Physical = PhysicalChannelConfig>
-        + ?Sized,
->(
+pub fn encode_oid<L: UslpChannels + ?Sized>(
     channels: &L,
     fields: FrameFields,
     insert_zone: &[u8],
@@ -370,77 +340,18 @@ pub fn encode_oid<
     oid: &mut OidGenerator,
     out: &mut (impl ccsds_core::OutputBuffer + ?Sized),
 ) -> Result<usize> {
-    oid_frame(
-        channels,
-        fields,
-        insert_zone,
-        ocf,
-        out.as_target(),
-        OidSource::Fibonacci(oid),
-    )
-}
-
-/// Encodes an OID frame as [`encode_oid`] does, with the OID generator in its Galois form
-/// (732.1 §4.1.4.1.10; USLP-009, CMN-022).
-///
-/// The two forms give the same sequence, so the frames are the same. For a caller that keeps
-/// the Galois form, such as the C ABI's `ccsds_uslp_encode_oid` with a generator initialized
-/// as `CCSDS_OID_GALOIS`.
-///
-/// # Errors
-/// As for [`encode_oid`]. On error neither `out` nor `oid` is changed (GEN-042).
-pub fn encode_oid_galois<
-    L: ChannelLookup<UslpSpacecraftId, UslpVcId, Vc = VcConfig>
-        + MapLookup<UslpSpacecraftId, UslpVcId, UslpMapId, Map = MapConfig>
-        + PhysicalLookup<Physical = PhysicalChannelConfig>
-        + ?Sized,
->(
-    channels: &L,
-    fields: FrameFields,
-    insert_zone: &[u8],
-    ocf: Option<Ocf>,
-    oid: &mut OidGeneratorGalois,
-    out: &mut (impl ccsds_core::OutputBuffer + ?Sized),
-) -> Result<usize> {
-    oid_frame(
-        channels,
-        fields,
-        insert_zone,
-        ocf,
-        out.as_target(),
-        OidSource::Galois(oid),
-    )
-}
-
-enum OidSource<'a> {
-    Fibonacci(&'a mut OidGenerator),
-    Galois(&'a mut OidGeneratorGalois),
-}
-
-impl OidSource<'_> {
-    fn fill(self, dst: &mut [u8]) {
-        match self {
-            Self::Fibonacci(oid) => oid.fill(dst),
-            Self::Galois(oid) => oid.fill(dst),
-        }
-    }
+    oid_frame(channels, fields, insert_zone, ocf, out.as_target(), oid)
 }
 
 /// The OID frame of [`encode_oid`], its TFDZ filled by `oid` once every check has passed, so
 /// that a rejected frame leaves the generator unchanged (USLP-009, GEN-042).
-fn oid_frame<
-    L: ChannelLookup<UslpSpacecraftId, UslpVcId, Vc = VcConfig>
-        + MapLookup<UslpSpacecraftId, UslpVcId, UslpMapId, Map = MapConfig>
-        + PhysicalLookup<Physical = PhysicalChannelConfig>
-        + ?Sized,
-    B: ccsds_core::OutputBuffer + ?Sized,
->(
+fn oid_frame<L: UslpChannels + ?Sized, B: ccsds_core::OutputBuffer + ?Sized>(
     channels: &L,
     fields: FrameFields,
     insert_zone: &[u8],
     ocf: Option<Ocf>,
     out: &mut B,
-    oid: OidSource<'_>,
+    oid: &mut OidGenerator,
 ) -> Result<usize> {
     let content = FrameContent {
         tfdf: oid_tfdf(1)?,
@@ -469,12 +380,7 @@ fn oid_frame<
 /// fixed-length TFDZ (USLP-016); `InvalidField` (`frame_data_field`) for an empty TFDZ;
 /// `LengthMismatch` (`frame_data_field`) for a TFDZ that does not fill the frame;
 /// `BufferTooSmall`. On error `out` is unchanged (API-022).
-pub fn encode_truncated<
-    L: ChannelLookup<UslpSpacecraftId, UslpVcId, Vc = VcConfig>
-        + MapLookup<UslpSpacecraftId, UslpVcId, UslpMapId, Map = MapConfig>
-        + PhysicalLookup<Physical = PhysicalChannelConfig>
-        + ?Sized,
->(
+pub fn encode_truncated<L: UslpChannels + ?Sized>(
     channels: &L,
     channel: ChannelFields,
     header: TfdfHeader,
@@ -484,13 +390,7 @@ pub fn encode_truncated<
     encode_truncated_inner(channels, channel, header, tfdz, out.as_target())
 }
 
-fn encode_truncated_inner<
-    L: ChannelLookup<UslpSpacecraftId, UslpVcId, Vc = VcConfig>
-        + MapLookup<UslpSpacecraftId, UslpVcId, UslpMapId, Map = MapConfig>
-        + PhysicalLookup<Physical = PhysicalChannelConfig>
-        + ?Sized,
-    B: ccsds_core::OutputBuffer + ?Sized,
->(
+fn encode_truncated_inner<L: UslpChannels + ?Sized, B: ccsds_core::OutputBuffer + ?Sized>(
     channels: &L,
     channel: ChannelFields,
     header: TfdfHeader,
@@ -545,13 +445,15 @@ fn encode_truncated_inner<
 /// ```compile_fail
 /// let _ = ccsds_uslp::writer::UslpOneShot(());
 /// ```
+#[doc(hidden)]
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct UslpOneShot(());
 
 /// The plan of a non-truncated USLP frame for [`FrameWriter`] (732.1 §4.1, §6.3; USLP-010).
 ///
 /// Variable-length: its Primary Header and OCF are rewritten when the TFDZ length is fixed (732.1
-/// §4.1.2.7). Its associated functions start the writer.
+/// §4.1.2.7).
+#[doc(hidden)]
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct UslpPlan {
     channel: ChannelFields,
@@ -610,7 +512,7 @@ impl VariablePlan for UslpPlan {
 
 /// Two-phase writer of a non-truncated frame (732.1 §4.1, §6.3; API-020…API-023, API-072, API-074, RS-023).
 ///
-/// [`UslpPlan::begin`] reserves the frame for up to a maximum TFDZ and returns the writer
+/// [`begin`] reserves the frame for up to a maximum TFDZ and returns the writer
 /// [`Unprotected`]; the caller fills the TFDZ (`data_mut`) and, with SDLS, the Security Header
 /// and Trailer in place. `protect` (or `unsecured` without SDLS) fixes the TFDZ length, which
 /// decides the Frame Length and where the Security Trailer, the OCF, and the FECF lie, writes the
@@ -625,33 +527,25 @@ impl VariablePlan for UslpPlan {
 /// the reserved frame length.
 pub type UslpFrameWriter<'b, S = Unprotected> = FrameWriter<'b, Variable, UslpPlan, S>;
 
-impl UslpPlan {
-    /// Reserves a frame with room for up to `max_tfdz_len` TFDZ octets (732.1 §4.1; USLP-010,
-    /// API-020). On a fixed-length Physical Channel `max_tfdz_len` must fill the frame.
-    ///
-    /// # Errors
-    /// The errors of [`encode`] for a frame with `max_tfdz_len` TFDZ octets, except the
-    /// pointer, which `protect` and `unsecured` check against the TFDZ it is given. On error
-    /// `out` is unchanged.
-    pub fn begin<
-        'b,
-        L: ChannelLookup<UslpSpacecraftId, UslpVcId, Vc = VcConfig>
-            + MapLookup<UslpSpacecraftId, UslpVcId, UslpMapId, Map = MapConfig>
-            + PhysicalLookup<Physical = PhysicalChannelConfig>
-            + ?Sized,
-    >(
-        out: &'b mut [u8],
-        channels: &L,
-        fields: FrameFields,
-        content: FrameContent<'_>,
-        max_tfdz_len: usize,
-    ) -> Result<UslpFrameWriter<'b>> {
-        let purpose = Purpose::Data {
-            check_pointer: false,
-        };
-        let plan = Plan::new(channels, fields, content, Some(max_tfdz_len), purpose)?;
-        start(out, plan, content.insert_zone)
-    }
+/// Reserves a frame with room for up to `max_tfdz_len` TFDZ octets (732.1 §4.1; USLP-010,
+/// API-020). On a fixed-length Physical Channel `max_tfdz_len` must fill the frame.
+///
+/// # Errors
+/// The errors of [`encode`] for a frame with `max_tfdz_len` TFDZ octets, except the
+/// pointer, which `protect` and `unsecured` check against the TFDZ it is given. On error
+/// `out` is unchanged.
+pub fn begin<'b, L: UslpChannels + ?Sized>(
+    out: &'b mut [u8],
+    channels: &L,
+    fields: FrameFields,
+    content: FrameContent<'_>,
+    max_tfdz_len: usize,
+) -> Result<UslpFrameWriter<'b>> {
+    let purpose = Purpose::Data {
+        check_pointer: false,
+    };
+    let plan = Plan::new(channels, fields, content, Some(max_tfdz_len), purpose)?;
+    start(out, plan, content.insert_zone)
 }
 
 /// Takes up the frame of a checked plan in `out`: writes the unfinished header, the Insert Zone,
@@ -712,10 +606,7 @@ fn finish_start<'b>(
 #[cfg_attr(coverage_nightly, coverage(off))]
 mod tests {
     extern crate std;
-    use super::{
-        FrameContent, FrameFields, UslpPlan, encode, encode_oid, encode_oid_galois,
-        encode_truncated, oid_tfdf,
-    };
+    use super::{FrameContent, FrameFields, begin, encode, encode_oid, encode_truncated, oid_tfdf};
     use crate::config::tests::{fixed, mapid, plain_variable, scid, variable, vcid};
     use crate::field;
     use crate::header::{ChannelFields, FrameKind, SourceOrDestination};
@@ -725,7 +616,7 @@ mod tests {
     use crate::view::UslpFrame;
     use ccsds_core::crc::syndrome;
     use ccsds_core::ocf::Ocf;
-    use ccsds_core::oid::{OidGenerator, OidGeneratorGalois};
+    use ccsds_core::oid::OidGenerator;
     use ccsds_core::security::{
         FrameCtx, HookLayout, NoSecurity, PreFilledSecurity, SecuredFields, SecurityHook,
     };
@@ -777,7 +668,7 @@ mod tests {
         assert_eq!(full.vcf_count().value(), 0x1234);
         assert_eq!(full.tfdf_header(), c.tfdf);
         let mut two = [0_u8; 64];
-        let mut w = UslpPlan::begin(&mut two, &tbl, f, c, 44).unwrap();
+        let mut w = begin(&mut two, &tbl, f, c, 44).unwrap();
         assert!(w.security_header_mut().is_empty() && w.security_trailer_mut().is_empty());
         w.data_mut().copy_from_slice(&tfdz);
         assert_eq!(w.unsecured(44).unwrap().finalize().len(), 64);
@@ -793,7 +684,7 @@ mod tests {
         let c = content(rule, Upid::Packets, &[0xAA, 0xBB], ocf);
         let f = fields(1, 3, FrameKind::Expedited, 1);
         let mut out = [0_u8; 64];
-        let w = UslpPlan::begin(&mut out, &tbl, f, c, 44).unwrap();
+        let w = begin(&mut out, &tbl, f, c, 44).unwrap();
         assert_eq!(
             w.layout().ranges(),
             [0..9, 9..11, 11..11, 11..58, 58..58, 58..62, 62..64]
@@ -828,7 +719,7 @@ mod tests {
         for ocf in [None, Some(Ocf::decode([5, 6, 7, 8]))] {
             let c = content(TfdzRule::OctetStream, Upid::OctetStream, &[], ocf);
             let mut buf = [0_u8; 32];
-            let mut writer = UslpPlan::begin(&mut buf, &tbl, f, c, 4).unwrap();
+            let mut writer = begin(&mut buf, &tbl, f, c, 4).unwrap();
             writer.data_mut()[..2].copy_from_slice(&[1, 2]);
             let len = writer.unsecured(2).unwrap().finalize().len();
             assert_eq!(len, 10 + if ocf.is_some() { 4 } else { 0 });
@@ -919,7 +810,7 @@ mod tests {
         let c = content(TfdzRule::NoSegmentation, Upid::OctetStream, &[], None);
         let f = fields(5, 1, FrameKind::SequenceControlled, 0);
         let mut buf = [0xEE_u8; 64];
-        let w = UslpPlan::begin(&mut buf, &tbl, f, c, 10).unwrap();
+        let w = begin(&mut buf, &tbl, f, c, 10).unwrap();
         let e = w.protect(3, &mut NoSecurity, &ctx(5)).unwrap_err();
         assert_eq!(
             (e.kind(), e.field()),
@@ -937,7 +828,7 @@ mod tests {
         let c = content(TfdzRule::NoSegmentation, Upid::OctetStream, &[], None);
         let f = fields(5, 1, FrameKind::SequenceControlled, 0);
         let mut buf = [0xEE_u8; 64];
-        let w = UslpPlan::begin(&mut buf, &tbl, f, c, 10).unwrap();
+        let w = begin(&mut buf, &tbl, f, c, 10).unwrap();
         let e = w.protect(3, &mut Refuse, &ctx(5)).unwrap_err();
         assert_eq!(e.kind(), ErrorKind::Security);
         // The buffer holds the unfinished header again, which no decoder accepts (API-023).
@@ -952,7 +843,7 @@ mod tests {
         let c = content(TfdzRule::NoSegmentation, Upid::OctetStream, &[], None);
         let f = fields(5, 1, FrameKind::SequenceControlled, 0);
         let mut buf = [0xEE_u8; 64];
-        let mut w = UslpPlan::begin(&mut buf, &tbl, f, c, 10).unwrap();
+        let mut w = begin(&mut buf, &tbl, f, c, 10).unwrap();
         w.data_mut()[..3].copy_from_slice(&[7, 8, 9]);
         let done = w.protect(3, &mut OrderHook, &ctx(5)).unwrap().finalize();
         assert!(!done.is_empty());
@@ -973,7 +864,7 @@ mod tests {
         let c = content(TfdzRule::NoSegmentation, Upid::OctetStream, &[], None);
         let f = fields(5, 1, FrameKind::SequenceControlled, 0);
         let mut buf = [0_u8; 64];
-        let mut w = UslpPlan::begin(&mut buf, &tbl, f, c, 10).unwrap();
+        let mut w = begin(&mut buf, &tbl, f, c, 10).unwrap();
         w.security_header_mut().fill(0x51);
         w.security_trailer_mut().fill(0x52);
         w.data_mut()[..3].copy_from_slice(&[7, 8, 9]);
@@ -994,21 +885,21 @@ mod tests {
         // An unfinished frame is rejected (API-023).
         let mut raw = [0_u8; 64];
         {
-            let _unfinished = UslpPlan::begin(&mut raw, &tbl, f, c, 10).unwrap();
+            let _unfinished = begin(&mut raw, &tbl, f, c, 10).unwrap();
         }
         let e = UslpFrame::decode_lenient(&raw, &tbl).unwrap_err();
         assert_eq!(e.kind(), ErrorKind::UnsupportedVersion);
-        let w = UslpPlan::begin(&mut raw, &tbl, f, c, 10).unwrap();
+        let w = begin(&mut raw, &tbl, f, c, 10).unwrap();
         assert_eq!(
             kf(w.protect(11, &mut PreFilledSecurity, &ctx(5))),
             (ErrorKind::OutOfRange, Some(field::USER_LEN))
         );
-        let w = UslpPlan::begin(&mut raw, &tbl, f, c, 10).unwrap();
+        let w = begin(&mut raw, &tbl, f, c, 10).unwrap();
         assert_eq!(
             kf(w.protect(0, &mut PreFilledSecurity, &ctx(5))),
             (ErrorKind::InvalidField, Some(field::FRAME_DATA_FIELD))
         );
-        let w = UslpPlan::begin(&mut raw, &tbl, f, c, 10).unwrap();
+        let w = begin(&mut raw, &tbl, f, c, 10).unwrap();
         assert_eq!(
             kf(w.unsecured(3)),
             (
@@ -1020,7 +911,7 @@ mod tests {
             vc_id: vcid(9),
             ..f
         };
-        let e = UslpPlan::begin(&mut raw, &tbl, unknown, c, 10).unwrap_err();
+        let e = begin(&mut raw, &tbl, unknown, c, 10).unwrap_err();
         assert_eq!(e.field(), Some(field::VC_ID));
         let mut small = [0_u8; 20];
         assert_eq!(
@@ -1155,7 +1046,7 @@ mod tests {
             (ErrorKind::OutOfRange, Some(field::FRAME_LEN))
         );
         let mut buf = [0_u8; 64];
-        let w = UslpPlan::begin(&mut buf, &tbl, f, ok, 45).unwrap();
+        let w = begin(&mut buf, &tbl, f, ok, 45).unwrap();
         assert_eq!(
             kf(w.unsecured(44)),
             (ErrorKind::LengthMismatch, Some(field::FRAME_DATA_FIELD))
@@ -1167,8 +1058,7 @@ mod tests {
             None,
         );
         let mut buf = [0_u8; 64];
-        let w =
-            UslpPlan::begin(&mut buf, &v, fields(6, 0, FrameKind::Expedited, 0), lvo, 20).unwrap();
+        let w = begin(&mut buf, &v, fields(6, 0, FrameKind::Expedited, 0), lvo, 20).unwrap();
         assert_eq!(
             kf(w.unsecured(9)),
             (ErrorKind::OutOfRange, Some(field::FHP_LVO_POINTER))
@@ -1232,12 +1122,11 @@ mod tests {
         // req: USLP-009, CMN-021, CMN-022, GEN-042
         let tbl = fixed();
         let f = fields(63, 0, FrameKind::Expedited, 5);
-        let (mut fib, mut gal) = (OidGenerator::new(), OidGeneratorGalois::new());
+        let (mut fib, mut gal) = (OidGenerator::new(), OidGenerator::galois());
         for _ in 0..3 {
             let (mut one, mut two) = ([0_u8; 64], [0_u8; 64]);
             let len_fib = encode_oid(&tbl, f, &[0xAA, 0xBB], None, &mut fib, &mut one).unwrap();
-            let len_gal =
-                encode_oid_galois(&tbl, f, &[0xAA, 0xBB], None, &mut gal, &mut two).unwrap();
+            let len_gal = encode_oid(&tbl, f, &[0xAA, 0xBB], None, &mut gal, &mut two).unwrap();
             assert_eq!(
                 (len_fib, one),
                 (len_gal, two),
@@ -1249,26 +1138,12 @@ mod tests {
         let mut out = [0xEE_u8; 64];
         let bad = fields(63, 1, FrameKind::Expedited, 0);
         assert_eq!(
-            kf(encode_oid_galois(
-                &tbl,
-                bad,
-                &[0, 0],
-                None,
-                &mut gal,
-                &mut out
-            )),
+            kf(encode_oid(&tbl, bad, &[0, 0], None, &mut gal, &mut out)),
             (ErrorKind::InvalidField, Some(field::MAP_ID))
         );
         let mut small = [0xEE_u8; 10];
         assert_eq!(
-            kf(encode_oid_galois(
-                &tbl,
-                f,
-                &[0, 0],
-                None,
-                &mut gal,
-                &mut small
-            )),
+            kf(encode_oid(&tbl, f, &[0, 0], None, &mut gal, &mut small)),
             (ErrorKind::BufferTooSmall, None)
         );
         assert_eq!(gal, before);
@@ -1377,7 +1252,7 @@ mod tests {
         assert!(encode(&plain, f, c, &[1, 2, 3], &mut out).is_ok());
         out.fill(0xEE);
         assert_eq!(kf(encode(&t, f, c, &[1, 2, 3], &mut out)), flag);
-        let begin = UslpPlan::begin(&mut out, &t, f, c, 3);
+        let begin = begin(&mut out, &t, f, c, 3);
         assert_eq!(kf(begin.map(|_| 0)), flag);
         assert_eq!(out, [0xEE; 64]);
         // The channel is checked first: VC 5 with an unknown MAP is `UnknownChannel`.

@@ -10,7 +10,7 @@ use crate::view::AosFrame;
 /// another crate that implements it for `AosFrame` is refused (E0117).
 impl SecuritySlices for AosFrame<'_> {
     fn frame_octets(&self) -> &[u8] {
-        AosFrame::as_bytes(self)
+        AosFrame::octets(self)
     }
 
     fn security_header(&self) -> &[u8] {

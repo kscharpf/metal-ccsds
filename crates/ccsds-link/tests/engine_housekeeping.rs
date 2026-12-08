@@ -733,7 +733,7 @@ fn reconfigure_rejects_protocol_change_on_mux_and_receiver() {
     };
 
     let mismatch = (ErrorKind::InvalidConfig, Some(field::LINK_PROTOCOL));
-    let tm_phys = ccsds_tm::TmPhysicalChannelConfig::new(24, true).unwrap();
+    let tm_phys = ccsds_tm::PhysicalChannelConfig::new(24, true).unwrap();
 
     // 7. ChannelMux: TM -> AOS
     {
@@ -745,7 +745,7 @@ fn reconfigure_rejects_protocol_change_on_mux_and_receiver() {
             )),
             MuxPolicy::FixedPriority,
             &[VcConfig::new(MuxVcParams::Tm(MuxTmVc::new(
-                ccsds_tm::TmVirtualChannelConfig::new(
+                ccsds_tm::VcConfig::new(
                     VcId::<3>::new(0).unwrap(),
                     ccsds_tm::DataFieldContent::Packets,
                 ),
@@ -753,8 +753,7 @@ fn reconfigure_rejects_protocol_change_on_mux_and_receiver() {
         )
         .unwrap();
         let aos_phys =
-            ccsds_aos::AosPhysicalChannelConfig::new(24, false, 0, true, AosEdition::Issue5)
-                .unwrap();
+            ccsds_aos::PhysicalChannelConfig::new(24, false, 0, true, AosEdition::Issue5).unwrap();
         let next = ChannelMuxConfig::<2>::new(
             MuxChannel::Aos(
                 MuxAosChannel::new(
@@ -766,7 +765,7 @@ fn reconfigure_rejects_protocol_change_on_mux_and_receiver() {
             ),
             MuxPolicy::FixedPriority,
             &[VcConfig::new(MuxVcParams::Aos(MuxAosVc::new(
-                ccsds_aos::AosVirtualChannelConfig::new(
+                ccsds_aos::VcConfig::new(
                     ccsds_core::ids::SpacecraftId::<10>::new(1).unwrap(),
                     VcId::<6>::new(1).unwrap(),
                     ccsds_aos::DataFieldContent::VcaSdu,
@@ -791,7 +790,7 @@ fn reconfigure_rejects_protocol_change_on_mux_and_receiver() {
             &[VcEntry::tm(
                 VcId::<3>::new(0).unwrap(),
                 TmVc::new(
-                    ccsds_tm::TmVirtualChannelConfig::new(
+                    ccsds_tm::VcConfig::new(
                         VcId::<3>::new(0).unwrap(),
                         ccsds_tm::DataFieldContent::Packets,
                     ),
@@ -899,7 +898,7 @@ fn mux_and_receiver_reject_mismatched_protocol() {
         ReceiverChannel, ReceiverInput, TmChannel, TmVc, VcEntry,
     };
 
-    let tm_phys = ccsds_tm::TmPhysicalChannelConfig::new(24, false).unwrap();
+    let tm_phys = ccsds_tm::PhysicalChannelConfig::new(24, false).unwrap();
     let scid10 = SpacecraftId::<10>::new(1).unwrap();
 
     let e = ChannelMuxConfig::<2>::new(
@@ -910,7 +909,7 @@ fn mux_and_receiver_reject_mismatched_protocol() {
         )),
         MuxPolicy::FixedPriority,
         &[VcConfig::new(MuxVcParams::Aos(MuxAosVc::new(
-            ccsds_aos::AosVirtualChannelConfig::new(
+            ccsds_aos::VcConfig::new(
                 scid10,
                 VcId::<6>::new(1).unwrap(),
                 ccsds_aos::DataFieldContent::VcaSdu,
@@ -951,7 +950,7 @@ fn mux_and_receiver_reject_mismatched_protocol() {
             &[VcEntry::tm(
                 VcId::<3>::new(0).unwrap(),
                 TmVc::new(
-                    ccsds_tm::TmVirtualChannelConfig::new(
+                    ccsds_tm::VcConfig::new(
                         VcId::<3>::new(0).unwrap(),
                         ccsds_tm::DataFieldContent::Packets,
                     ),

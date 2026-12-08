@@ -3,10 +3,10 @@
 use ccsds_core::ids::{SpacecraftId, VcId};
 use ccsds_core::layout::OCF_LEN;
 use ccsds_core::{CopFrameKind, Error, ErrorKind, FrameFormat, Result, field};
-use ccsds_tm::TmPhysicalChannelConfig;
+use ccsds_tm::PhysicalChannelConfig;
 use ccsds_tm::{
     DataFieldContent, FirstHeaderPointer, FshLen, McFrameCount, SegmentLengthId, TmFormat,
-    TmPrimaryHeader, TmVirtualChannelConfig, VcFrameCount,
+    TmPrimaryHeader, VcConfig as TmVcConfig, VcFrameCount,
 };
 
 use super::{Admitted, FrameFields, Fsh, MuxVcParams, VcConfig};
@@ -17,7 +17,7 @@ use super::{Admitted, FrameFields, Fsh, MuxVcParams, VcConfig};
 pub struct TmChannel {
     /// The managed parameters of the physical channel: the frame length and the FECF
     /// (132.0 Table 5-1; TM-001).
-    pub physical: TmPhysicalChannelConfig,
+    pub physical: PhysicalChannelConfig,
     /// The Spacecraft Identifier, 10 bits (132.0 §4.1.2.2.3).
     pub scid: SpacecraftId<10>,
     /// The VC dedicated to OID frames, which is one of the VCs and carries Packets without
@@ -34,7 +34,7 @@ impl TmChannel {
     /// A channel of the physical channel `physical` with no `MC_OCF` and no `MC_FSH`.
     #[must_use]
     pub const fn new(
-        physical: TmPhysicalChannelConfig,
+        physical: PhysicalChannelConfig,
         scid: SpacecraftId<10>,
         oid_vc: VcId<3>,
     ) -> Self {
@@ -58,7 +58,7 @@ impl TmChannel {
 /// values to the configuration (RS-020).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct TmVc {
-    config: TmVirtualChannelConfig,
+    config: TmVcConfig,
     ocf: [u8; OCF_LEN],
     fsh: Option<Fsh>,
 }
@@ -67,7 +67,7 @@ impl TmVc {
     /// The VC of the configuration `config`, whose `VC_OCF` (if it has one) and `VC_FSH` data
     /// (of the length it gives) start as 0.
     #[must_use]
-    pub const fn new(config: TmVirtualChannelConfig) -> Self {
+    pub const fn new(config: TmVcConfig) -> Self {
         Self {
             config,
             ocf: [0; OCF_LEN],
@@ -108,7 +108,7 @@ impl TmVc {
 
     /// The codec's configuration of the VC.
     #[must_use]
-    pub const fn config(&self) -> &TmVirtualChannelConfig {
+    pub const fn config(&self) -> &TmVcConfig {
         &self.config
     }
 
@@ -141,7 +141,7 @@ pub(super) const fn check_channel(channel: &TmChannel, vcs: &[Option<VcConfig>])
     while let Some((slot, tail)) = rest.split_first() {
         if let Some(v) = slot
             && let MuxVcParams::Tm(tm_vc) = &v.params
-            && tm_vc.config.vcid().get() == channel.oid_vc.get()
+            && tm_vc.config.vc_id().get() == channel.oid_vc.get()
         {
             found = Some(tm_vc);
             break;

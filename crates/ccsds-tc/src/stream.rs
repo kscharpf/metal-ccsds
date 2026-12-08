@@ -21,8 +21,8 @@ use crate::view::{Channels, TcFrame, check_head};
 
 /// Why wire octets or a frame were discarded (232.0 §4.4.9.2, §4.4.9.3; TC-020, TC-021).
 ///
-/// Combines the delimiting causes (fill, truncation) and the 11 CCSDS Frame Validation Check
-/// reasons into one classification.
+/// Combines the delimiting causes (fill, truncation) and the CCSDS Frame Validation Check
+/// [`Reason`]s into one classification.
 #[non_exhaustive]
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub enum DiscardReason {
@@ -38,26 +38,8 @@ pub enum DiscardReason {
         /// The frame length declared in the header.
         declared_len: usize,
     },
-    /// 1, check (a): Transfer Frame Version Number is not `00` (§4.1.2.2.2).
-    UnexpectedVersion,
-    /// 2, check (b): Spacecraft ID is not a valid Spacecraft ID of the Physical Channel (Table 5-1).
-    UnexpectedSpacecraft,
-    /// 3, check (c): Bypass Flag `0` with Control Command Flag `1` (Table 4-1; TC-002).
-    ReservedFlags,
-    /// 4, check (c), strict mode only: Reserved Spare is not `00` (§4.1.2.4.2; TC-003).
-    ReservedSpare,
-    /// 5, check (c): VCID is not valid on the Master Channel (§4.4.7.3; TC-022).
-    InvalidVcid,
-    /// 6, check (c): Frame Length exceeds the Maximum Transfer Frame Length (Tables 5-1, 5-3).
-    FrameTooLong,
-    /// 7, check (c): Frame Length leaves no data octet (§4.1.1; CMN-041).
-    FrameTooShort,
-    /// 8, check (d): Frame Length disagrees with octets present (§4.4.9.3.3 d).
-    LengthMismatch,
-    /// 9, check (e): FECF does not match recomputed CRC (§4.1.4.3; TC-006).
-    FecfMismatch,
-    /// 11, strict mode only: Type-C data field is not a recognized command (§4.1.3.3.4; TC-005).
-    ReservedControlCommand,
+    /// Discarded by a Frame Validation Check (232.0 §4.4.9.3).
+    Validation(Reason),
 }
 
 impl DiscardReason {
@@ -67,16 +49,7 @@ impl DiscardReason {
     #[must_use]
     pub const fn code(self) -> u8 {
         match self {
-            Self::UnexpectedVersion => 1,
-            Self::UnexpectedSpacecraft => 2,
-            Self::ReservedFlags => 3,
-            Self::ReservedSpare => 4,
-            Self::InvalidVcid => 5,
-            Self::FrameTooLong => 6,
-            Self::FrameTooShort => 7,
-            Self::LengthMismatch => 8,
-            Self::FecfMismatch => 9,
-            Self::ReservedControlCommand => 11,
+            Self::Validation(reason) => reason.code(),
             Self::Fill => 20,
             Self::TruncatedFrame { .. } => 21,
             Self::LeftoverFill => 22,
@@ -87,16 +60,7 @@ impl DiscardReason {
     #[must_use]
     pub const fn validation_reason(self) -> Option<Reason> {
         match self {
-            Self::UnexpectedVersion => Some(Reason::UnexpectedVersion),
-            Self::UnexpectedSpacecraft => Some(Reason::UnexpectedSpacecraft),
-            Self::ReservedFlags => Some(Reason::ReservedFlags),
-            Self::ReservedSpare => Some(Reason::ReservedSpare),
-            Self::InvalidVcid => Some(Reason::InvalidVcid),
-            Self::FrameTooLong => Some(Reason::FrameTooLong),
-            Self::FrameTooShort => Some(Reason::FrameTooShort),
-            Self::LengthMismatch => Some(Reason::LengthMismatch),
-            Self::FecfMismatch => Some(Reason::FecfMismatch),
-            Self::ReservedControlCommand => Some(Reason::ReservedControlCommand),
+            Self::Validation(reason) => Some(reason),
             Self::TruncatedFrame { .. } | Self::Fill | Self::LeftoverFill => None,
         }
     }
@@ -104,18 +68,7 @@ impl DiscardReason {
 
 impl From<Reason> for DiscardReason {
     fn from(r: Reason) -> Self {
-        match r {
-            Reason::UnexpectedVersion => Self::UnexpectedVersion,
-            Reason::UnexpectedSpacecraft => Self::UnexpectedSpacecraft,
-            Reason::ReservedFlags => Self::ReservedFlags,
-            Reason::ReservedSpare => Self::ReservedSpare,
-            Reason::InvalidVcid => Self::InvalidVcid,
-            Reason::FrameTooLong => Self::FrameTooLong,
-            Reason::FrameTooShort => Self::FrameTooShort,
-            Reason::LengthMismatch => Self::LengthMismatch,
-            Reason::FecfMismatch => Self::FecfMismatch,
-            Reason::ReservedControlCommand => Self::ReservedControlCommand,
-        }
+        Self::Validation(r)
     }
 }
 
@@ -221,6 +174,7 @@ pub type LenientFrameStream<'a, 'c, L> =
 mod tests {
     use super::{DiscardReason, FrameStream, IntakeItem, LenientFrameStream};
     use crate::anomaly::TcAnomaly;
+    use crate::checked::Reason;
     use crate::config::tests::standard;
 
     const UNLOCK: [u8; 6] = [0x31, 0x55, 0x04, 0x05, 0x00, 0x00];
@@ -286,7 +240,7 @@ mod tests {
         let first = stream.next().unwrap();
         match first {
             IntakeItem::Discarded { reason, octets, .. } => {
-                assert_eq!(reason, DiscardReason::FecfMismatch);
+                assert_eq!(reason, DiscardReason::Validation(Reason::FecfMismatch));
                 assert_eq!(octets.len(), 8);
             }
             IntakeItem::Accepted { .. } => panic!("expected validation rejection"),
@@ -315,7 +269,7 @@ mod tests {
         let first = stream.next().unwrap();
         match first {
             IntakeItem::Discarded { reason, octets, .. } => {
-                assert_eq!(reason, DiscardReason::UnexpectedVersion);
+                assert_eq!(reason, DiscardReason::Validation(Reason::UnexpectedVersion));
                 assert_eq!(octets.len(), 6);
             }
             IntakeItem::Accepted { .. } => panic!("expected version rejection"),
@@ -342,7 +296,7 @@ mod tests {
         let first = stream.next().unwrap();
         match first {
             IntakeItem::Discarded { reason, octets, .. } => {
-                assert_eq!(reason, DiscardReason::FrameTooShort);
+                assert_eq!(reason, DiscardReason::Validation(Reason::FrameTooShort));
                 assert_eq!(octets.len(), 6);
             }
             IntakeItem::Accepted { .. } => panic!("expected frame too short rejection"),
@@ -417,46 +371,19 @@ mod tests {
     #[test]
     fn discard_reason_codes_and_validation_conversions() {
         // req: TC-021
-        use crate::checked::Reason;
-
-        let pairs = [
-            (
-                DiscardReason::UnexpectedVersion,
-                1,
-                Some(Reason::UnexpectedVersion),
-            ),
-            (
-                DiscardReason::UnexpectedSpacecraft,
-                2,
-                Some(Reason::UnexpectedSpacecraft),
-            ),
-            (DiscardReason::ReservedFlags, 3, Some(Reason::ReservedFlags)),
-            (DiscardReason::ReservedSpare, 4, Some(Reason::ReservedSpare)),
-            (DiscardReason::InvalidVcid, 5, Some(Reason::InvalidVcid)),
-            (DiscardReason::FrameTooLong, 6, Some(Reason::FrameTooLong)),
-            (DiscardReason::FrameTooShort, 7, Some(Reason::FrameTooShort)),
-            (
-                DiscardReason::LengthMismatch,
-                8,
-                Some(Reason::LengthMismatch),
-            ),
-            (DiscardReason::FecfMismatch, 9, Some(Reason::FecfMismatch)),
-            (
-                DiscardReason::ReservedControlCommand,
-                11,
-                Some(Reason::ReservedControlCommand),
-            ),
-            (DiscardReason::Fill, 20, None),
-            (DiscardReason::TruncatedFrame { declared_len: 10 }, 21, None),
-            (DiscardReason::LeftoverFill, 22, None),
-        ];
-
-        for (reason, code, val) in pairs {
+        for r in Reason::ALL {
+            let dr = DiscardReason::from(r);
+            assert_eq!(dr, DiscardReason::Validation(r));
+            assert_eq!(dr.code(), r.code());
+            assert_eq!(dr.validation_reason(), Some(r));
+        }
+        for (reason, code) in [
+            (DiscardReason::Fill, 20),
+            (DiscardReason::TruncatedFrame { declared_len: 10 }, 21),
+            (DiscardReason::LeftoverFill, 22),
+        ] {
             assert_eq!(reason.code(), code);
-            assert_eq!(reason.validation_reason(), val);
-            if let Some(r) = val {
-                assert_eq!(DiscardReason::from(r), reason);
-            }
+            assert_eq!(reason.validation_reason(), None);
         }
     }
 
@@ -471,7 +398,10 @@ mod tests {
         let item = stream.next().unwrap();
         match item {
             IntakeItem::Discarded { reason, octets, .. } => {
-                assert_eq!(reason, DiscardReason::UnexpectedSpacecraft);
+                assert_eq!(
+                    reason,
+                    DiscardReason::Validation(Reason::UnexpectedSpacecraft)
+                );
                 assert_eq!(octets.len(), 6);
             }
             IntakeItem::Accepted { .. } => panic!("expected spacecraft discard"),
@@ -537,7 +467,7 @@ mod tests {
         assert!(matches!(
             strict.next(),
             Some(IntakeItem::Discarded {
-                reason: DiscardReason::ReservedSpare,
+                reason: DiscardReason::Validation(Reason::ReservedSpare),
                 ..
             })
         ));
