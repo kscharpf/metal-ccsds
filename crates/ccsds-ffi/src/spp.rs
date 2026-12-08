@@ -442,8 +442,7 @@ pub unsafe extern "C" fn ccsds_spp_encode(
                 ],
             )
         }?;
-        let packet = config.packet(fields, sec, user_data)?;
-        out_len.set(encode(&packet, &mut out_buf)?);
+        out_len.set(encode(&config, fields, sec, user_data, &mut out_buf)?);
         Ok(())
     })
 }

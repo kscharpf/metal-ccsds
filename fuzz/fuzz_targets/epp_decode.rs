@@ -55,9 +55,15 @@ fuzz_target!(|data: &[u8]| {
         let epis = (0..=7).fold(EpiSet::EMPTY, |s, e| s.with(Epi::new(e).unwrap()));
         let config =
             EppConfig::new(0, MAX_DATA_LEN, epis, ExtendedEpiSet::from_bits(u16::MAX)).unwrap();
-        let unit = config.data_unit(fields, p.data()).unwrap();
         let mut out = vec![0_u8; p.len()];
-        let n = encode(&unit, HeaderSize::Fixed(p.header_len()), out.as_mut_slice()).unwrap();
+        let n = encode(
+            &config,
+            fields,
+            HeaderSize::Fixed(p.header_len()),
+            p.data(),
+            out.as_mut_slice(),
+        )
+        .unwrap();
         assert_eq!(&out[..n], &data[..p.len()]);
     }
 });

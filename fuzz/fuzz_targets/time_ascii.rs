@@ -7,8 +7,8 @@
 // req: TIME-031, TIME-032, TIME-033, GEN-020, VER-022
 
 use ccsds_time::{
-    AsciiFormat, AsciiOptions, AsciiSubset, AsciiTime, CcsFormat, CdsDayLen, CdsEpoch, CdsFormat,
-    CdsSubMs, MAX_ASCII_LEN, UtcInstant,
+    AsciiFormat, AsciiSubset, AsciiTime, CcsFormat, CdsDayLen, CdsFormat, CdsSubMs, Epoch,
+    MAX_ASCII_LEN, UtcInstant,
 };
 use libfuzzer_sys::fuzz_target;
 
@@ -16,9 +16,9 @@ fuzz_target!(|data: &[u8]| {
     let Some((&selector, text)) = data.split_first() else {
         return;
     };
-    let options = AsciiOptions::new(selector % 13).unwrap();
-    let subset = AsciiSubset::parse(text, &options);
-    let Ok(t) = AsciiTime::parse(text, &options) else {
+    let max_digits = selector % 13;
+    let subset = AsciiSubset::parse_with_max_fraction(text, max_digits);
+    let Ok(t) = AsciiTime::parse_with_max_fraction(text, max_digits) else {
         return;
     };
     assert!(subset.is_ok(), "a complete code is a subset");
@@ -36,7 +36,7 @@ fuzz_target!(|data: &[u8]| {
         .to_ccs(CcsFormat::new(variation, 6).unwrap())
         .unwrap();
     assert_eq!(UtcInstant::from_ccs(&ccs), instant);
-    let cds = CdsFormat::new(CdsEpoch::Ccsds1958, CdsDayLen::Bits24, CdsSubMs::Picos);
+    let cds = CdsFormat::new(Epoch::Ccsds1958, CdsDayLen::Bits24, CdsSubMs::Picos);
     match instant.to_cds(cds, None) {
         Ok(c) => assert_eq!(UtcInstant::from_cds(&c, None), Ok(instant)),
         // Before 1958, or a second 60 that is not 23:59:60 (OI-29).

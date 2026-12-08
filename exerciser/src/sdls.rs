@@ -7,8 +7,8 @@ use ccsds_core::security::{FrameCtx, HookLayout, SecuredFields, SecurityHook};
 use ccsds_sdls::header::decode_spi;
 use ccsds_sdls::{
     AeadProvider, AntiReplayWindow, FreshNonce, HeaderFormat, IvLen, KeyId, MAX_AAD_LEN, MacLen,
-    NoOpProvider, PlLen, SaConfig, SdlsEngine, SecurityHeaderView, SequenceNumber, ServiceType,
-    SnLen, Spi, VerificationStatus, build_aad, encode_header,
+    NoOpProvider, SaConfig, SdlsEngine, SecurityHeaderView, SequenceNumber, ServiceConfig,
+    ServiceType, SnLen, Spi, VerificationStatus, build_aad, encode_header,
 };
 
 use crate::exercise::Tally;
@@ -67,10 +67,6 @@ fn exercise_types_and_header(
         t.check(false);
         return None;
     };
-    let Ok(pl_len) = PlLen::new(bb(0)) else {
-        t.check(false);
-        return None;
-    };
     let Ok(mac_len) = MacLen::new(bb(16)) else {
         t.check(false);
         return None;
@@ -79,37 +75,30 @@ fn exercise_types_and_header(
         t.check(false);
         return None;
     };
-    t.check(
-        iv_len.get() == 12
-            && sn_len.get() == 0
-            && pl_len.get() == 0
-            && mac_len.get() == 16
-            && win.get() == 8,
-    );
+    t.check(iv_len.get() == 12 && sn_len.get() == 0 && mac_len.get() == 16 && win.get() == 8);
     t.check(AntiReplayWindow::new(bb(0)).is_err());
     t.check(IvLen::new(bb(33)).is_err() && SnLen::new(bb(1)).is_err());
-    t.check(PlLen::new(bb(3)).is_err() && MacLen::new(bb(7)).is_err());
+    t.check(MacLen::new(bb(7)).is_err());
 
-    let fmt = HeaderFormat::new(iv_len, sn_len, pl_len);
+    let fmt = HeaderFormat::new(iv_len, sn_len);
     t.check(
         fmt == HeaderFormat::BASELINE_GCM
             && fmt.iv_len() == iv_len
             && fmt.sn_len() == sn_len
-            && fmt.pl_len() == pl_len
             && fmt.total_len() == 14
             && fmt.iv_range() == (2..14)
-            && fmt.sn_range() == (14..14)
-            && fmt.pl_range() == (14..14),
+            && fmt.sn_range() == (14..14),
     );
     t.check(fmt.security_layout(mac_len).is_ok());
 
     let mut sh = bb([0_u8; 14]);
     let iv = bb([0_u8; 12]);
-    t.check(encode_header(&mut sh, fmt, spi, &iv, &[], &[]).is_ok());
+    t.check(encode_header(fmt, spi, &iv, &[], &mut sh) == Ok(14));
     t.check(decode_spi(bb(&sh)) == Ok(spi));
-    t.check(SecurityHeaderView::decode(bb(&sh), fmt).is_ok_and(|v| {
-        v.spi() == spi && v.iv().len() == 12 && v.sn().is_empty() && v.pad_len().is_empty()
-    }));
+    t.check(
+        SecurityHeaderView::decode(bb(&sh), fmt)
+            .is_ok_and(|v| v.spi() == spi && v.iv().len() == 12 && v.sn().is_empty()),
+    );
 
     let sn = SequenceNumber::new(bb(5));
     let mut sn_buf = bb([0_u8; 8]);
@@ -166,7 +155,7 @@ fn exercise_aad_all_protocols(t: &mut Tally, fmt: HeaderFormat) {
             &tm_ctx,
             &frame,
             &SecuredFields::adjacent(6, 14, 4, 16),
-            fmt.iv_range(),
+            fmt,
             &mut aad,
         ) == Ok(20),
     );
@@ -175,7 +164,7 @@ fn exercise_aad_all_protocols(t: &mut Tally, fmt: HeaderFormat) {
             &tc_ctx,
             &frame,
             &SecuredFields::adjacent(5, 14, 4, 16),
-            fmt.iv_range(),
+            fmt,
             &mut aad,
         ) == Ok(19),
     );
@@ -184,7 +173,7 @@ fn exercise_aad_all_protocols(t: &mut Tally, fmt: HeaderFormat) {
             &tc_ctx,
             &frame,
             &SecuredFields::adjacent(6, 14, 4, 16),
-            fmt.iv_range(),
+            fmt,
             &mut aad,
         ) == Ok(20),
     );
@@ -193,7 +182,7 @@ fn exercise_aad_all_protocols(t: &mut Tally, fmt: HeaderFormat) {
             &aos_ctx,
             &frame,
             &SecuredFields::adjacent(6, 14, 4, 16),
-            fmt.iv_range(),
+            fmt,
             &mut aad,
         ) == Ok(20),
     );
@@ -202,19 +191,24 @@ fn exercise_aad_all_protocols(t: &mut Tally, fmt: HeaderFormat) {
             &uslp_ctx,
             &frame,
             &SecuredFields::adjacent(7, 14, 4, 16),
-            fmt.iv_range(),
+            fmt,
             &mut aad,
         ) == Ok(21),
     );
-    t.check(
-        build_aad(
-            &uslp_ctx,
-            &frame,
-            &SecuredFields::adjacent(4, 6, 4, 16),
-            2..6,
-            &mut aad,
-        ) == Ok(10),
-    );
+    if let Ok(iv4) = IvLen::new(bb(4)) {
+        let short_fmt = HeaderFormat::new(iv4, SnLen::NONE);
+        t.check(
+            build_aad(
+                &uslp_ctx,
+                &frame,
+                &SecuredFields::adjacent(4, 6, 4, 16),
+                short_fmt,
+                &mut aad,
+            ) == Ok(10),
+        );
+    } else {
+        t.check(false);
+    }
 }
 
 /// Runs the `ccsds-sdls` API exercise on bare metal (VER-010).
@@ -256,10 +250,11 @@ pub fn run(t: &mut Tally) {
     let Ok(explicit) = SaConfig::new(
         spi_gcm,
         ctx_gcm,
-        ServiceType::AuthenticatedEncryption,
-        key,
-        fmt,
-        mac_len,
+        ServiceConfig::AuthenticatedEncryption {
+            key,
+            iv_len: fmt.iv_len(),
+            mac_len,
+        },
         win,
         SequenceNumber::new(bb(10)),
     ) else {
@@ -271,7 +266,7 @@ pub fn run(t: &mut Tally) {
             && gcm.spi() == spi_gcm
             && gcm.ctx() == ctx_gcm
             && gcm.service() == ServiceType::AuthenticatedEncryption
-            && gcm.key() == key
+            && gcm.key() == Some(key)
             && gcm.header() == fmt
             && gcm.mac_len() == mac_len
             && gcm.window() == win
@@ -311,12 +306,10 @@ pub fn vector(case: &Case, out: &mut Out) -> Run {
     }
     let iv_len = IvLen::new(case.config.num("iv_len")?)?;
     let sn_len = SnLen::new(case.config.num("sn_len")?)?;
-    let pl_len = PlLen::new(case.config.num("pl_len")?)?;
-    let fmt = HeaderFormat::new(iv_len, sn_len, pl_len);
+    let fmt = HeaderFormat::new(iv_len, sn_len);
     let view = SecurityHeaderView::decode(bb(case.input), fmt)?;
     out.num("spi", u64::from(view.spi().get()));
     out.bytes("iv_hex", view.iv());
     out.bytes("sn_hex", view.sn());
-    out.bytes("pad_len_hex", view.pad_len());
     Ok(())
 }

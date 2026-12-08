@@ -42,14 +42,7 @@ fn run(u: &mut Unstructured<'_>) -> Result<()> {
     let data = u.bytes(len.min(u.len()))?.to_vec();
     let cap = usize::from(u.int_in_range(0_u16..=320)?);
     let mut out = vec![0xA5_u8; cap];
-    let Ok(unit) = config.data_unit(fields, &data) else {
-        assert!(
-            config.check(epi, Some(extension), data.len()).is_err()
-                || (data.is_empty() && !epi.is_idle())
-        );
-        return Ok(());
-    };
-    match encode(&unit, size, out.as_mut_slice()) {
+    match encode(&config, fields, size, &data, out.as_mut_slice()) {
         Err(_) => assert!(
             out.iter().all(|&b| b == 0xA5),
             "rejected encode wrote output"

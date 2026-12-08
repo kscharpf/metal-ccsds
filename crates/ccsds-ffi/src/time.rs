@@ -13,14 +13,13 @@
 //! [`ccsds_time_convert`].
 
 use metal_ccsds::core::field;
-use metal_ccsds::core::{AnomalySet, Error, OutputBuffer, Result};
+use metal_ccsds::core::{AnomalySet, Error, ErrorKind, OutputBuffer, Result};
 use metal_ccsds::time::{
-    Agency, AgencyFormat, AsciiFormat, AsciiOptions, AsciiSubset, AsciiTime, CalendarDate, Ccs,
-    CcsFormat, CcsValue, CcsVariation, Cds, CdsDayLen, CdsEpoch, CdsFormat, CdsSubMs, CdsValue,
-    Cuc, CucEpoch, CucFormat, CucValue, Day, Decoded, Fraction, Hour, Micros, Minute, Month,
+    Agency, AgencyFormat, AsciiFormat, AsciiSubset, AsciiTime, CalendarDate, Ccs, CcsFormat,
+    CcsValue, CcsVariation, Cds, CdsDayLen, CdsFormat, CdsSubMs, CdsValue, Cuc, CucFormat,
+    CucValue, Day, Decoded, Epoch, Fraction, Hour, MAX_FRACTION_DIGITS, Micros, Minute, Month,
     MsOfDay, PField, PFieldTail, Picos, Second, SubMillis, TimeAnomaly, TimeCode, TimeFormat,
-    UtcInstant, Year, decode_implicit, decode_implicit_lenient, decode_with_pfield,
-    decode_with_pfield_lenient,
+    UtcInstant, Year,
 };
 
 use crate::abi::{self, Out, invalid_argument};
@@ -349,9 +348,9 @@ pub(crate) fn time_format(f: &ccsds_time_format_t) -> Result<TimeFormat> {
     Ok(match parse::<ccsds_time_code>(f.code)? {
         ccsds_time_code::CCSDS_TIME_CUC => {
             let level = if epoch {
-                CucEpoch::Agency
+                Epoch::Agency
             } else {
-                CucEpoch::Tai1958
+                Epoch::Ccsds1958
             };
             let mut c = CucFormat::new(level, f.coarse_octets, f.fine_octets)?;
             if f.mission_bits != 0 {
@@ -377,9 +376,9 @@ pub(crate) fn time_format(f: &ccsds_time_format_t) -> Result<TimeFormat> {
                 ccsds_time_cds_submillis::CCSDS_TIME_CDS_SUBMS_PICOS => CdsSubMs::Picos,
             };
             let epoch = if epoch {
-                CdsEpoch::Agency
+                Epoch::Agency
             } else {
-                CdsEpoch::Ccsds1958
+                Epoch::Ccsds1958
             };
             TimeFormat::Cds(CdsFormat::new(epoch, day, subms).with_tail(tail(f)?))
         }
@@ -427,7 +426,7 @@ pub(crate) fn format_out(f: &TimeFormat) -> ccsds_time_format_t {
     match f {
         TimeFormat::Cuc(c) => {
             let mut out = ccsds_time_format_t {
-                agency_epoch: u8::from(c.epoch() == CucEpoch::Agency),
+                agency_epoch: u8::from(c.epoch() == Epoch::Agency),
                 coarse_octets: c.coarse_octets(),
                 fine_octets: c.fine_octets(),
                 mission_bits: c.mission_bits(),
@@ -439,7 +438,7 @@ pub(crate) fn format_out(f: &TimeFormat) -> ccsds_time_format_t {
         }
         TimeFormat::Cds(c) => {
             let mut out = ccsds_time_format_t {
-                agency_epoch: u8::from(c.epoch() == CdsEpoch::Agency),
+                agency_epoch: u8::from(c.epoch() == Epoch::Agency),
                 day_len: match c.day_len() {
                     CdsDayLen::Bits16 => CCSDS_TIME_CDS_DAY_16,
                     CdsDayLen::Bits24 => CCSDS_TIME_CDS_DAY_24,
@@ -508,27 +507,37 @@ pub(crate) fn code_in(format: TimeFormat, v: &ccsds_time_value_t) -> Result<Time
                 )?),
                 CdsSubMs::Picos => SubMillis::Picos(Picos::try_from(v.subms)?),
             };
-            TimeCode::Cds(Cds::new(
-                f,
-                CdsValue {
-                    day: v.day,
-                    ms_of_day: MsOfDay::try_from(v.ms_of_day)?,
-                    subms,
-                },
-            )?)
+            TimeCode::Cds(
+                Cds::new(
+                    f.epoch(),
+                    f.day_len(),
+                    CdsValue {
+                        day: v.day,
+                        ms_of_day: MsOfDay::try_from(v.ms_of_day)?,
+                        subms,
+                    },
+                )?
+                .with_tail(f.tail()),
+            )
         }
         TimeFormat::Ccs(f) => {
             let date = date_in(v.variation, v.year, v.month, v.day_of_month, v.day_of_year)?;
-            TimeCode::Ccs(Ccs::new(
-                f,
-                CcsValue {
-                    date,
-                    hour: Hour::try_from(v.hour)?,
-                    minute: Minute::try_from(v.minute)?,
-                    second: Second::try_from(v.second)?,
-                    subsecond: v.subsecond,
-                },
-            )?)
+            if date.variation() != f.variation() {
+                return Err(Error::new(ErrorKind::InvalidField).with_field(field::DATE));
+            }
+            TimeCode::Ccs(
+                Ccs::new(
+                    f.subsecond_octets(),
+                    CcsValue {
+                        date,
+                        hour: Hour::try_from(v.hour)?,
+                        minute: Minute::try_from(v.minute)?,
+                        second: Second::try_from(v.second)?,
+                        subsecond: v.subsecond,
+                    },
+                )?
+                .with_tail(f.tail()),
+            )
         }
         TimeFormat::Agency(f) => {
             let t = v
@@ -704,8 +713,15 @@ fn subset_out(s: &AsciiSubset) -> ccsds_time_ascii_subset_t {
     out
 }
 
-const fn options(o: ccsds_time_ascii_options_t) -> Result<AsciiOptions> {
-    AsciiOptions::new(o.max_fraction_digits)
+fn max_fraction(o: ccsds_time_ascii_options_t) -> Result<u8> {
+    if o.max_fraction_digits > MAX_FRACTION_DIGITS {
+        return Err(Error::out_of_range(
+            field::MAX_FRACTION_DIGITS,
+            u64::from(MAX_FRACTION_DIGITS),
+            u64::from(o.max_fraction_digits),
+        ));
+    }
+    Ok(o.max_fraction_digits)
 }
 
 fn convert(
@@ -804,8 +820,8 @@ pub unsafe extern "C" fn ccsds_time_decode(
         // NULL, alignment, and overlap.
         let out = unsafe { abi::out_disjoint(out, &[(bytes, len)]) }?;
         let (d, anomalies) = mode.dispatch(
-            || decode_with_pfield(bytes_slice),
-            || decode_with_pfield_lenient(bytes_slice),
+            || TimeCode::decode_with_pfield(bytes_slice),
+            || TimeCode::decode_with_pfield_lenient(bytes_slice),
         )?;
         out.set(decoded(&d, anomalies));
         Ok(())
@@ -848,8 +864,8 @@ pub unsafe extern "C" fn ccsds_time_decode_implicit(
         // NULL, alignment, and overlap.
         let out = unsafe { abi::out_disjoint(out, &[(bytes, len)]) }?;
         let (d, anomalies) = mode.dispatch(
-            || decode_implicit(bytes_slice, &format),
-            || decode_implicit_lenient(bytes_slice, &format),
+            || TimeCode::decode_implicit(bytes_slice, &format),
+            || TimeCode::decode_implicit_lenient(bytes_slice, &format),
         )?;
         out.set(decoded(&d, anomalies));
         Ok(())
@@ -1140,11 +1156,13 @@ pub unsafe extern "C" fn ccsds_time_ascii_parse(
         // SAFETY: `options` is valid for a read as `# Safety` states; `abi::read` checks NULL and
         // alignment.
         let options_val = unsafe { abi::read(options) }?;
-        let options = self::options(options_val)?;
+        let max = max_fraction(options_val)?;
         // SAFETY: `out` is valid for one write as `# Safety` states; `abi::out_disjoint` checks
         // NULL, alignment, and overlap.
         let out = unsafe { abi::out_disjoint(out, &[(text, len)]) }?;
-        out.set(ascii_out(&AsciiTime::parse(text_bytes, &options)?));
+        out.set(ascii_out(&AsciiTime::parse_with_max_fraction(
+            text_bytes, max,
+        )?));
         Ok(())
     })
 }
@@ -1254,11 +1272,13 @@ pub unsafe extern "C" fn ccsds_time_ascii_subset_parse(
         // SAFETY: `options` is valid for a read as `# Safety` states; `abi::read` checks NULL and
         // alignment.
         let options_val = unsafe { abi::read(options) }?;
-        let options = self::options(options_val)?;
+        let max = max_fraction(options_val)?;
         // SAFETY: `out` is valid for one write as `# Safety` states; `abi::out_disjoint` checks
         // NULL, alignment, and overlap.
         let out = unsafe { abi::out_disjoint(out, &[(text, len)]) }?;
-        out.set(subset_out(&AsciiSubset::parse(text_bytes, &options)?));
+        out.set(subset_out(&AsciiSubset::parse_with_max_fraction(
+            text_bytes, max,
+        )?));
         Ok(())
     })
 }

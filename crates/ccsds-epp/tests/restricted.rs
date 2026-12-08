@@ -47,9 +47,15 @@ type Ids = (Epi, Option<EpiExtension>, Option<UserDefined>);
 /// Encodes one data octet with `fields` under a fixed `len` header, decodes it again, and
 /// returns the decoded identifiers: the fields' wire form (133.1 §4.1.2, API-021).
 fn through_header(fields: EncapsulationFields, len: HeaderLen) -> Ids {
-    let unit = accept_all().data_unit(fields, &[0x3C]).unwrap();
     let mut out = [0_u8; 9];
-    let n = encode(&unit, HeaderSize::Fixed(len), &mut out).unwrap();
+    let n = encode(
+        &accept_all(),
+        fields,
+        HeaderSize::Fixed(len),
+        &[0x3C],
+        &mut out,
+    )
+    .unwrap();
     let p = EncapsulationPacket::decode(out.get(..n).unwrap()).unwrap();
     assert_eq!((p.header_len(), p.data()), (len, &[0x3C_u8][..]));
     (p.epi(), p.extension(), p.user_defined())
@@ -290,11 +296,10 @@ proptest! {
         }
         .with_user_defined(u);
         let len = u32::try_from(data.len()).unwrap();
-        match config.data_unit(fields, &data) {
-            Ok(unit) => {
+        let mut out = vec![0_u8; data.len() + 8];
+        match encode(&config, fields, HeaderSize::Auto, &data, out.as_mut_slice()) {
+            Ok(n) => {
                 prop_assert!((min..=max).contains(&len));
-                let mut out = vec![0_u8; data.len() + 8];
-                let n = encode(&unit, HeaderSize::Auto, out.as_mut_slice()).unwrap();
                 let p = EncapsulationPacket::decode(&out[..n]).unwrap();
                 prop_assert_eq!(p.data(), data.as_slice());
                 prop_assert!(p.validate(&config).is_ok());

@@ -12,8 +12,9 @@ use ccsds_core::{Error, ErrorKind, Result};
 use crate::ascii::{AsciiFormat, AsciiTime, Fraction};
 use crate::calendar::{CalendarDate, Hour, Minute, Second, Year, civil, day_number};
 use crate::ccs::{Ccs, CcsFormat, CcsValue, CcsVariation};
-use crate::cds::{Cds, CdsEpoch, CdsFormat, CdsSubMs, CdsValue, Micros, MsOfDay, Picos, SubMillis};
+use crate::cds::{Cds, CdsFormat, CdsSubMs, CdsValue, Micros, MsOfDay, Picos, SubMillis};
 use crate::field;
+use crate::pfield::Epoch;
 use crate::util::nonzero;
 
 /// Picoseconds per millisecond.
@@ -44,11 +45,11 @@ const fn ccs_scale(octets: u8) -> NonZeroU64 {
 /// # Errors
 /// `InvalidConfig` (`agency_epoch`) for an agency-defined epoch without the caller's epoch date
 /// (M1 D3).
-const fn epoch_day(epoch: CdsEpoch, agency_epoch: Option<CalendarDate>) -> Result<u32> {
+const fn epoch_day(epoch: Epoch, agency_epoch: Option<CalendarDate>) -> Result<u32> {
     match (epoch, agency_epoch) {
-        (CdsEpoch::Ccsds1958, _) => Ok(CDS_EPOCH),
-        (CdsEpoch::Agency, Some(date)) => Ok(date.day_number()),
-        (CdsEpoch::Agency, None) => {
+        (Epoch::Ccsds1958, _) => Ok(CDS_EPOCH),
+        (Epoch::Agency, Some(date)) => Ok(date.day_number()),
+        (Epoch::Agency, None) => {
             Err(Error::new(ErrorKind::InvalidConfig).with_field(field::AGENCY_EPOCH))
         }
     }
@@ -176,13 +177,15 @@ impl UtcInstant {
             CdsSubMs::Picos => SubMillis::Picos(Picos::reduced(rest)),
         };
         Cds::new(
-            format,
+            format.epoch(),
+            format.day_len(),
             CdsValue {
                 day,
                 ms_of_day: MsOfDay::reduced(ms),
                 subms,
             },
         )
+        .map(|c| c.with_tail(format.tail()))
     }
 
     /// The instant as a CCS code in `format`, the sub-second value truncated toward zero
@@ -258,22 +261,24 @@ impl UtcInstant {
 #[cfg_attr(coverage_nightly, coverage(off))]
 mod tests {
     use super::{CDS_EPOCH, UtcInstant, ccs_scale};
-    use crate::ascii::{AsciiFormat, AsciiOptions, AsciiTime, Fraction};
+    use crate::ascii::{AsciiFormat, AsciiTime, Fraction};
     use crate::calendar::{CalendarDate, Month, Year};
     use crate::ccs::{CcsFormat, CcsVariation};
     use crate::cds::{
-        Cds, CdsDayLen, CdsEpoch, CdsFormat, CdsSubMs, CdsValue, Micros, MsOfDay, Picos, SubMillis,
+        Cds, CdsDayLen, CdsFormat, CdsSubMs, CdsValue, Micros, MsOfDay, Picos, SubMillis,
     };
     use crate::field;
+    use crate::pfield::Epoch;
     use ccsds_core::{ErrorDetail, ErrorKind};
 
-    fn cds_fmt(day: CdsDayLen, subms: CdsSubMs, epoch: CdsEpoch) -> CdsFormat {
+    fn cds_fmt(day: CdsDayLen, subms: CdsSubMs, epoch: Epoch) -> CdsFormat {
         CdsFormat::new(epoch, day, subms)
     }
 
     fn cds(day: u32, ms: u32, subms: SubMillis, format: CdsFormat) -> Cds {
         Cds::new(
-            format,
+            format.epoch(),
+            format.day_len(),
             CdsValue {
                 day,
                 ms_of_day: MsOfDay::new(ms).unwrap(),
@@ -281,10 +286,11 @@ mod tests {
             },
         )
         .unwrap()
+        .with_tail(format.tail())
     }
 
     fn ascii(text: &str) -> AsciiTime {
-        AsciiTime::parse(text.as_bytes(), &AsciiOptions::DEFAULT).unwrap()
+        AsciiTime::parse(text.as_bytes()).unwrap()
     }
 
     fn epoch(y: u16, m: u8, d: u8) -> CalendarDate {
@@ -294,7 +300,7 @@ mod tests {
     #[test]
     fn cds_to_instant() {
         // req: TIME-033, TIME-022
-        let fmt = cds_fmt(CdsDayLen::Bits16, CdsSubMs::Micros, CdsEpoch::Ccsds1958);
+        let fmt = cds_fmt(CdsDayLen::Bits16, CdsSubMs::Micros, Epoch::Ccsds1958);
         let leap = cds(
             0,
             86_400_500,
@@ -311,7 +317,7 @@ mod tests {
             ),
             (23, 59, 60, 500_007_000_000)
         );
-        let pico = cds_fmt(CdsDayLen::Bits16, CdsSubMs::Picos, CdsEpoch::Ccsds1958);
+        let pico = cds_fmt(CdsDayLen::Bits16, CdsSubMs::Picos, Epoch::Ccsds1958);
         let inst = UtcInstant::from_cds(
             &cds(1, 3_723_004, SubMillis::Picos(Picos::new(5).unwrap()), pico),
             None,
@@ -326,14 +332,14 @@ mod tests {
             ),
             (1, 2, 3, 4_000_000_005)
         );
-        let none = cds_fmt(CdsDayLen::Bits16, CdsSubMs::None, CdsEpoch::Ccsds1958);
+        let none = cds_fmt(CdsDayLen::Bits16, CdsSubMs::None, Epoch::Ccsds1958);
         assert_eq!(
             UtcInstant::from_cds(&cds(0, 0, SubMillis::None, none), None)
                 .unwrap()
                 .date(CcsVariation::MonthDay),
             Ok(epoch(1958, 1, 1))
         );
-        let agency = cds_fmt(CdsDayLen::Bits16, CdsSubMs::None, CdsEpoch::Agency);
+        let agency = cds_fmt(CdsDayLen::Bits16, CdsSubMs::None, Epoch::Agency);
         let agency_cds = cds(366, 0, SubMillis::None, agency);
         let err = UtcInstant::from_cds(&agency_cds, None).unwrap_err();
         assert_eq!(
@@ -359,7 +365,7 @@ mod tests {
         for [earlier, later] in order.array_windows() {
             assert!(earlier < later, "{earlier:?} < {later:?}");
         }
-        let fmt = cds_fmt(CdsDayLen::Bits16, CdsSubMs::None, CdsEpoch::Ccsds1958);
+        let fmt = cds_fmt(CdsDayLen::Bits16, CdsSubMs::None, Epoch::Ccsds1958);
         let early = UtcInstant::from_ascii(&ascii("1957-12-31T23:59:59")).to_cds(fmt, None);
         assert_eq!(early.unwrap_err().detail(), ErrorDetail::None);
         let late = UtcInstant::from_ascii(&ascii("2137-06-07T00:00:00")).to_cds(fmt, None);
@@ -375,7 +381,7 @@ mod tests {
     #[test]
     fn instant_to_cds() {
         // req: TIME-033, OI-29
-        let fmt = cds_fmt(CdsDayLen::Bits16, CdsSubMs::Picos, CdsEpoch::Ccsds1958);
+        let fmt = cds_fmt(CdsDayLen::Bits16, CdsSubMs::Picos, Epoch::Ccsds1958);
         let inst = UtcInstant::from_ascii(&ascii("1988-01-18T17:20:43.123456789012"));
         let code = inst.to_cds(fmt, None).unwrap();
         assert_eq!(
@@ -388,7 +394,7 @@ mod tests {
         );
         let us = inst
             .to_cds(
-                cds_fmt(CdsDayLen::Bits16, CdsSubMs::Micros, CdsEpoch::Ccsds1958),
+                cds_fmt(CdsDayLen::Bits16, CdsSubMs::Micros, Epoch::Ccsds1958),
                 None,
             )
             .unwrap();
@@ -407,7 +413,7 @@ mod tests {
         let late = UtcInstant::from_ascii(&ascii("2137-06-07T00:00:00"));
         assert_eq!(
             late.to_cds(
-                cds_fmt(CdsDayLen::Bits24, CdsSubMs::None, CdsEpoch::Ccsds1958),
+                cds_fmt(CdsDayLen::Bits24, CdsSubMs::None, Epoch::Ccsds1958),
                 None
             )
             .unwrap()
@@ -434,7 +440,7 @@ mod tests {
             .to_cds(fmt, None)
             .unwrap();
         assert_eq!(ok.value().ms_of_day.get(), 86_400_999);
-        let agency = cds_fmt(CdsDayLen::Bits16, CdsSubMs::None, CdsEpoch::Agency);
+        let agency = cds_fmt(CdsDayLen::Bits16, CdsSubMs::None, Epoch::Agency);
         let inst = UtcInstant::from_ascii(&ascii("2000-01-02T00:00:01"));
         assert_eq!(
             inst.to_cds(agency, None).unwrap_err().kind(),
@@ -480,7 +486,7 @@ mod tests {
             ),
             (Some(366), Fraction::new(987, 3).unwrap(), true)
         );
-        let big = cds_fmt(CdsDayLen::Bits24, CdsSubMs::None, CdsEpoch::Ccsds1958);
+        let big = cds_fmt(CdsDayLen::Bits24, CdsSubMs::None, Epoch::Ccsds1958);
         let far = UtcInstant::from_cds(&cds(16_777_215, 0, SubMillis::None, big), None).unwrap();
         assert_eq!(
             far.to_ccs(CcsFormat::new(CcsVariation::MonthDay, 0).unwrap())

@@ -24,14 +24,14 @@ fn main() -> Result<(), ccsds_core::Error> {
         EpiSet::EMPTY.with(Epi::MISSION_SPECIFIC),
         ExtendedEpiSet::EMPTY,
     )?;
-    let unit = config.data_unit(EncapsulationFields::new(Epi::MISSION_SPECIFIC), b"payload")?;
+    let fields = EncapsulationFields::new(Epi::MISSION_SPECIFIC);
 
     let mut buf = [0_u8; 64];
-    let len = encode(&unit, HeaderSize::Auto, &mut buf)?;
+    let len = encode(&config, fields, HeaderSize::Auto, b"payload", &mut buf)?;
 
     // The decoded view borrows `buf`; `validate` applies the managed parameters.
     let packet = EncapsulationPacket::decode(&buf[..len])?;
-    let packet = packet.validate(&config)?;
+    packet.validate(&config)?;
     assert_eq!(packet.epi(), Epi::MISSION_SPECIFIC);
     assert_eq!(packet.data(), b"payload");
     assert_eq!(packet.len(), len);

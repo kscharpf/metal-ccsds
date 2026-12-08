@@ -28,8 +28,7 @@ use ccsds_spp::{
 use ccsds_testkit::{CodecCase, Mode, Outcome, hex, run_codec_file};
 #[cfg(feature = "time")]
 use ccsds_time::{
-    CcsFormat, CcsVariation, CdsDayLen, CdsEpoch, CdsFormat, CdsSubMs, CucEpoch, CucFormat,
-    TimeFormat,
+    CcsFormat, CcsVariation, CdsDayLen, CdsFormat, CdsSubMs, CucFormat, Epoch, TimeFormat,
 };
 use serde_json::{Map, Value, json};
 
@@ -179,9 +178,8 @@ fn encode_case(case: &CodecCase) -> Result<Value, Error> {
     let cfg = config(case)?;
     let sec = hex_param(case, "secondary_header_hex");
     let user = hex_param(case, "user_data_hex");
-    let packet = cfg.packet(fields(case), &sec, &user)?;
-    let mut out = vec![0_u8; packet.packet_len()];
-    let n = encode(&packet, out.as_mut_slice())?;
+    let mut out = vec![0_u8; ccsds_spp::PRIMARY_HEADER_LEN + sec.len() + user.len()];
+    let n = encode(&cfg, fields(case), &sec, &user, out.as_mut_slice())?;
     // The two-phase writer must produce the same octets (API-020).
     let mut two = vec![0_u8; n];
     let mut w = SpacePacketWriter::begin(&mut two, &cfg, fields(case), sec.len(), user.len())?;
@@ -292,9 +290,9 @@ fn time_format(f: &Value) -> TimeFormat {
         "cuc" => TimeFormat::Cuc(
             CucFormat::new(
                 if f["level2"].as_bool().unwrap() {
-                    CucEpoch::Agency
+                    Epoch::Agency
                 } else {
-                    CucEpoch::Tai1958
+                    Epoch::Ccsds1958
                 },
                 u8_of("coarse"),
                 u8_of("fine"),
@@ -303,9 +301,9 @@ fn time_format(f: &Value) -> TimeFormat {
         ),
         "cds" => TimeFormat::Cds(CdsFormat::new(
             if f["agency_epoch"].as_bool().unwrap() {
-                CdsEpoch::Agency
+                Epoch::Agency
             } else {
-                CdsEpoch::Ccsds1958
+                Epoch::Ccsds1958
             },
             if f["day24"].as_bool().unwrap() {
                 CdsDayLen::Bits24

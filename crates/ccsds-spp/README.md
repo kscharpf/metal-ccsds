@@ -25,10 +25,8 @@ fn main() -> Result<(), ccsds_core::Error> {
     };
     // No secondary header, five octets of user data, checked against the default
     // Maximum Packet Length.
-    let packet = SppConfig::DEFAULT.packet(fields, &[], b"hello")?;
-
     let mut buf = [0_u8; 64];
-    let len = encode(&packet, &mut buf)?;
+    let len = encode(&SppConfig::DEFAULT, fields, &[], b"hello", &mut buf)?;
     assert_eq!(len, PRIMARY_HEADER_LEN + 5);
 
     // The decoded view borrows `buf`.

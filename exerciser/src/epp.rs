@@ -58,6 +58,7 @@ fn ids_and_header(t: &mut Tally) {
     }));
     let mut buf = [0_u8; 8];
     t.check(header.and_then(|h| h.encode(bb(&mut buf))) == Ok(4) && buf[..4] == [0xFA, 0x59, 0, 7]);
+    t.check(EncapsulationHeader::decode(bb(&buf[..4])) == header);
     t.check(
         EncapsulationHeader::idle(bb(70_000)).is_ok_and(|h| h.header_len() == HeaderLen::Eight),
     );
@@ -94,7 +95,7 @@ fn view_and_writers(t: &mut Tally) {
                 EpiSet::EMPTY.with(Epi::new(1).unwrap_or_default()),
                 ExtendedEpiSet::default(),
             );
-            t.check(cfg.is_ok_and(|c| p.validate(&c).is_ok_and(|v| v.len() == 9)));
+            t.check(cfg.is_ok_and(|c| p.validate(&c).is_ok()));
         }
         Err(_) => t.check(false),
     }
@@ -107,17 +108,10 @@ fn view_and_writers(t: &mut Tally) {
         return;
     };
     let mut out = [0_u8; 16];
-    match any.data_unit(bb(mission), bb(&[1, 2])) {
-        Ok(unit) => {
-            t.check(unit.fields() == mission && unit.data() == [1, 2]);
-            t.check(encode(&unit, HeaderSize::Auto, &mut out) == Ok(4));
-        }
-        Err(_) => t.check(false),
-    }
+    t.check(encode(&any, bb(mission), HeaderSize::Auto, bb(&[1, 2]), &mut out) == Ok(4));
     t.check(out[..4] == [0xFD, 4, 1, 2]);
-    let big = any.data_unit(bb(mission), bb(&[0; 20]));
-    t.check(big.is_ok_and(|unit| encode(&unit, HeaderSize::Auto, &mut out).is_err()));
-    t.check(any.data_unit(bb(mission), bb(&[])).is_err());
+    t.check(encode(&any, bb(mission), HeaderSize::Auto, bb(&[0; 20]), &mut out).is_err());
+    t.check(encode(&any, bb(mission), HeaderSize::Auto, bb(&[]), &mut out).is_err());
     t.check(idle(bb(5), bb(0x55), &mut out) == Ok(5) && out[..5] == [0xE1, 5, 0x55, 0x55, 0x55]);
     let mut two = [0_u8; 16];
     match EncapsulationWriter::begin(&mut two, &any, bb(mission), HeaderSize::Auto, bb(4)) {
@@ -268,14 +262,20 @@ pub fn vector(case: &Case, out: &mut Out, scratch: &mut Scratch) -> Run {
         "encode" => {
             let data = p.bytes("data_hex")?;
             let cfg = need(any_config())?;
-            let unit = cfg.data_unit(fields(p)?, bb(data))?;
+            let f = fields(p)?;
             let len = need(data.len().checked_add(8))?;
-            let n = encode(&unit, header_size(p)?, bb(fresh(&mut scratch.a, len)?))?;
+            let n = encode(
+                &cfg,
+                f,
+                header_size(p)?,
+                bb(data),
+                bb(fresh(&mut scratch.a, len)?),
+            )?;
             // The two-phase writer must produce the same octets (API-020).
             let mut w = EncapsulationWriter::begin(
                 bb(fresh(&mut scratch.b, len)?),
                 &cfg,
-                unit.fields(),
+                f,
                 header_size(p)?,
                 data.len(),
             )

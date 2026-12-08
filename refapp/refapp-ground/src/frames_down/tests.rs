@@ -68,11 +68,15 @@ pub(super) fn packet(apid: u16, count: u16, user_len: usize) -> Vec<u8> {
         sequence_count: SeqCount::new(count).unwrap(),
     };
     let user = vec![0xA5; user_len];
-    let data = SppConfig::DEFAULT
-        .packet(fields, &secondary, &user)
-        .unwrap();
-    let mut out = vec![0; data.packet_len()];
-    let n = spp_encode(&data, out.as_mut_slice()).unwrap();
+    let mut out = vec![0; 6 + secondary.len() + user.len()];
+    let n = spp_encode(
+        &SppConfig::DEFAULT,
+        fields,
+        &secondary,
+        &user,
+        out.as_mut_slice(),
+    )
+    .unwrap();
     out.truncate(n);
     out
 }
@@ -88,9 +92,8 @@ pub(super) fn field(parts: &[&[u8]]) -> Vec<u8> {
         sequence_count: SeqCount::new(0).unwrap(),
     };
     let user = vec![0; rest - 6];
-    let idle = SppConfig::DEFAULT.packet(fields, &[], &user).unwrap();
-    let mut out = vec![0; idle.packet_len()];
-    let n = spp_encode(&idle, out.as_mut_slice()).unwrap();
+    let mut out = vec![0; rest];
+    let n = spp_encode(&SppConfig::DEFAULT, fields, &[], &user, out.as_mut_slice()).unwrap();
     data.extend_from_slice(&out[..n]);
     data
 }
