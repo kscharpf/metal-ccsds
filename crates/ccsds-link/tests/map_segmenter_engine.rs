@@ -4,7 +4,6 @@
 #![expect(
     clippy::unwrap_used,
     clippy::arithmetic_side_effects,
-    unused_must_use,
     reason = "tests fail loudly by design, and many steps are run for their effect on the state"
 )]
 
@@ -14,9 +13,8 @@ use ccsds_core::ids::{MapId, VcId};
 use ccsds_core::time::{Duration, Instant};
 use ccsds_link::common::{MapService, Qos};
 use ccsds_link::segmenter::{
-    Framing, MAP_SEGMENTER_MAX_ACTIONS, MapEntry, MapSegmenter, MapSegmenterConfig, SegmentedFdu,
-    SegmenterActions, SegmenterChannel, SegmenterInput, SegmenterOutput, SegmenterService,
-    TcSegmenterParams, UslpSegmenterParams,
+    Framing, MapEntry, MapSegmenter, MapSegmenterConfig, SegmentedFdu, SegmenterChannel,
+    SegmenterService, TcSegmenterParams, UslpSegmenterParams,
 };
 use ccsds_uslp::{Upid, VcfCountLen};
 
@@ -113,22 +111,12 @@ fn kind_of<T>(r: &Result<T, ccsds_core::Error>) -> (ErrorKind, Option<ccsds_core
     (e.kind(), e.field())
 }
 
-fn run<const M: usize, const Q: usize>(
-    s: &mut MapSegmenter<M, Q>,
-    input: SegmenterInput<'_>,
-) -> Result<(), ccsds_core::Error> {
-    let mut out = [0_u8; 64];
-    s.step(input, T0, &mut out).map(|_| ())
-}
-
 fn submit_sdu<const M: usize, const Q: usize>(
     s: &mut MapSegmenter<M, Q>,
     map: u8,
     sdu: &[u8],
 ) -> Result<(), ccsds_core::Error> {
-    let mut out = [0_u8; 64];
-    s.step(SegmenterInput::SubmitSdu { map, sdu }, T0, &mut out)
-        .map(|_| ())
+    s.submit_sdu(map, sdu)
 }
 
 /// An FDU and its octets.
@@ -140,14 +128,8 @@ fn next<const M: usize, const Q: usize>(
     at: u64,
 ) -> Result<Option<Fdu>, ccsds_core::Error> {
     let mut out = [0_u8; 64];
-    let a = s.step(
-        SegmenterInput::NextFdu { handle: 7, qos },
-        Instant::from_micros(at),
-        &mut out,
-    )?;
-    Ok(a.get(0).map(|o| match o {
-        SegmenterOutput::Fdu(f) => (*f, f.fdu.slice(&out).unwrap().to_vec()),
-    }))
+    let f = s.next_fdu(7, qos, Instant::from_micros(at), &mut out)?;
+    Ok(f.map(|f| (f, f.fdu.slice(&out).unwrap().to_vec())))
 }
 
 #[test]
@@ -325,87 +307,43 @@ fn the_queue_must_hold_the_longest_sdu() {
 }
 
 #[test]
-#[expect(
-    clippy::too_many_lines,
-    reason = "one straight list of the refusals of a submission, in the order of the checks"
-)]
 fn submissions_are_checked() {
     // req: LNK-040, LNK-042, LNK-010, API-052, API-058
     let mut s = Seg::new(tc_config()).unwrap();
-    let step = run::<4, 128>;
     // An unknown MAP names no field.
-    let r = step(&mut s, SegmenterInput::SubmitSdu { map: 9, sdu: &[1] });
+    let r = s.submit_sdu(9, &[1]);
     assert_eq!(kind_of(&r), (ErrorKind::UnknownChannel, None));
     // A TC MAP is not a stream.
-    let r = step(
-        &mut s,
-        SegmenterInput::SubmitOctets {
-            map: 1,
-            octets: &[1],
-        },
-    );
+    let r = s.submit_octets(1, &[1], T0);
     assert_eq!(
         kind_of(&r),
         (ErrorKind::InvalidField, Some(field::DATA_FIELD_CONTENT))
     );
-    let r = step(&mut s, SegmenterInput::SubmitSdu { map: 1, sdu: &[] });
+    let r = s.submit_sdu(1, &[]);
     assert_eq!(
         kind_of(&r),
         (ErrorKind::LengthMismatch, Some(field::SDU_LEN))
     );
     // Packets: the PVN, the length field, and the sizes.
-    let r = step(
-        &mut s,
-        SegmenterInput::SubmitPacket {
-            map: 1,
-            packet: &[0x20, 0, 0, 0, 0, 0, 0],
-        },
-    );
+    let r = s.submit_packet(1, &[0x20, 0, 0, 0, 0, 0, 0]);
     assert_eq!(
         kind_of(&r),
         (ErrorKind::InvalidField, Some(field::PACKET_VERSION))
     );
     let mut bad = spp(10, 0);
     bad.push(0);
-    let r = step(
-        &mut s,
-        SegmenterInput::SubmitPacket {
-            map: 1,
-            packet: &bad,
-        },
-    );
+    let r = s.submit_packet(1, &bad);
     assert_eq!(
         kind_of(&r),
         (ErrorKind::LengthMismatch, Some(field::PACKET_LEN))
     );
     let (p61, p60, p16) = (spp(61, 0), spp(60, 0), spp(16, 0));
-    let r = step(
-        &mut s,
-        SegmenterInput::SubmitPacket {
-            map: 1,
-            packet: &p61,
-        },
-    );
+    let r = s.submit_packet(1, &p61);
     assert_eq!(kind_of(&r).0, ErrorKind::OutOfRange);
     assert_eq!(kind_of(&r).1, Some(field::MAX_SDU_LEN));
-    assert!(
-        step(
-            &mut s,
-            SegmenterInput::SubmitPacket {
-                map: 1,
-                packet: &p60
-            }
-        )
-        .is_ok()
-    );
+    assert!(s.submit_packet(1, &p60).is_ok());
     // MAP 2 does not segment: 16 octets with the Segment Header exceed the FDU.
-    let r = step(
-        &mut s,
-        SegmenterInput::SubmitPacket {
-            map: 2,
-            packet: &p16,
-        },
-    );
+    let r = s.submit_packet(2, &p16);
     assert_eq!(
         kind_of(&r),
         (ErrorKind::OutOfRange, Some(field::MAX_FDU_LEN))
@@ -417,35 +355,13 @@ fn submissions_are_checked() {
     // hold one octet of data and the four of its entry.
     let mut s = Seg::new(tc_config()).unwrap();
     for n in [60, 55] {
-        step(
-            &mut s,
-            SegmenterInput::SubmitSdu {
-                map: 1,
-                sdu: &vec![7; n],
-            },
-        )
-        .unwrap();
+        s.submit_sdu(1, &vec![7; n]).unwrap();
     }
-    let r = step(
-        &mut s,
-        SegmenterInput::SubmitSdu {
-            map: 1,
-            sdu: &[7; 2],
-        },
-    );
+    let r = s.submit_sdu(1, &[7; 2]);
     assert_eq!(kind_of(&r), (ErrorKind::WouldBlock, None));
     assert_eq!(s.status().would_block.get(), 1);
     assert_eq!(s.status().queue.current(), 115);
-    assert!(
-        step(
-            &mut s,
-            SegmenterInput::SubmitSdu {
-                map: 1,
-                sdu: &[7; 1]
-            }
-        )
-        .is_ok()
-    );
+    assert!(s.submit_sdu(1, &[7; 1]).is_ok());
     assert_eq!(s.status().queue.high_water(), 116);
 }
 
@@ -467,32 +383,14 @@ fn a_usl_service_serves_its_own_content() {
     .unwrap();
     let wrong = (ErrorKind::InvalidField, Some(field::DATA_FIELD_CONTENT));
     let packet = spp(8, 0);
-    let r = run(&mut s, SegmenterInput::SubmitSdu { map: 1, sdu: &[1] });
+    let r = s.submit_sdu(1, &[1]);
     assert_eq!(kind_of(&r), wrong);
-    let r = run(
-        &mut s,
-        SegmenterInput::SubmitPacket {
-            map: 2,
-            packet: &packet,
-        },
-    );
+    let r = s.submit_packet(2, &packet);
     assert_eq!(kind_of(&r), wrong);
-    let r = run(
-        &mut s,
-        SegmenterInput::SubmitOctets {
-            map: 2,
-            octets: &[1],
-        },
-    );
+    let r = s.submit_octets(2, &[1], T0);
     assert_eq!(kind_of(&r), wrong);
     // Without segmentation an SDU longer than the TFDZ is refused.
-    let r = run(
-        &mut s,
-        SegmenterInput::SubmitSdu {
-            map: 2,
-            sdu: &[0; 12],
-        },
-    );
+    let r = s.submit_sdu(2, &[0; 12]);
     assert_eq!(
         kind_of(&r),
         (ErrorKind::OutOfRange, Some(field::MAX_FDU_LEN))
@@ -505,18 +403,10 @@ fn next_fdu_needs_the_whole_area_and_changes_nothing_without_it() {
     let mut s = Seg::new(tc_config()).unwrap();
     let mut short = [0_u8; 15];
     // Even with nothing queued, the area is checked.
-    let r = s.step(
-        SegmenterInput::NextFdu { handle: 1, qos: SC },
-        T0,
-        &mut short,
-    );
+    let r = s.next_fdu(1, SC, T0, &mut short);
     assert_eq!(kind_of(&r).0, ErrorKind::BufferTooSmall);
     submit_sdu(&mut s, 1, &[9; 20]).unwrap();
-    let r = s.step(
-        SegmenterInput::NextFdu { handle: 1, qos: SC },
-        T0,
-        &mut short,
-    );
+    let r = s.next_fdu(1, SC, T0, &mut short);
     assert_eq!(kind_of(&r).0, ErrorKind::BufferTooSmall);
     let (f, octets) = next(&mut s, SC, 0).unwrap().unwrap();
     assert_eq!((f.framing, octets.len()), (Framing::First, 16));
@@ -527,50 +417,21 @@ fn next_fdu_needs_the_whole_area_and_changes_nothing_without_it() {
     assert_eq!(octets[0], 0x41);
     let mut u = Seg::new(uslp_config()).unwrap();
     let mut uslp_short = [0_u8; 7];
-    let r = u.step(
-        SegmenterInput::NextFdu { handle: 1, qos: SC },
-        T0,
-        &mut uslp_short,
-    );
+    let r = u.next_fdu(1, SC, T0, &mut uslp_short);
     assert_eq!(kind_of(&r).0, ErrorKind::BufferTooSmall);
-    u.step(
-        SegmenterInput::SubmitSdu {
-            map: 2,
-            sdu: &[9; 10],
-        },
-        T0,
-        &mut [0_u8; 32],
-    )
-    .unwrap();
-    let r = u.step(
-        SegmenterInput::NextFdu { handle: 1, qos: SC },
-        T0,
-        &mut uslp_short,
-    );
+    u.submit_sdu(2, &[9; 10]).unwrap();
+    let r = u.next_fdu(1, SC, T0, &mut uslp_short);
     assert_eq!(kind_of(&r).0, ErrorKind::BufferTooSmall);
 }
 
 #[test]
 fn no_action_exceeds_the_bound() {
     // req: LNK-074, API-057
-    assert_eq!(MAP_SEGMENTER_MAX_ACTIONS, 1);
     let mut s = Seg::new(tc_config()).unwrap();
     let mut out = [0_u8; 64];
-    let mut most = 0;
-    let mut count = |a: Result<SegmenterActions, ccsds_core::Error>| {
-        most = most.max(a.unwrap().len());
-    };
-    count(s.step(
-        SegmenterInput::SubmitSdu {
-            map: 1,
-            sdu: &[1; 30],
-        },
-        T0,
-        &mut out,
-    ));
-    count(s.step(SegmenterInput::Timeout, T0, &mut out));
-    count(s.step(SegmenterInput::NextFdu { handle: 1, qos: SC }, T0, &mut out));
-    assert_eq!(most, MAP_SEGMENTER_MAX_ACTIONS);
+    s.submit_sdu(1, &[1; 30]).unwrap();
+    s.timeout(T0);
+    assert!(s.next_fdu(1, SC, T0, &mut out).unwrap().is_some());
     // Reconfigure discards the SDU in progress and the queue.
     let octets = s.reconfigure(tc_config()).unwrap();
     assert_eq!(octets, 15);
@@ -619,14 +480,8 @@ fn an_fdu_needs_a_vcf_count_of_its_qos() {
     )
     .unwrap();
     let mut s = Seg::new(cfg).unwrap();
-    let mut out = [0_u8; 64];
-    let mut put = |s: &mut Seg, p: &[u8]| {
-        s.step(
-            SegmenterInput::SubmitPacket { map: 1, packet: p },
-            T0,
-            &mut out,
-        )
-        .unwrap();
+    let put = |s: &mut Seg, p: &[u8]| {
+        s.submit_packet(1, p).unwrap();
     };
     put(&mut s, &spp(20, 1));
     put(&mut s, &[0xFD, 4, 2, 2]);
@@ -679,16 +534,7 @@ fn a_tc_vc_without_a_segment_header_has_one_implicit_map() {
         kind_of(&submit_sdu(&mut s, 1, &[1])),
         (ErrorKind::UnknownChannel, None)
     );
-    let mut out = [0_u8; 64];
-    s.step(
-        SegmenterInput::SubmitPacket {
-            map: 0,
-            packet: &spp(7, 2),
-        },
-        T0,
-        &mut out,
-    )
-    .unwrap();
+    s.submit_packet(0, &spp(7, 2)).unwrap();
     let (f, octets) = next(&mut s, SC, 0).unwrap().unwrap();
     assert_eq!((f.map, f.framing, octets.len()), (None, Framing::Whole, 8));
     let (_, octets) = next(&mut s, SC, 1).unwrap().unwrap();
@@ -704,40 +550,26 @@ fn a_tc_vc_without_a_segment_header_has_one_implicit_map() {
 fn a_released_timeout_is_harmless() {
     // req: API-053, LNK-012
     let mut s = Seg::new(uslp_config()).unwrap();
-    let mut out = [0_u8; 64];
     let map = 4;
     let at = |us| Instant::from_micros(us);
     assert_eq!(s.next_deadline(), None);
-    s.step(
-        SegmenterInput::SubmitOctets {
-            map,
-            octets: &[1, 2, 3],
-        },
-        at(100),
-        &mut out,
-    )
-    .unwrap();
+    s.submit_octets(map, &[1, 2, 3], at(100)).unwrap();
     assert_eq!(s.next_deadline(), Some(at(600)));
     // Early and repeated timeouts change nothing.
     for t in [0, 100, 599, 599] {
-        s.step(SegmenterInput::Timeout, at(t), &mut out).unwrap();
+        s.timeout(at(t));
         assert_eq!(s.next_deadline(), Some(at(600)));
     }
     // More octets join the entry and do not restart the TFDZ.
-    s.step(
-        SegmenterInput::SubmitOctets { map, octets: &[4] },
-        at(300),
-        &mut out,
-    )
-    .unwrap();
+    s.submit_octets(map, &[4], at(300)).unwrap();
     assert_eq!(s.next_deadline(), Some(at(600)));
     assert!(next(&mut s, SC, 599).unwrap().is_none());
-    s.step(SegmenterInput::Timeout, at(600), &mut out).unwrap();
+    s.timeout(at(600));
     assert_eq!(s.next_deadline(), None);
     let (f, octets) = next(&mut s, SC, 600).unwrap().unwrap();
     assert_eq!((f.framing, f.map), (Framing::Stream, Some(4)));
     assert_eq!(octets, [0x64, 1, 2, 3, 4]);
-    s.step(SegmenterInput::Timeout, at(900), &mut out).unwrap();
+    s.timeout(at(900));
     assert_eq!(s.next_deadline(), None);
 }
 
@@ -747,23 +579,14 @@ fn a_stream_that_waits_does_not_hold_the_sdus_behind_it_and_does_not_interrupt_o
     // 732.1 §4.2.5.3 leaves the order to the project; the maintainer accepted this one (OI-79,
     // 2026-11-05; LNK-041 in 04).
     let mut s = Seg::new(uslp_config()).unwrap();
-    let mut out = [0_u8; 64];
     let at = |us| Instant::from_micros(us);
-    s.step(
-        SegmenterInput::SubmitOctets {
-            map: 4,
-            octets: &[1, 2],
-        },
-        at(0),
-        &mut out,
-    )
-    .unwrap();
+    s.submit_octets(4, &[1, 2], at(0)).unwrap();
     submit_sdu(&mut s, 2, &[7; 14]).unwrap();
     // The SDU goes first although it came later: the stream TFDZ is not ready.
     let (f, _) = next(&mut s, SC, 1).unwrap().unwrap();
     assert_eq!((f.map, f.framing), (Some(2), Framing::First));
     // The deadline passes while the SDU is in progress; the SDU is not interrupted.
-    s.step(SegmenterInput::Timeout, at(500), &mut out).unwrap();
+    s.timeout(at(500));
     assert_eq!(s.next_deadline(), None);
     let (f, _) = next(&mut s, SC, 501).unwrap().unwrap();
     assert_eq!((f.map, f.framing), (Some(2), Framing::Last));
@@ -790,23 +613,21 @@ fn two_streams_report_the_earlier_deadline_and_octets_join_their_entry() {
     )
     .unwrap();
     let mut s = Seg::new(cfg).unwrap();
-    let mut out = [0_u8; 64];
     let at = |us| Instant::from_micros(us);
-    let put = |s: &mut Seg, out: &mut [u8], map: u8, octets: &[u8], us| {
-        s.step(SegmenterInput::SubmitOctets { map, octets }, at(us), out)
-            .unwrap();
+    let put = |s: &mut Seg, map: u8, octets: &[u8], us| {
+        s.submit_octets(map, octets, at(us)).unwrap();
     };
-    put(&mut s, &mut out, 1, &[1], 0);
-    put(&mut s, &mut out, 2, &[2], 50);
+    put(&mut s, 1, &[1], 0);
+    put(&mut s, 2, &[2], 50);
     // MAP 1 again, behind the entry of MAP 2 in the queue; the octets join MAP 1's entry.
-    put(&mut s, &mut out, 1, &[3], 60);
+    put(&mut s, 1, &[3], 60);
     assert_eq!(s.next_deadline(), Some(at(150)));
-    s.step(SegmenterInput::Timeout, at(150), &mut out).unwrap();
+    s.timeout(at(150));
     assert_eq!(s.next_deadline(), Some(at(300)));
     let (f, octets) = next(&mut s, SC, 150).unwrap().unwrap();
     assert_eq!((f.map, octets), (Some(2), vec![0x64, 2]));
     // Fill MAP 1's TFDZ (5 octets): full, so no deadline and ready.
-    put(&mut s, &mut out, 1, &[4, 5, 6, 7], 160);
+    put(&mut s, 1, &[4, 5, 6, 7], 160);
     assert_eq!(s.next_deadline(), None);
     let (f, octets) = next(&mut s, SC, 170).unwrap().unwrap();
     assert_eq!((f.map, octets), (Some(1), vec![0x64, 1, 3, 4, 5, 6]));
@@ -833,45 +654,19 @@ fn a_stream_entry_cannot_outgrow_its_length_or_the_queue() {
     let mut out = [0_u8; 8];
     let map = 1;
     let big = vec![0_u8; 65_535];
-    let r = s.step(
-        SegmenterInput::SubmitOctets {
-            map,
-            octets: &vec![0; 65_536],
-        },
-        T0,
-        &mut out,
-    );
+    let r = s.submit_octets(map, &vec![0; 65_536], T0);
     assert_eq!(
         kind_of(&r),
         (ErrorKind::OutOfRange, Some(field::MAX_SDU_LEN))
     );
-    s.step(
-        SegmenterInput::SubmitOctets { map, octets: &big },
-        T0,
-        &mut out,
-    )
-    .unwrap();
+    s.submit_octets(map, &big, T0).unwrap();
     // The entry cannot count one more octet: the stream is backed up.
-    let r = s.step(
-        SegmenterInput::SubmitOctets { map, octets: &[1] },
-        T0,
-        &mut out,
-    );
+    let r = s.submit_octets(map, &[1], T0);
     assert_eq!(kind_of(&r), (ErrorKind::WouldBlock, None));
     assert_eq!(s.status().would_block.get(), 1);
     // Taking a TFDZ makes room.
-    let a = s
-        .step(SegmenterInput::NextFdu { handle: 1, qos: SC }, T0, &mut out)
-        .unwrap();
-    assert_eq!(a.len(), 1);
-    assert!(
-        s.step(
-            SegmenterInput::SubmitOctets { map, octets: &[1] },
-            T0,
-            &mut out
-        )
-        .is_ok()
-    );
+    assert!(s.next_fdu(1, SC, T0, &mut out).unwrap().is_some());
+    assert!(s.submit_octets(map, &[1], T0).is_ok());
 }
 
 #[test]
@@ -925,21 +720,9 @@ fn only_the_pvns_of_the_two_packet_standards_are_packets() {
     let mut us = Seg::new(cfg).unwrap();
     for pvn in 1..=6_u8 {
         let packet = [pvn << 5, 0, 0, 0, 0, 0, 0, 0];
-        let r = run(
-            &mut tc,
-            SegmenterInput::SubmitPacket {
-                map: 1,
-                packet: &packet,
-            },
-        );
+        let r = tc.submit_packet(1, &packet);
         assert_eq!(kind_of(&r), refused, "TC, PVN {pvn}");
-        let r = run(
-            &mut us,
-            SegmenterInput::SubmitPacket {
-                map: 1,
-                packet: &packet,
-            },
-        );
+        let r = us.submit_packet(1, &packet);
         assert_eq!(kind_of(&r), refused, "USLP, PVN {pvn}");
     }
     assert_eq!(tc.status().submitted.get(), 0);
@@ -950,20 +733,14 @@ fn only_the_pvns_of_the_two_packet_standards_are_packets() {
     submit_packet(&mut tc, &spp(8, 1)).unwrap();
     submit_packet(&mut tc, &[0xE5, 0x03, 7]).unwrap();
     for packet in [spp(8, 1), vec![0xE5, 0x03, 7]] {
-        let r = run(
-            &mut us,
-            SegmenterInput::SubmitPacket {
-                map: 1,
-                packet: &packet,
-            },
-        );
+        let r = us.submit_packet(1, &packet);
         assert!(r.is_ok(), "{packet:?}");
     }
     assert_eq!(us.status().submitted.get(), 2);
 }
 
 fn submit_packet(s: &mut Seg, packet: &[u8]) -> Result<(), ccsds_core::Error> {
-    run(s, SegmenterInput::SubmitPacket { map: 1, packet })
+    s.submit_packet(1, packet)
 }
 
 #[test]
@@ -998,36 +775,12 @@ fn a_tc_vc_without_a_segment_header_is_limited_by_the_data_field_and_never_segme
     let mut s = TcSegmenter1017::new(cfg).unwrap();
     let mut out = [0_u8; 1017];
     // A VCA_SDU of the limit is one FDU; one octet more is refused, not divided.
-    s.step(
-        SegmenterInput::SubmitSdu {
-            map: 0,
-            sdu: &[3; 1017],
-        },
-        T0,
-        &mut out,
-    )
-    .unwrap();
-    let a = s
-        .step(SegmenterInput::NextFdu { handle: 1, qos: SC }, T0, &mut out)
-        .unwrap();
-    assert_eq!(a.len(), 1);
-    let Some(SegmenterOutput::Fdu(f)) = a.get(0) else {
-        panic!("{a:?}")
-    };
+    s.submit_sdu(0, &[3; 1017]).unwrap();
+    let f = s.next_fdu(1, SC, T0, &mut out).unwrap().unwrap();
     assert_eq!((f.map, f.framing), (None, Framing::Whole));
     assert_eq!(f.fdu.slice(&out).unwrap(), &[3; 1017][..]);
-    let a = s
-        .step(SegmenterInput::NextFdu { handle: 2, qos: SC }, T0, &mut out)
-        .unwrap();
-    assert_eq!(a.len(), 0);
-    let r = s.step(
-        SegmenterInput::SubmitSdu {
-            map: 0,
-            sdu: &[3; 1018],
-        },
-        T0,
-        &mut out,
-    );
+    assert!(s.next_fdu(2, SC, T0, &mut out).unwrap().is_none());
+    let r = s.submit_sdu(0, &[3; 1018]);
     assert_eq!(
         kind_of(&r),
         (ErrorKind::OutOfRange, Some(field::MAX_FDU_LEN))

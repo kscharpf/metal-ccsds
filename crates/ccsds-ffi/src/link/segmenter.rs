@@ -31,16 +31,15 @@ use metal_ccsds::link::segmenter::TcSegmenterParams;
 #[cfg(feature = "uslp")]
 use metal_ccsds::link::segmenter::UslpSegmenterParams;
 use metal_ccsds::link::segmenter::{
-    MAP_SEGMENTER_MAX_ACTIONS, MapEntry, MapSegmenter, MapSegmenterBuffers, MapSegmenterConfig,
-    MapSegmenterHead, SegmenterActions, SegmenterChannel, SegmenterInput, SegmenterOutput,
-    SegmenterService,
+    MapEntry, MapSegmenter, MapSegmenterBuffers, MapSegmenterConfig, MapSegmenterHead,
+    SegmentedFdu, SegmenterChannel, SegmenterService,
 };
 #[cfg(feature = "tc")]
 use metal_ccsds::tc::{MAX_FRAME_LEN as TC_MAX_FRAME_LEN, PhysicalChannelConfig as TcPhysical};
 #[cfg(feature = "uslp")]
 use metal_ccsds::uslp::{TransferFrameType, Upid, VcParams, VcfCountLen};
 
-use super::common::{ccsds_map_service, fill_actions, framing_code, listed, range, wrong_service};
+use super::common::{ccsds_map_service, framing_code, listed, range, wrong_service};
 use crate::abi::{self, Out, flag};
 use crate::capacities::{CCSDS_LINK_MAX_MAP_CHANNELS, CCSDS_LINK_PACKET_QUEUE_OCTETS};
 use crate::handle::{self, Storage};
@@ -59,7 +58,6 @@ const Q: usize = CCSDS_LINK_PACKET_QUEUE_OCTETS;
 /// The most actions one `ccsds_map_segmenter_step` returns (LNK-074): an FDU or the octets a
 /// reconfiguration discarded.
 pub const CCSDS_MAP_SEGMENTER_MAX_ACTIONS: usize = 1;
-const _: () = assert!(CCSDS_MAP_SEGMENTER_MAX_ACTIONS == MAP_SEGMENTER_MAX_ACTIONS);
 
 /// 64-bit words of one `ccsds_map_segmenter_t` (CABI-031): the handle slot and the engine at the
 /// build capacities; the build fails when it outgrows it.
@@ -378,33 +376,30 @@ fn sg_run(
     now: Instant,
     area: &mut crate::abi::UninitBuf<'_>,
 ) -> Result<ccsds_map_segmenter_actions_t> {
-    let input = match parse::<ccsds_map_segmenter_input>(input.kind)? {
+    let mut result = ccsds_map_segmenter_actions_t::default();
+    match parse::<ccsds_map_segmenter_input>(input.kind)? {
         ccsds_map_segmenter_input::CCSDS_MAP_SEGMENTER_INPUT_SUBMIT_PACKET => {
-            SegmenterInput::SubmitPacket {
-                map: input.map_id,
-                packet: data,
-            }
+            engine.submit_packet(input.map_id, data)?;
         }
         ccsds_map_segmenter_input::CCSDS_MAP_SEGMENTER_INPUT_SUBMIT_SDU => {
-            SegmenterInput::SubmitSdu {
-                map: input.map_id,
-                sdu: data,
-            }
+            engine.submit_sdu(input.map_id, data)?;
         }
         ccsds_map_segmenter_input::CCSDS_MAP_SEGMENTER_INPUT_SUBMIT_OCTETS => {
-            SegmenterInput::SubmitOctets {
-                map: input.map_id,
-                octets: data,
+            engine.submit_octets(input.map_id, data, now)?;
+        }
+        ccsds_map_segmenter_input::CCSDS_MAP_SEGMENTER_INPUT_NEXT_FDU => {
+            if let Some(f) = engine.next_fdu(input.handle, qos(input.qos)?, now, area)?
+                && let Some(slot) = result.items.first_mut()
+            {
+                result.count = 1;
+                *slot = sg_action(&f);
             }
         }
-        ccsds_map_segmenter_input::CCSDS_MAP_SEGMENTER_INPUT_NEXT_FDU => SegmenterInput::NextFdu {
-            handle: input.handle,
-            qos: qos(input.qos)?,
-        },
-        ccsds_map_segmenter_input::CCSDS_MAP_SEGMENTER_INPUT_TIMEOUT => SegmenterInput::Timeout,
+        ccsds_map_segmenter_input::CCSDS_MAP_SEGMENTER_INPUT_TIMEOUT => {
+            engine.timeout(now);
+        }
         ccsds_map_segmenter_input::CCSDS_MAP_SEGMENTER_INPUT_RECONFIGURE => {
             let octets = engine.reconfigure(sg_config(&input.config)?)?;
-            let mut result = ccsds_map_segmenter_actions_t::default();
             if octets > 0
                 && let Some(slot) = result.items.first_mut()
             {
@@ -415,33 +410,22 @@ fn sg_run(
                     ..ccsds_map_segmenter_action_t::default()
                 };
             }
-            return Ok(result);
         }
-    };
-    let list = engine.step(input, now, area)?;
-    Ok(sg_actions(&list))
+    }
+    Ok(result)
 }
 
-/// The C form of the actions of one step.
-fn sg_actions(list: &SegmenterActions) -> ccsds_map_segmenter_actions_t {
-    let mut result = ccsds_map_segmenter_actions_t::default();
-    result.count = fill_actions(list, &mut result.items, sg_action);
-    result
-}
-
-fn sg_action(output: &SegmenterOutput) -> ccsds_map_segmenter_action_t {
-    match output {
-        SegmenterOutput::Fdu(f) => ccsds_map_segmenter_action_t {
-            kind: CCSDS_MAP_SEGMENTER_ACTION_FDU,
-            handle: f.handle,
-            vc_id: f.vc.get(),
-            map_present: u8::from(f.map.is_some()),
-            map_id: f.map.unwrap_or(0),
-            qos: qos_code(f.qos),
-            framing: framing_code(f.framing),
-            fdu: range(f.fdu),
-            ..ccsds_map_segmenter_action_t::default()
-        },
+fn sg_action(f: &SegmentedFdu) -> ccsds_map_segmenter_action_t {
+    ccsds_map_segmenter_action_t {
+        kind: CCSDS_MAP_SEGMENTER_ACTION_FDU,
+        handle: f.handle,
+        vc_id: f.vc.get(),
+        map_present: u8::from(f.map.is_some()),
+        map_id: f.map.unwrap_or(0),
+        qos: qos_code(f.qos),
+        framing: framing_code(f.framing),
+        fdu: range(f.fdu),
+        ..ccsds_map_segmenter_action_t::default()
     }
 }
 

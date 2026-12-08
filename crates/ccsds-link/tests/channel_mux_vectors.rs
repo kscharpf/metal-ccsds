@@ -18,8 +18,8 @@ use ccsds_core::{Error, ErrorKind, field};
 use ccsds_link::common::Qos;
 use ccsds_link::mux::{
     AosChannel, AosVc, ChannelMux, ChannelMuxConfig, ChannelScope, Cop, FrameClass, Fsh,
-    MuxChannel, MuxInput, MuxOfferMeta, MuxOutput, MuxVcParams, Offer, TmChannel, TmOffer, TmVc,
-    UslpChannel, UslpOffer, UslpVc, VcConfig,
+    MuxChannel, MuxOfferMeta, MuxOutput, MuxVcParams, Offer, TmChannel, TmOffer, TmVc, UslpChannel,
+    UslpOffer, UslpVc, VcConfig,
 };
 use ccsds_link::policy::{MuxPolicy, Weight};
 use ccsds_link::protocol::{LinkProtocol, Route};
@@ -349,6 +349,10 @@ fn err_value(e: &Error) -> Value {
     Value::Object(v)
 }
 
+#[expect(
+    clippy::too_many_lines,
+    reason = "vector step dispatch across all mux operations"
+)]
 fn run_scenario(scenario: &ccsds_testkit::ResolvedScenario<'_>) -> Vec<String> {
     let cfg = config(scenario.config);
     let proto = cfg.channel().link_protocol();
@@ -357,86 +361,95 @@ fn run_scenario(scenario: &ccsds_testkit::ResolvedScenario<'_>) -> Vec<String> {
     let mut area = vec![0xEE_u8; F];
     for (i, step) in scenario.steps.iter().enumerate() {
         let (key, v) = step.input.iter().next().unwrap();
-        let field;
-        let data;
-        let mut early = None;
-        let got: Vec<Value> = if key == "reconfigure" {
-            cfg_json.clone_from(v["config"].as_object().unwrap());
-            match engine.reconfigure(config(&cfg_json)) {
-                Ok(0) => Vec::new(),
-                Ok(octets) => vec![json!({"notify": {"kind": "Discarded", "octets": octets}})],
-                Err(e) => vec![err_value(&e)],
-            }
-        } else {
-            let input = match key.as_str() {
-                "offer" => {
-                    field = hex::decode(v["field_hex"].as_str().unwrap()).unwrap();
-                    let vcid = small(&v["vc"]);
-                    let named = v.get("map").is_some() || v.get("qos").is_some();
-                    // TM and AOS have no default route: a `map` key is a route they refuse.
-                    let route = named.then(|| {
-                        let d = default_route(proto, &cfg_json, vcid);
-                        Route {
-                            map: v.get("map").map_or_else(
-                                || d.unwrap().map,
-                                |m| MapId::<4>::new(small(m)).unwrap(),
-                            ),
-                            qos: v.get("qos").map_or_else(
-                                || d.map_or(Qos::SequenceControlled, |d| d.qos),
-                                |q| qos(q.as_str().unwrap()),
-                            ),
-                        }
-                    });
-                    // A combination `Cop::new` refuses (732.1 Table 4-1) is the step's error.
-                    let cop = v.get("cop").and_then(|c| {
-                        Cop::new(
-                            num(&c["vcf_count"]),
-                            ccsds_core::BypassFlag::from_bit(num(&c["bypass"]) == 1),
-                            ccsds_core::ControlCommandFlag::from_bit(
-                                num(&c["protocol_control"]) == 1,
-                            ),
-                        )
-                        .map_err(|e| early = Some(e))
-                        .ok()
-                    });
-                    let pointer = v.get("fhp").map(|p| u16::try_from(num(p)).unwrap());
-                    let offer_meta = meta(proto, pointer, route, cop).unwrap_or_else(|e| {
-                        early = early.or(Some(e));
-                        MuxOfferMeta::Aos
-                    });
-                    MuxInput::Offer(Offer {
-                        vc: vcid,
-                        field: &field,
-                        meta: offer_meta,
-                    })
+        let got: Vec<Value> = match key.as_str() {
+            "reconfigure" => {
+                cfg_json.clone_from(v["config"].as_object().unwrap());
+                match engine.reconfigure(config(&cfg_json)) {
+                    Ok(0) => Vec::new(),
+                    Ok(octets) => vec![json!({"notify": {"kind": "Discarded", "octets": octets}})],
+                    Err(e) => vec![err_value(&e)],
                 }
-                "opportunity" => MuxInput::Opportunity,
-                "set_ocf" => MuxInput::SetOcf {
-                    scope: scope(v),
-                    ocf: hex::decode(v["ocf_hex"].as_str().unwrap())
-                        .unwrap()
-                        .try_into()
-                        .unwrap(),
-                },
-                "set_fsh" => {
-                    data = hex::decode(v["data_hex"].as_str().unwrap()).unwrap();
-                    MuxInput::SetFsh {
-                        scope: scope(v),
-                        data: &data,
+            }
+            "offer" => {
+                let field = hex::decode(v["field_hex"].as_str().unwrap()).unwrap();
+                let vcid = small(&v["vc"]);
+                let named = v.get("map").is_some() || v.get("qos").is_some();
+                // TM and AOS have no default route: a `map` key is a route they refuse.
+                let route = named.then(|| {
+                    let d = default_route(proto, &cfg_json, vcid);
+                    Route {
+                        map: v
+                            .get("map")
+                            .map_or_else(|| d.unwrap().map, |m| MapId::<4>::new(small(m)).unwrap()),
+                        qos: v.get("qos").map_or_else(
+                            || d.map_or(Qos::SequenceControlled, |d| d.qos),
+                            |q| qos(q.as_str().unwrap()),
+                        ),
                     }
+                });
+                let mut early = None;
+                // A combination `Cop::new` refuses (732.1 Table 4-1) is the step's error.
+                let cop = v.get("cop").and_then(|c| {
+                    Cop::new(
+                        num(&c["vcf_count"]),
+                        ccsds_core::BypassFlag::from_bit(num(&c["bypass"]) == 1),
+                        ccsds_core::ControlCommandFlag::from_bit(num(&c["protocol_control"]) == 1),
+                    )
+                    .map_err(|e| early = Some(e))
+                    .ok()
+                });
+                let pointer = v.get("fhp").map(|p| u16::try_from(num(p)).unwrap());
+                let offer_meta = meta(proto, pointer, route, cop).unwrap_or_else(|e| {
+                    early = early.or(Some(e));
+                    MuxOfferMeta::Aos
+                });
+                let res = early.map_or_else(
+                    || {
+                        engine.offer(Offer {
+                            vc: vcid,
+                            field: &field,
+                            meta: offer_meta,
+                        })
+                    },
+                    Err,
+                );
+                match res {
+                    Ok(()) => Vec::new(),
+                    Err(e) => vec![err_value(&e)],
                 }
-                "set_insert" => {
-                    data = hex::decode(v["data_hex"].as_str().unwrap()).unwrap();
-                    MuxInput::SetInsert(&data)
-                }
-                other => panic!("unknown input {other}"),
-            };
-            area.fill(0xEE);
-            let stepped = early.map_or_else(|| engine.step(input, area.as_mut_slice()), Err);
-            match stepped {
-                Ok(actions) => actions.iter().map(|o| output(o, &area)).collect(),
-                Err(e) => vec![err_value(&e)],
             }
+            "opportunity" => {
+                area.fill(0xEE);
+                match engine.opportunity(area.as_mut_slice()) {
+                    Ok(actions) => actions.iter().map(|o| output(o, &area)).collect(),
+                    Err(e) => vec![err_value(&e)],
+                }
+            }
+            "set_ocf" => {
+                let ocf = hex::decode(v["ocf_hex"].as_str().unwrap())
+                    .unwrap()
+                    .try_into()
+                    .unwrap();
+                match engine.set_ocf(scope(v), ocf) {
+                    Ok(()) => Vec::new(),
+                    Err(e) => vec![err_value(&e)],
+                }
+            }
+            "set_fsh" => {
+                let data = hex::decode(v["data_hex"].as_str().unwrap()).unwrap();
+                match engine.set_fsh(scope(v), &data) {
+                    Ok(()) => Vec::new(),
+                    Err(e) => vec![err_value(&e)],
+                }
+            }
+            "set_insert" => {
+                let data = hex::decode(v["data_hex"].as_str().unwrap()).unwrap();
+                match engine.set_insert(&data) {
+                    Ok(()) => Vec::new(),
+                    Err(e) => vec![err_value(&e)],
+                }
+            }
+            other => panic!("unknown input {other}"),
         };
         let want: Vec<Value> = step.expect.iter().cloned().map(Value::Object).collect();
         if got != want {

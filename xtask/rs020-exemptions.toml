@@ -101,10 +101,6 @@ reason = "relation: the VCF Count, whose range is set by the VC's VCF Count Leng
 # ccsds-link
 
 [[exemption]]
-item = "ccsds_link::bitstream::BitstreamInput::SubmitBits.bit_len"
-reason = "relation: how many bits of `bits` to take; its only bound is the slice (at most 8 times its length, and not 0), which the generator checks on submit (LNK-021)"
-
-[[exemption]]
 item = "ccsds_link::access::AccessField.pointer"
 reason = "output: the raw USLP Last Valid Octet Pointer (16-bit) when the generator serves USLP, or None for TM/AOS; built from a validated codec pointer and not taken back as input (LNK-001, LNK-020)"
 
@@ -207,15 +203,3 @@ reason = "output: raw 6-bit TC VCID decoded from a validated TC PlainFrame; widt
 [[exemption]]
 item = "ccsds_link::segmenter::SegmentedFdu.map"
 reason = "output: raw MAP ID (6-bit for TC, 4-bit for USLP) copied from the segmenter's validated MAP entry, or None for TC without a Segment Header; width depends on the active protocol variant (LNK-001, LNK-040)"
-
-[[exemption]]
-item = "ccsds_link::segmenter::SegmenterInput::SubmitOctets.map"
-reason = "relation: raw MAP ID (6-bit for TC, 4-bit for USLP) checked against the active protocol's maximum (OutOfRange) and the segmenter's validated MAP table (LNK-001, LNK-042)"
-
-[[exemption]]
-item = "ccsds_link::segmenter::SegmenterInput::SubmitPacket.map"
-reason = "relation: raw MAP ID (6-bit for TC, 4-bit for USLP) checked against the active protocol's maximum (OutOfRange) and the segmenter's validated MAP table (LNK-001, LNK-040)"
-
-[[exemption]]
-item = "ccsds_link::segmenter::SegmenterInput::SubmitSdu.map"
-reason = "relation: raw MAP ID (6-bit for TC, 4-bit for USLP) checked against the active protocol's maximum (OutOfRange) and the segmenter's validated MAP table (LNK-001, LNK-040)"

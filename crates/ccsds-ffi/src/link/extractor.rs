@@ -18,8 +18,8 @@
 
 use metal_ccsds::core::{Error, ErrorKind, Result, field};
 use metal_ccsds::link::extractor::{
-    EXTRACTOR_MAX_ACTIONS, ExtractionError, ExtractorActions, ExtractorInput, ExtractorOutput,
-    FieldIn, PacketExtractor, PacketExtractorBuffers, PacketExtractorConfig, PacketExtractorHead,
+    EXTRACTOR_MAX_ACTIONS, ExtractionError, ExtractorActions, ExtractorOutput, FieldIn,
+    PacketExtractor, PacketExtractorBuffers, PacketExtractorConfig, PacketExtractorHead,
 };
 use metal_ccsds::link::protocol::PacketProtocolConfig;
 
@@ -269,27 +269,30 @@ fn pe_run(
     data: &[u8],
     area: &mut crate::abi::UninitBuf<'_>,
 ) -> Result<ExtractorActions> {
-    let input = match parse::<ccsds_packet_extractor_input>(input.kind)? {
+    match parse::<ccsds_packet_extractor_input>(input.kind)? {
         ccsds_packet_extractor_input::CCSDS_PACKET_EXTRACTOR_INPUT_DATA_FIELD => {
             if data.len() > D {
                 return Err(Error::new(ErrorKind::CapacityExceeded).with_field(field::FIELD_LEN));
             }
-            ExtractorInput::DataField(FieldIn {
-                field: data,
-                header_pointer: flag(input.header_pointer_present)?.then_some(input.header_pointer),
-                gap: flag(input.gap)?,
-            })
+            engine.extract(
+                FieldIn {
+                    field: data,
+                    header_pointer: flag(input.header_pointer_present)?
+                        .then_some(input.header_pointer),
+                    gap: flag(input.gap)?,
+                },
+                area,
+            )
         }
         ccsds_packet_extractor_input::CCSDS_PACKET_EXTRACTOR_INPUT_RECONFIGURE => {
             let octets = engine.reconfigure(pe_config(&input.config)?)?;
-            return Ok(if octets > 0 {
+            Ok(if octets > 0 {
                 ExtractorActions::one(ExtractorOutput::Discarded { octets })
             } else {
                 ExtractorActions::new()
-            });
+            })
         }
-    };
-    engine.step(input, area)
+    }
 }
 
 fn pe_action(output: &ExtractorOutput) -> ccsds_packet_extractor_action_t {

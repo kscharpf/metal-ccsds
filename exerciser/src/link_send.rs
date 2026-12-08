@@ -12,19 +12,13 @@ use ccsds_aos::{
 use ccsds_core::ids::{MapId, SpacecraftId, VcId};
 use ccsds_core::security::SecurityLayout;
 use ccsds_core::{BypassFlag, ControlCommandFlag, ErrorKind};
-use ccsds_link::access::{
-    ACCESS_GENERATOR_MAX_ACTIONS, AccessChannel, AccessGenerator, AccessGeneratorConfig,
-    AccessInput, AccessOutput,
-};
-use ccsds_link::bitstream::{
-    BITSTREAM_GENERATOR_MAX_ACTIONS, BitstreamGenerator, BitstreamGeneratorConfig, BitstreamInput,
-    BitstreamOutput,
-};
+use ccsds_link::access::{AccessChannel, AccessGenerator, AccessGeneratorConfig};
+use ccsds_link::bitstream::{BitstreamGenerator, BitstreamGeneratorConfig};
 use ccsds_link::common::Qos;
 use ccsds_link::mux::{
     AosChannel, AosVc, CHANNEL_MUX_MAX_ACTIONS, ChannelMux, ChannelMuxConfig, ChannelScope, Cop,
-    FrameClass, Fsh, MAX_FSH_DATA, MuxChannel, MuxInput, MuxOfferMeta, MuxOutput, MuxVcParams,
-    Offer, TmChannel, TmOffer, TmVc, UslpChannel, UslpOffer, UslpVc, VcConfig,
+    FrameClass, Fsh, MAX_FSH_DATA, MuxChannel, MuxOfferMeta, MuxOutput, MuxVcParams, Offer,
+    TmChannel, TmOffer, TmVc, UslpChannel, UslpOffer, UslpVc, VcConfig,
 };
 use ccsds_link::policy::{MuxPolicy, Weight};
 use ccsds_link::protocol::{Route, UslpParams};
@@ -138,87 +132,43 @@ fn tm(t: &mut Tally, policy: MuxPolicy) {
         field: field.get(..len).unwrap_or_default(),
         meta: MuxOfferMeta::Tm(TmOffer { pointer }),
     };
-    let kinds = |mux: &mut ChannelMux<4, F>, input, out: &mut [u8; F]| {
-        mux.step(input, out).err().map(|e| e.kind())
-    };
     let fsh_new = [bb(5u8), 6];
     t.check(
-        kinds(
-            &mut mux,
-            MuxInput::Offer(offer(v1, 30, Some(FirstHeaderPointer::ZERO))),
-            &mut out,
-        )
-        .is_none(),
+        mux.offer(offer(v1, 30, Some(FirstHeaderPointer::ZERO)))
+            .is_ok(),
     );
     t.check(
-        kinds(
-            &mut mux,
-            MuxInput::Offer(offer(v1, 30, Some(FirstHeaderPointer::ZERO))),
-            &mut out,
-        ) == Some(ErrorKind::WouldBlock),
+        mux.offer(offer(v1, 30, Some(FirstHeaderPointer::ZERO)))
+            .err()
+            .map(|e| e.kind())
+            == Some(ErrorKind::WouldBlock),
     );
     t.check(
-        kinds(
-            &mut mux,
-            MuxInput::Offer(offer(v1, 3, Some(FirstHeaderPointer::ZERO))),
-            &mut out,
-        ) == Some(ErrorKind::LengthMismatch),
+        mux.offer(offer(v1, 3, Some(FirstHeaderPointer::ZERO)))
+            .err()
+            .map(|e| e.kind())
+            == Some(ErrorKind::LengthMismatch),
     );
     t.check(
-        kinds(
-            &mut mux,
-            MuxInput::Offer(offer(v6, 3, Some(FirstHeaderPointer::ZERO))),
-            &mut out,
-        ) == Some(ErrorKind::UnknownChannel),
+        mux.offer(offer(v6, 3, Some(FirstHeaderPointer::ZERO)))
+            .err()
+            .map(|e| e.kind())
+            == Some(ErrorKind::UnknownChannel),
     );
-    t.check(kinds(&mut mux, MuxInput::Offer(offer(v3, 36, None)), &mut out).is_none());
+    t.check(mux.offer(offer(v3, 36, None)).is_ok());
+    t.check(mux.set_ocf(ChannelScope::MasterChannel, [bb(1); 4]).is_ok());
     t.check(
-        kinds(
-            &mut mux,
-            MuxInput::SetOcf {
-                scope: ChannelScope::MasterChannel,
-                ocf: [bb(1); 4],
-            },
-            &mut out,
-        )
-        .is_none(),
+        mux.set_ocf(ChannelScope::VirtualChannel(v1.get()), [1; 4])
+            .is_err(),
     );
     t.check(
-        kinds(
-            &mut mux,
-            MuxInput::SetOcf {
-                scope: ChannelScope::VirtualChannel(v1.get()),
-                ocf: [1; 4],
-            },
-            &mut out,
-        )
-        .is_some(),
+        mux.set_fsh(ChannelScope::VirtualChannel(v1.get()), &fsh_new)
+            .is_ok(),
     );
-    t.check(
-        kinds(
-            &mut mux,
-            MuxInput::SetFsh {
-                scope: ChannelScope::VirtualChannel(v1.get()),
-                data: &fsh_new,
-            },
-            &mut out,
-        )
-        .is_none(),
-    );
-    t.check(
-        kinds(
-            &mut mux,
-            MuxInput::SetFsh {
-                scope: ChannelScope::MasterChannel,
-                data: &[1],
-            },
-            &mut out,
-        )
-        .is_some(),
-    );
-    t.check(kinds(&mut mux, MuxInput::SetInsert(&[1]), &mut out).is_some());
+    t.check(mux.set_fsh(ChannelScope::MasterChannel, &[1]).is_err());
+    t.check(mux.set_insert(&[1]).is_err());
     for _ in 0..3 {
-        let Ok(actions) = mux.step(MuxInput::Opportunity, &mut out) else {
+        let Ok(actions) = mux.opportunity(&mut out) else {
             t.check(false);
             continue;
         };
@@ -238,18 +188,13 @@ fn tm(t: &mut Tally, policy: MuxPolicy) {
     t.check(s.frames_out.get() == 3 && s.oid_frames.get() >= 1 && s.offers.get() == 2);
     t.check(s.refused.get() == 2 && s.would_block.get() == 1 && s.insert_repeated.get() == 0);
     t.check(s.slots.high_water() >= s.slots.current() && s.discarded_octets.get() == 0);
-    t.check(
-        mux.step(MuxInput::Offer(offer(v3, 36, None)), &mut out)
-            .is_ok_and(|a| a.is_empty()),
-    );
+    t.check(mux.offer(offer(v3, 36, None)).is_ok());
     t.check(mux.reconfigure(config) == Ok(36));
     t.check(CHANNEL_MUX_MAX_ACTIONS == 2);
 }
 
 fn kinds_short(mux: &mut ChannelMux<4, F>, short: &mut [u8; 4]) -> Option<ErrorKind> {
-    mux.step(MuxInput::Opportunity, short)
-        .err()
-        .map(|e| e.kind())
+    mux.opportunity(short).err().map(|e| e.kind())
 }
 
 /// An AOS mux with an Insert Zone, an FHEC, and the cycle, and its OID frames.
@@ -308,29 +253,17 @@ fn aos(t: &mut Tally) {
         field: data.get(..len).unwrap_or_default(),
         meta: MuxOfferMeta::Aos,
     };
-    t.check(mux.step(MuxInput::Offer(offer), &mut out).is_ok());
+    t.check(mux.offer(offer).is_ok());
+    t.check(mux.set_insert(&[bb(1), 2, 3]).is_ok());
+    t.check(mux.set_insert(&[1]).is_err());
     t.check(
-        mux.step(MuxInput::SetInsert(&[bb(1), 2, 3]), &mut out)
+        mux.set_ocf(ChannelScope::VirtualChannel(vc.get()), [bb(2); 4])
             .is_ok(),
     );
-    t.check(mux.step(MuxInput::SetInsert(&[1]), &mut out).is_err());
-    t.check(
-        mux.step(
-            MuxInput::SetOcf {
-                scope: ChannelScope::VirtualChannel(vc.get()),
-                ocf: [bb(2); 4],
-            },
-            &mut out,
-        )
-        .is_ok(),
-    );
     // The frame with a fresh IN_SDU, then an OID frame whose Insert Zone repeats.
+    t.check(mux.opportunity(&mut out).is_ok_and(|a| a.len() == 1));
     t.check(
-        mux.step(MuxInput::Opportunity, &mut out)
-            .is_ok_and(|a| a.len() == 1),
-    );
-    t.check(
-        mux.step(MuxInput::Opportunity, &mut out)
+        mux.opportunity(&mut out)
             .is_ok_and(|a| a.len() == 2 && a.get(1) == Some(&MuxOutput::InsertSduRepeated)),
     );
     t.check(mux.status().insert_repeated.get() == 1);
@@ -423,7 +356,7 @@ fn uslp(t: &mut Tally) {
     t.check(
         Cop::TypeAd { vcf_count: bb(4) }.vcf_count() == Some(4) && !Cop::TypeBd.protocol_control(),
     );
-    t.check(mux.step(MuxInput::Offer(offer), &mut out).is_ok());
+    t.check(mux.offer(offer).is_ok());
     let bad_map = MapId::<4>::new(bb(2)).map(|m| Route {
         map: m,
         qos: Qos::Expedited,
@@ -435,20 +368,9 @@ fn uslp(t: &mut Tally) {
         }),
         ..offer
     };
-    t.check(
-        mux.step(MuxInput::Offer(wrong), &mut out)
-            .err()
-            .map(|e| e.kind())
-            == Some(ErrorKind::UnknownChannel),
-    );
-    t.check(
-        mux.step(MuxInput::Opportunity, &mut out)
-            .is_ok_and(|a| a.len() == 1),
-    );
-    t.check(
-        mux.step(MuxInput::Opportunity, &mut out)
-            .is_ok_and(|a| a.len() == 1),
-    );
+    t.check(mux.offer(wrong).err().map(|e| e.kind()) == Some(ErrorKind::UnknownChannel));
+    t.check(mux.opportunity(&mut out).is_ok_and(|a| a.len() == 1));
+    t.check(mux.opportunity(&mut out).is_ok_and(|a| a.len() == 1));
     t.check(mux.status().oid_frames.get() == 1);
 }
 
@@ -476,11 +398,13 @@ fn access(t: &mut Tally) {
         if let Ok(mut g) = AccessGenerator::<32>::new(c) {
             t.check(g.config() == &c);
             let sdu = [bb(3u8); 8];
-            t.check(g.step(AccessInput::SubmitSdu(&sdu), &mut out).is_ok());
-            t.check(g.step(AccessInput::SubmitSdu(&sdu[..4]), &mut out).is_err());
-            t.check(g.step(AccessInput::Release, &mut out).is_ok_and(|a| {
-                matches!(a.get(0), Some(AccessOutput::DataField(f)) if f.pointer.is_none() && f.route.is_none())
-            }));
+            t.check(g.submit_sdu(&sdu).is_ok());
+            t.check(g.submit_sdu(&sdu[..4]).is_err());
+            t.check(
+                g.release(&mut out).is_ok_and(
+                    |f| matches!(f, Some(f) if f.pointer.is_none() && f.route.is_none()),
+                ),
+            );
             t.check(g.reconfigure(c).is_ok());
             t.check(g.status().sdus_in.get() == 1 && g.status().fields_out.get() == 1);
         } else {
@@ -515,21 +439,20 @@ fn access(t: &mut Tally) {
         return;
     };
     let sdu = [bb(6u8); 12];
-    t.check(g.step(AccessInput::SubmitSdu(&sdu), &mut out).is_ok());
-    t.check(g.step(AccessInput::Release, &mut out).is_ok_and(|a| {
-        matches!(a.get(0), Some(AccessOutput::DataField(f)) if f.pointer == Some(LastValidOctet::SduContinues.raw()) && f.route.is_some())
+    t.check(g.submit_sdu(&sdu).is_ok());
+    t.check(g.release(&mut out).is_ok_and(|f| {
+        matches!(f, Some(f) if f.pointer == Some(LastValidOctet::SduContinues.raw()) && f.route.is_some())
     }));
-    t.check(g.step(AccessInput::Release, &mut out).is_ok_and(
-        |a| matches!(a.get(0), Some(AccessOutput::DataField(f)) if f.pointer == Some(LastValidOctet::SduContinues.raw())),
+    t.check(g.release(&mut out).is_ok_and(
+        |f| matches!(f, Some(f) if f.pointer == Some(LastValidOctet::SduContinues.raw())),
     ));
-    t.check(g.step(AccessInput::Release, &mut out).is_ok_and(
-        |a| matches!(a.get(0), Some(AccessOutput::DataField(f)) if f.pointer == Some(LastValidOctet::from_raw(1).raw())),
+    t.check(g.release(&mut out).is_ok_and(
+        |f| matches!(f, Some(f) if f.pointer == Some(LastValidOctet::from_raw(1).raw())),
     ));
-    t.check(g.step(AccessInput::SubmitSdu(&[]), &mut out).is_err());
-    t.check(g.step(AccessInput::SubmitSdu(&sdu), &mut out).is_ok());
+    t.check(g.submit_sdu(&[]).is_err());
+    t.check(g.submit_sdu(&sdu).is_ok());
     t.check(g.reconfigure(c) == Ok(12));
     t.check(g.status().discarded_octets.get() == 12 && g.status().would_block.get() == 0);
-    t.check(ACCESS_GENERATOR_MAX_ACTIONS == 1);
 }
 
 /// The Bitstream generator.
@@ -547,59 +470,23 @@ fn bitstream(t: &mut Tally) {
     let mut g = BitstreamGenerator::<8>::new(config);
     let mut out = [0u8; 6];
     let bits = [bb(0xA0u8)];
+    t.check(g.submit_bits(&bits, bb(3)).is_ok());
+    t.check(g.submit_bits(&bits, bb(9)).is_err());
+    t.check(g.release(&mut out).is_ok_and(|f| f.pointer.to_raw() == 2));
     t.check(
-        g.step(
-            BitstreamInput::SubmitBits {
-                bits: &bits,
-                bit_len: bb(3),
-            },
-            &mut out,
-        )
-        .is_ok(),
+        g.release(&mut out)
+            .is_ok_and(|f| f.pointer.to_raw() == 0x3FFE),
     );
+    t.check(g.submit_bits(&[bb(1); 4], 32).is_ok());
     t.check(
-        g.step(
-            BitstreamInput::SubmitBits {
-                bits: &bits,
-                bit_len: bb(9),
-            },
-            &mut out,
-        )
-        .is_err(),
+        g.release(&mut out)
+            .is_ok_and(|f| f.pointer.to_raw() == 0x3FFF),
     );
-    t.check(g.step(BitstreamInput::Release, &mut out).is_ok_and(
-        |a| matches!(a.get(0), Some(BitstreamOutput::DataField(f)) if f.pointer.to_raw() == 2),
-    ));
-    t.check(g.step(BitstreamInput::Release, &mut out).is_ok_and(
-        |a| matches!(a.get(0), Some(BitstreamOutput::DataField(f)) if f.pointer.to_raw() == 0x3FFE),
-    ));
-    t.check(
-        g.step(
-            BitstreamInput::SubmitBits {
-                bits: &[bb(1); 4],
-                bit_len: 32,
-            },
-            &mut out,
-        )
-        .is_ok(),
-    );
-    t.check(g.step(BitstreamInput::Release, &mut out).is_ok_and(
-        |a| matches!(a.get(0), Some(BitstreamOutput::DataField(f)) if f.pointer.to_raw() == 0x3FFF),
-    ));
-    t.check(
-        g.step(
-            BitstreamInput::SubmitBits {
-                bits: &bits,
-                bit_len: 8,
-            },
-            &mut out,
-        )
-        .is_ok(),
-    );
+    t.check(g.submit_bits(&bits, 8).is_ok());
     t.check(g.reconfigure(config) == 1);
     let s = g.status();
     t.check(s.fields_out.get() == 3 && s.idle_fields.get() == 1 && s.refused.get() == 1);
-    t.check(g.config() == &config && BITSTREAM_GENERATOR_MAX_ACTIONS == 1);
+    t.check(g.config() == &config);
 }
 
 /// Runs the sending engines.

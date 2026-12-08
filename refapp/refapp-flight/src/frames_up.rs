@@ -39,11 +39,10 @@ use metal_ccsds::core::engine::OutRange;
 use metal_ccsds::core::ids::{FrameSeqNum, VcId};
 use metal_ccsds::core::{Error, ErrorKind, Result};
 use metal_ccsds::link::reassembler::{
-    FduIn, MapReassembler, MapReassemblerConfig, PacketRun, ReassemblerInput, ReassemblerOutput,
-    ReassemblyEvent,
+    FduIn, MapReassembler, MapReassemblerConfig, PacketRun, ReassemblerOutput, ReassemblyEvent,
 };
 use metal_ccsds::link::receiver::{
-    CallerDiscardReason, DiscardReason, FrameReceiver, PlainFrame, ReceiverInput, ReceiverOutput,
+    CallerDiscardReason, DiscardReason, FrameReceiver, PlainFrame, ReceiverOutput,
 };
 use metal_ccsds::tc::{Clcw, ClcwStatus, TcVcId};
 use refapp_scenario::generated::{self, cop1};
@@ -305,10 +304,7 @@ impl<P: UpProtocol> FrameUplink<P> {
             }
         };
         let mut area = [0_u8; FRAME_AREA];
-        match self
-            .receiver
-            .step(ReceiverInput::Frame(admitted.plain), &mut area)
-        {
+        match self.receiver.receive(admitted.plain, &mut area) {
             Ok(actions) => {
                 if !receiver_accepts(actions.iter(), out) {
                     return;
@@ -370,15 +366,11 @@ impl<P: UpProtocol> FrameUplink<P> {
     /// because it says the engine is out of step with the node, which the frame's own error
     /// does not. Otherwise the event carries the error of the frame.
     fn reject_frame(&mut self, fecf: bool, mut kind: ErrorKind, out: &mut dyn Output) {
-        let mut none = [0_u8; 0];
-        if fecf
-            && let Err(e) = self.receiver.step(
-                ReceiverInput::CallerDiscard(CallerDiscardReason::CrcMismatch),
-                &mut none,
-            )
-        {
-            kind = e.kind();
+        if fecf {
+            self.receiver
+                .caller_discard(CallerDiscardReason::CrcMismatch);
         }
+        let mut none = [0_u8; 0];
         match self.farm.step(Farm1Input::InvalidFrame, &mut none) {
             Ok((farm, _)) => self.farm = farm,
             Err(e) => kind = e.kind(),
@@ -403,13 +395,13 @@ impl<P: UpProtocol> FrameUplink<P> {
             return reject_packet(out, ErrorKind::InternalError);
         };
         let mut area = [0_u8; REASSEMBLY_AREA];
-        let input = ReassemblerInput::Fdu(FduIn {
+        let fdu = FduIn {
             vc: self.vc,
             map,
             gap,
             data,
-        });
-        let actions = match self.reassembler.step(input, &mut area) {
+        };
+        let actions = match self.reassembler.push(fdu, &mut area) {
             Ok(actions) => actions,
             Err(e) => return reject_packet(out, e.kind()),
         };

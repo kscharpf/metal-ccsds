@@ -14,12 +14,11 @@ use metal_ccsds::core::Result;
 use metal_ccsds::core::ids::VcId;
 use metal_ccsds::core::time::{Duration, Instant};
 use metal_ccsds::link::generator::{
-    GeneratorActions, GeneratorInput, GeneratorOutput, PACKET_GENERATOR_MAX_ACTIONS,
-    PacketGenerator, PacketGeneratorBuffers, PacketGeneratorConfig, PacketGeneratorHead,
+    DataField, PacketGenerator, PacketGeneratorBuffers, PacketGeneratorConfig, PacketGeneratorHead,
 };
 use metal_ccsds::link::protocol::PacketChannel;
 
-use super::common::{fill_actions, range};
+use super::common::range;
 use crate::abi::{self, Out};
 use crate::capacities::{CCSDS_LINK_MAX_FRAME_OCTETS, CCSDS_LINK_PACKET_QUEUE_OCTETS};
 use crate::handle::{self, Storage};
@@ -42,7 +41,6 @@ const Q: usize = CCSDS_LINK_PACKET_QUEUE_OCTETS;
 /// The most actions one `ccsds_packet_generator_step` returns (LNK-074): a data field or the
 /// octets a reconfiguration discarded.
 pub const CCSDS_PACKET_GENERATOR_MAX_ACTIONS: usize = 1;
-const _: () = assert!(CCSDS_PACKET_GENERATOR_MAX_ACTIONS == PACKET_GENERATOR_MAX_ACTIONS);
 
 /// 64-bit words of one `ccsds_packet_generator_t` (CABI-031): the tag and the engine at the build
 /// capacities; the build fails when it outgrows it.
@@ -250,19 +248,24 @@ fn pg_run(
     now: Instant,
     area: &mut crate::abi::UninitBuf<'_>,
 ) -> Result<ccsds_packet_generator_actions_t> {
-    let input = match parse::<ccsds_packet_generator_input>(input.kind)? {
+    let mut result = ccsds_packet_generator_actions_t::default();
+    match parse::<ccsds_packet_generator_input>(input.kind)? {
         ccsds_packet_generator_input::CCSDS_PACKET_GENERATOR_INPUT_SUBMIT_PACKET => {
-            GeneratorInput::SubmitPacket(data)
+            engine.submit_packet(data, now)?;
         }
         ccsds_packet_generator_input::CCSDS_PACKET_GENERATOR_INPUT_RELEASE => {
-            GeneratorInput::Release
+            if let Some(f) = engine.release(now, area)?
+                && let Some(slot) = result.items.first_mut()
+            {
+                result.count = 1;
+                *slot = pg_action(&f);
+            }
         }
         ccsds_packet_generator_input::CCSDS_PACKET_GENERATOR_INPUT_TIMEOUT => {
-            GeneratorInput::Timeout
+            engine.timeout(now);
         }
         ccsds_packet_generator_input::CCSDS_PACKET_GENERATOR_INPUT_RECONFIGURE => {
             let octets = engine.reconfigure(pg_config(&input.config)?)?;
-            let mut result = ccsds_packet_generator_actions_t::default();
             if octets > 0
                 && let Some(slot) = result.items.first_mut()
             {
@@ -273,35 +276,22 @@ fn pg_run(
                     ..ccsds_packet_generator_action_t::default()
                 };
             }
-            return Ok(result);
         }
-    };
-    let list = engine.step(input, now, area)?;
-    Ok(pg_actions(&list))
+    }
+    Ok(result)
 }
 
-/// The C form of the actions of one step (LNK-011).
-fn pg_actions(list: &GeneratorActions) -> ccsds_packet_generator_actions_t {
-    let mut result = ccsds_packet_generator_actions_t::default();
-    result.count = fill_actions(list, &mut result.items, pg_action);
-    result
-}
-
-fn pg_action(output: &GeneratorOutput) -> ccsds_packet_generator_action_t {
-    match output {
-        GeneratorOutput::DataField(f) => {
-            let route = RouteFields::from(f.route);
-            ccsds_packet_generator_action_t {
-                kind: CCSDS_PACKET_GENERATOR_ACTION_DATA_FIELD,
-                vc_id: f.vc,
-                field: range(f.field),
-                pointer: f.pointer,
-                route_present: route.present,
-                map_id: route.map_id,
-                qos: route.qos,
-                octets: 0,
-            }
-        }
+fn pg_action(f: &DataField) -> ccsds_packet_generator_action_t {
+    let route = RouteFields::from(f.route);
+    ccsds_packet_generator_action_t {
+        kind: CCSDS_PACKET_GENERATOR_ACTION_DATA_FIELD,
+        vc_id: f.vc,
+        field: range(f.field),
+        pointer: f.pointer,
+        route_present: route.present,
+        map_id: route.map_id,
+        qos: route.qos,
+        octets: 0,
     }
 }
 

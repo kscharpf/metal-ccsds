@@ -7,7 +7,6 @@
     clippy::indexing_slicing,
     clippy::cast_possible_truncation,
     clippy::as_conversions,
-    unused_must_use,
     reason = "tests fail loudly by design"
 )]
 
@@ -20,8 +19,8 @@ use ccsds_core::{ErrorKind, PhysicalChannel};
 use ccsds_link::receiver::{
     AosChannel, AosContent, AosVc, CallerDiscardReason, ChannelScope, CopInEffect, DeliveryService,
     DiscardReason, FRAME_RECEIVER_MAX_ACTIONS, FrameReceiver, FrameReceiverConfig, MapSet,
-    PlainFrame, ReceiverChannel, ReceiverInput, ReceiverOutput, ReceiverVcParams, TcChannel, TcVc,
-    TmChannel, TmContent, TmVc, UslpChannel, UslpVc, VcEntry, VcService,
+    PlainFrame, ReceiverChannel, ReceiverOutput, ReceiverVcParams, TcChannel, TcVc, TmChannel,
+    TmContent, TmVc, UslpChannel, UslpVc, VcEntry, VcService,
 };
 use ccsds_tc::PhysicalChannelConfig as TcPhysicalChannelConfig;
 use ccsds_tm::{
@@ -322,8 +321,8 @@ fn tc() -> Rx {
 type Out = Vec<ReceiverOutput>;
 
 /// The `Plain` frame of `octets` for `rx`: the codec decodes it first (RS-023).
-fn plain_of<'a, const V: usize>(rx: &FrameReceiver<V>, octets: &'a [u8]) -> ReceiverInput<'a> {
-    ReceiverInput::Frame(support::plain(rx.config(), octets).unwrap())
+fn plain_of<'a, const V: usize>(rx: &FrameReceiver<V>, octets: &'a [u8]) -> PlainFrame<'a> {
+    support::plain(rx.config(), octets).unwrap()
 }
 
 fn feed<const V: usize>(rx: &mut FrameReceiver<V>, frame: &[u8]) -> Out {
@@ -337,7 +336,7 @@ fn try_feed<const V: usize>(
 ) -> Result<Out, ccsds_core::Error> {
     let mut area = vec![0u8; rx.config().area_len()];
     let plain = support::plain(rx.config(), frame)?;
-    rx.step(ReceiverInput::Frame(plain), area.as_mut_slice())
+    rx.receive(plain, area.as_mut_slice())
         .map(|a| a.iter().copied().collect())
 }
 
@@ -450,28 +449,10 @@ fn the_worst_case_of_each_protocol_returns_exactly_the_bound() {
 fn the_other_inputs_return_at_most_one_action() {
     // req: LNK-074, LNK-053, LNK-080, LNK-003
     let mut rx = tm();
-    let mut area = vec![0u8; rx.config().area_len()];
-    let loss = rx
-        .step(ReceiverInput::FrameLoss, area.as_mut_slice())
-        .unwrap();
-    assert_eq!(
-        (loss.len(), loss.get(0)),
-        (1, Some(&ReceiverOutput::LossFlag))
-    );
-    let discard = rx
-        .step(
-            ReceiverInput::CallerDiscard(CallerDiscardReason::Security),
-            area.as_mut_slice(),
-        )
-        .unwrap();
-    assert_eq!(
-        discard.get(0),
-        Some(&ReceiverOutput::FrameDiscarded {
-            reason: DiscardReason::Security,
-            vc: None,
-            map: None
-        })
-    );
+    rx.frame_loss();
+    assert_eq!(rx.status().frame_loss.get(), 1);
+    rx.caller_discard(CallerDiscardReason::Security);
+    assert_eq!(rx.status().security.get(), 1);
     let config = *rx.config();
     rx.reconfigure(config).unwrap();
 }
@@ -487,7 +468,7 @@ fn an_area_shorter_than_the_bound_fails_before_any_change() {
     let frame = uslp_frame(1, 0, false, false, Some((1, 4)), None);
     let e = {
         let input = plain_of(&rx, &frame);
-        rx.step(input, area.as_mut_slice())
+        rx.receive(input, area.as_mut_slice())
     }
     .unwrap_err();
     assert_eq!(e.kind(), ErrorKind::BufferTooSmall);
@@ -498,8 +479,8 @@ fn an_area_shorter_than_the_bound_fails_before_any_change() {
     let input = || plain_of(&rx, &frame);
     let (a, b) = (input(), input());
     assert_eq!(
-        rx.step(a, area.as_mut_slice()).unwrap(),
-        twin.step(b, area.as_mut_slice()).unwrap()
+        rx.receive(a, area.as_mut_slice()).unwrap(),
+        twin.receive(b, area.as_mut_slice()).unwrap()
     );
 }
 
@@ -511,7 +492,7 @@ fn a_protocol_control_frame_is_copied_once_with_its_insert_zone_inside() {
     let frame = uslp_frame(1, 0, true, true, Some((1, 4)), None);
     let out = {
         let input = plain_of(&rx, &frame);
-        rx.step(input, area.as_mut_slice())
+        rx.receive(input, area.as_mut_slice())
     }
     .unwrap();
     assert_eq!(out.len(), 2);
@@ -625,7 +606,7 @@ fn the_valid_bits_of_a_bpdu_are_delivered_and_the_idle_bits_dropped() {
         let frame = aos_frame(3, 0, None, false, None, &pointer);
         let out = {
             let input = plain_of(&rx, &frame);
-            rx.step(input, area.as_mut_slice())
+            rx.receive(input, area.as_mut_slice())
         }
         .unwrap();
         let Some(ReceiverOutput::DataField {
@@ -656,7 +637,7 @@ fn the_valid_bits_of_a_bpdu_are_delivered_and_the_idle_bits_dropped() {
         rx.reconfigure(config).unwrap();
         let out = {
             let input = plain_of(&rx, &frame);
-            rx.step(input, area.as_mut_slice())
+            rx.receive(input, area.as_mut_slice())
         }
         .unwrap();
         let Some(ReceiverOutput::DataField {
@@ -711,9 +692,7 @@ fn frame_loss_changes_no_count() {
     // req: LNK-053; OI-68, OI-78
     let mut rx = aos();
     feed(&mut rx, &aos_frame(2, 7, None, false, None, &[]));
-    let mut area = vec![0u8; rx.config().area_len()];
-    rx.step(ReceiverInput::FrameLoss, area.as_mut_slice())
-        .unwrap();
+    rx.frame_loss();
     let out = feed(&mut rx, &aos_frame(2, 8, None, false, None, &[]));
     assert!(matches!(
         out.last(),
@@ -729,49 +708,30 @@ fn a_raw_frame_gives_its_insert_zone_at_the_fixed_offset() {
     // req: LNK-079; OI-78
     let raw = |rx: &mut Rx, f: &[u8]| {
         let mut area = vec![0u8; rx.config().area_len()];
-        let out = rx.step(ReceiverInput::RawFrame(f), area.as_mut_slice())?;
-        Ok::<_, ccsds_core::Error>((out, area))
+        let sdu = rx.raw_frame(f, area.as_mut_slice())?;
+        Ok::<_, ccsds_core::Error>((sdu, area))
     };
     // AOS: the replay flag of a header the caller rejected is not passed on.
     let mut rx = Rx::new(aos_config(false).with_raw_frames(true).unwrap());
-    let (out, area) = raw(&mut rx, &aos_frame(1, 0, None, true, None, &[])).unwrap();
-    let Some(ReceiverOutput::InsertSdu { sdu, replay }) = out.get(0) else {
-        panic!()
-    };
-    assert_eq!(
-        (sdu.slice(&area).unwrap(), *replay),
-        (&[0xA1, 0xA2][..], None)
-    );
+    let (sdu, area) = raw(&mut rx, &aos_frame(1, 0, None, true, None, &[])).unwrap();
+    assert_eq!(sdu.slice(&area).unwrap(), &[0xA1, 0xA2][..]);
     assert_eq!(rx.status().raw_frames_in.get(), 1);
     // ... after the FHEC when the channel has one.
     let mut rx = Rx::new(aos_config(true).with_raw_frames(true).unwrap());
     let mut frame = aos_frame(1, 0, None, false, None, &[]);
     frame.splice(6..6, [0xEE, 0xEE]);
     frame.truncate(LEN);
-    let (out, area) = raw(&mut rx, &frame).unwrap();
-    let Some(ReceiverOutput::InsertSdu { sdu, .. }) = out.get(0) else {
-        panic!()
-    };
+    let (sdu, area) = raw(&mut rx, &frame).unwrap();
     assert_eq!(sdu.slice(&area).unwrap(), &[0xA1, 0xA2]);
     // USLP: the Insert Zone follows a header of 7 octets; a frame that has a VCF Count is
     // refused, because its offset would follow a field of the rejected header (OI-78).
     let mut rx = Rx::new(uslp_config().with_raw_frames(true).unwrap());
     let frame = uslp_frame(1, 0, false, false, None, None);
     let mut area = vec![0u8; rx.config().area_len()];
-    let out = rx
-        .step(ReceiverInput::RawFrame(&frame), area.as_mut_slice())
-        .unwrap();
-    let Some(ReceiverOutput::InsertSdu { sdu, replay }) = out.get(0) else {
-        panic!()
-    };
-    assert_eq!(
-        (sdu.slice(&area).unwrap(), *replay),
-        (&[0xB1, 0xB2][..], None)
-    );
+    let sdu = rx.raw_frame(&frame, area.as_mut_slice()).unwrap();
+    assert_eq!(sdu.slice(&area).unwrap(), &[0xB1, 0xB2][..]);
     let counted = uslp_frame(1, 0, false, false, Some((3, 5)), None);
-    let e = rx
-        .step(ReceiverInput::RawFrame(&counted), area.as_mut_slice())
-        .unwrap_err();
+    let e = rx.raw_frame(&counted, area.as_mut_slice()).unwrap_err();
     assert_eq!(
         (e.kind(), e.field()),
         (ErrorKind::InvalidField, Some(field::VCF_COUNT_LEN))
@@ -785,26 +745,20 @@ fn a_raw_frame_is_refused_when_the_option_is_off_or_the_length_is_wrong() {
     let mut area = vec![0u8; LEN];
     let mut rx = aos();
     let frame = aos_frame(1, 0, None, false, None, &[]);
-    let e = rx
-        .step(ReceiverInput::RawFrame(&frame), area.as_mut_slice())
-        .unwrap_err();
+    let e = rx.raw_frame(&frame, area.as_mut_slice()).unwrap_err();
     assert_eq!(
         (e.kind(), e.field()),
         (ErrorKind::InvalidConfig, Some(field::RAW_FRAMES))
     );
     let mut rx = Rx::new(aos_config(false).with_raw_frames(true).unwrap());
-    let e = rx
-        .step(ReceiverInput::RawFrame(&frame[1..]), area.as_mut_slice())
-        .unwrap_err();
+    let e = rx.raw_frame(&frame[1..], area.as_mut_slice()).unwrap_err();
     assert_eq!(
         (e.kind(), e.field()),
         (ErrorKind::LengthMismatch, Some(field::FRAME_LEN))
     );
     // TM and TC have no Insert Zone: the option stays off.
     let mut rx = tm();
-    let e = rx
-        .step(ReceiverInput::RawFrame(&frame), area.as_mut_slice())
-        .unwrap_err();
+    let e = rx.raw_frame(&frame, area.as_mut_slice()).unwrap_err();
     assert_eq!(e.field(), Some(field::RAW_FRAMES));
     assert_eq!(rx.status().refused.get(), 1);
 }
@@ -852,7 +806,7 @@ fn tc_frames_vary_in_length_up_to_the_maximum() {
         let frame = tc_frame_of(1, len, bypass, control);
         let out = {
             let input = plain_of(&rx, &frame);
-            rx.step(input, area.as_mut_slice())
+            rx.receive(input, area.as_mut_slice())
         }
         .unwrap();
         let Some(ReceiverOutput::TcFrame { frame: r, .. }) = out.get(0) else {
@@ -928,9 +882,7 @@ fn a_truncated_uslp_frame_is_not_served() {
         // The codec decodes it on a VC with a truncated frame length of its own.
         let plain = PlainFrame::Uslp(truncated_uslp(&frame).unwrap());
         let mut area = vec![0u8; rx.config().area_len()];
-        let e = rx
-            .step(ReceiverInput::Frame(plain), area.as_mut_slice())
-            .unwrap_err();
+        let e = rx.receive(plain, area.as_mut_slice()).unwrap_err();
         assert_eq!(
             (e.kind(), e.field()),
             (
@@ -940,8 +892,8 @@ fn a_truncated_uslp_frame_is_not_served() {
         );
         // The refusal changed nothing but its counter: a twin that refused another input is
         // equal (API-058).
-        let again = ReceiverInput::Frame(PlainFrame::Uslp(truncated_uslp(&frame).unwrap()));
-        assert!(twin.step(again, &mut []).is_err());
+        let again = PlainFrame::Uslp(truncated_uslp(&frame).unwrap());
+        assert!(twin.receive(again, &mut []).is_err());
         assert_eq!(twin, rx);
     }
 }
@@ -1117,7 +1069,7 @@ fn a_tc_frame_is_delivered_whole() {
     let mut area = vec![0u8; LEN];
     let out = {
         let input = plain_of(&rx, &frame);
-        rx.step(input, area.as_mut_slice())
+        rx.receive(input, area.as_mut_slice())
     }
     .unwrap();
     let Some(ReceiverOutput::TcFrame { vc: v, frame: r }) = out.get(0) else {
@@ -1171,14 +1123,12 @@ fn counters_count_and_persist_across_a_reconfiguration() {
     feed(&mut rx, &tm_frame(0, 0, 0, 0, false, &[], None));
     feed(&mut rx, &tm_frame(4, 1, 0, 0, false, &[], None));
     feed(&mut rx, &tm_frame(5, 2, 0, 0, true, &[1, 9], Some(CLCW)));
-    let mut area = vec![0u8; rx.config().area_len()];
     for reason in [
         CallerDiscardReason::CrcMismatch,
         CallerDiscardReason::HeaderUncorrectable,
         CallerDiscardReason::Security,
     ] {
-        rx.step(ReceiverInput::CallerDiscard(reason), area.as_mut_slice())
-            .unwrap();
+        rx.caller_discard(reason);
     }
     let s = *rx.status();
     assert_eq!(
@@ -1403,7 +1353,7 @@ fn check_out<const V: usize>(rx: &mut FrameReceiver<V>, frame: &[u8]) -> Result<
     };
     let before = rx.clone();
     let mut area = vec![0u8; rx.config().area_len()];
-    match rx.step(ReceiverInput::Frame(plain), area.as_mut_slice()) {
+    match rx.receive(plain, area.as_mut_slice()) {
         Ok(actions) => {
             prop_assert!(actions.len() <= FRAME_RECEIVER_MAX_ACTIONS);
             for o in actions.iter() {
@@ -1430,8 +1380,8 @@ fn check_out<const V: usize>(rx: &mut FrameReceiver<V>, frame: &[u8]) -> Result<
             // The refusal leaves the engine as it was but for its counter: a twin that
             // refused the frame for an output area of no octet equals it (API-058).
             let mut twin = before;
-            let again = ReceiverInput::Frame(support::plain(twin.config(), frame).unwrap());
-            prop_assert!(twin.step(again, &mut []).is_err());
+            let again = support::plain(twin.config(), frame).unwrap();
+            prop_assert!(twin.receive(again, &mut []).is_err());
             prop_assert!(twin == *rx);
         }
     }
@@ -1623,10 +1573,7 @@ fn sdls_verified_tm_frame_recovers_data_field() {
     let mut rx = FrameReceiver::new(cfg);
     let mut out = vec![0_u8; 128];
     let actions = rx
-        .step(
-            ReceiverInput::Frame(PlainFrame::Tm(plain)),
-            out.as_mut_slice(),
-        )
+        .receive(PlainFrame::Tm(plain), out.as_mut_slice())
         .unwrap();
     let delivered = actions
         .iter()
@@ -1703,10 +1650,7 @@ fn sdls_verified_aos_frame_recovers_data_field() {
     let mut rx = FrameReceiver::new(cfg);
     let mut out = vec![0_u8; 128];
     let actions = rx
-        .step(
-            ReceiverInput::Frame(PlainFrame::Aos(plain)),
-            out.as_mut_slice(),
-        )
+        .receive(PlainFrame::Aos(plain), out.as_mut_slice())
         .unwrap();
     let insert = actions
         .iter()
@@ -1820,10 +1764,7 @@ fn sdls_verified_uslp_frame_recovers_data_field() {
     let mut rx = FrameReceiver::new(cfg);
     let mut out = vec![0_u8; 128];
     let actions = rx
-        .step(
-            ReceiverInput::Frame(PlainFrame::Uslp(plain)),
-            out.as_mut_slice(),
-        )
+        .receive(PlainFrame::Uslp(plain), out.as_mut_slice())
         .unwrap();
     let delivered = actions
         .iter()
@@ -1902,11 +1843,8 @@ fn aos_fhec_corrected_header_drives_routing_and_counting() {
         assert_eq!(decoded.vc_id(), vc1);
         let plain = decoded.into_plain(NoSecurity).unwrap();
         let mut area = vec![0_u8; rx.config().area_len()];
-        rx.step(
-            ReceiverInput::Frame(PlainFrame::Aos(plain)),
-            area.as_mut_slice(),
-        )
-        .unwrap()
+        rx.receive(PlainFrame::Aos(plain), area.as_mut_slice())
+            .unwrap()
     };
 
     let delivered_vc1 = |out: &ccsds_core::engine::Actions<

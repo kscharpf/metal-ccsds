@@ -12,8 +12,7 @@ mod common;
 
 use ccsds_link::common::ValidPvns;
 use ccsds_link::extractor::{
-    ExtractionError, ExtractorInput, ExtractorOutput, FieldIn, PacketExtractor,
-    PacketExtractorConfig, PacketRun,
+    ExtractionError, ExtractorOutput, FieldIn, PacketExtractor, PacketExtractorConfig, PacketRun,
 };
 use ccsds_testkit::{ScenarioFile, VectorFile, hex};
 use common::{num, packet_protocol_config, pvns};
@@ -108,12 +107,12 @@ fn run_scenario(scenario: &ccsds_testkit::ResolvedScenario<'_>) -> Option<String
         let got: Vec<Value> = match key.as_str() {
             "data_field" => {
                 data = hex::decode(v["data_hex"].as_str().unwrap()).unwrap();
-                let input = ExtractorInput::DataField(FieldIn {
+                let field_in = FieldIn {
                     field: &data,
                     header_pointer: v.get("fhp").map(|f| u16::try_from(num(f)).unwrap()),
                     gap: v["gap"].as_bool().unwrap(),
-                });
-                match engine.step(input, area.as_mut_slice()) {
+                };
+                match engine.extract(field_in, area.as_mut_slice()) {
                     Ok(actions) => actions.iter().flat_map(|o| outputs(o, &area)).collect(),
                     Err(e) => {
                         let mut v = Map::new();

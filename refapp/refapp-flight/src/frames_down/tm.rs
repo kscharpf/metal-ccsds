@@ -9,8 +9,8 @@ use metal_ccsds::core::crc::write_fecf;
 use metal_ccsds::core::ids::{SpacecraftId, VcId};
 use metal_ccsds::core::{Error, ErrorKind, Result};
 use metal_ccsds::link::mux::{
-    ChannelMux, ChannelMuxConfig, ChannelScope, MuxChannel, MuxInput, MuxOfferMeta, MuxVcParams,
-    TmChannel, TmOffer, TmVc, VcConfig,
+    ChannelMux, ChannelMuxConfig, ChannelScope, MuxChannel, MuxOfferMeta, MuxVcParams, TmChannel,
+    TmOffer, TmVc, VcConfig,
 };
 use metal_ccsds::link::policy::MuxPolicy;
 use metal_ccsds::link::protocol::PacketChannel;
@@ -20,7 +20,7 @@ use metal_ccsds::tm::{
 };
 use refapp_scenario::generated::{SPACECRAFT_ID, tm};
 
-use super::{DownProtocol, Mux, mux_priority, none};
+use super::{DownProtocol, Mux, mux_priority};
 
 /// Marker for the TM downlink protocol.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -87,13 +87,7 @@ impl DownProtocol for Tm {
 
     /// The one OCF source of the master channel (§4.4.1).
     fn set_ocf(mux: &mut Mux, ocf: [u8; 4]) -> Result<()> {
-        none(mux.step(
-            MuxInput::SetOcf {
-                scope: ChannelScope::MasterChannel,
-                ocf,
-            },
-            &mut [],
-        )?)
+        mux.set_ocf(ChannelScope::MasterChannel, ocf)
     }
 
     /// The FECF, the only field the mux leaves to the caller on TM (LNK-035).

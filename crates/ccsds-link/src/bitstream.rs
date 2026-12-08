@@ -6,21 +6,16 @@
 //! a `B_PDU` that is not full is completed with the idle pattern (732.0 §4.1.4.3.3.2–4,
 //! §4.1.4.3.4, §4.2.3.2). It holds no output queue of fields (API-059).
 //!
-//! **Bounds (LNK-074, LNK-075, API-062).** Every input returns at most one action
-//! ([`BITSTREAM_GENERATOR_MAX_ACTIONS`]). `Release` writes the data field of the VC to the
-//! output area and fails with `BufferTooSmall` when the area is shorter. The other inputs write
+//! **Bounds (LNK-074, LNK-075, API-062).** `release` writes the data field of the VC to the
+//! output area and fails with `BufferTooSmall` when the area is shorter. `submit_bits` writes
 //! nothing.
 
 use ccsds_aos::{BitstreamPointer, ValidBitCount};
-use ccsds_core::engine::{Actions, OutRange};
+use ccsds_core::engine::OutRange;
 use ccsds_core::ids::VcId;
 use ccsds_core::{Error, ErrorKind, OutputBuffer, Result, field};
 
 use crate::common::{Counter, Occupancy};
-
-/// The most actions one input of the `BitstreamGenerator` returns: `Release` returns at most one
-/// `DataField` (LNK-074, docs/04-engines.md §4).
-pub const BITSTREAM_GENERATOR_MAX_ACTIONS: usize = 1;
 
 /// The octets of the AOS `B_PDU` header (732.0 §4.1.4.3.1).
 const HEADER_LEN: usize = ccsds_aos::bpdu::BPDU_HEADER_LEN;
@@ -80,20 +75,6 @@ impl BitstreamGeneratorConfig {
     }
 }
 
-/// An input of the `BitstreamGenerator` (docs/04-engines.md §4).
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum BitstreamInput<'a> {
-    /// Bits for the stream (LNK-021).
-    SubmitBits {
-        /// The bits, most significant first and left-aligned.
-        bits: &'a [u8],
-        /// How many bits of `bits` to take; those after them in the last octet are ignored.
-        bit_len: usize,
-    },
-    /// Give out the next `B_PDU` (LNK-021).
-    Release,
-}
-
 /// A `B_PDU` the generator gives out, for the multiplexer's `Offer` (LNK-076, API-054).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct BitstreamField {
@@ -101,16 +82,6 @@ pub struct BitstreamField {
     pub field: OutRange,
     pub pointer: BitstreamPointer,
 }
-
-/// An action of the `BitstreamGenerator` (API-057).
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum BitstreamOutput {
-    /// A `B_PDU`, in the output area (LNK-021).
-    DataField(BitstreamField),
-}
-
-/// The actions of one input of the `BitstreamGenerator` (LNK-074).
-pub type BitstreamActions = Actions<BitstreamOutput, BITSTREAM_GENERATOR_MAX_ACTIONS>;
 
 /// The read-only status of a `BitstreamGenerator`, for housekeeping telemetry (API-056, LNK-002).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -201,25 +172,6 @@ impl BitstreamGeneratorHead {
             bits: 0,
             status: BitstreamStatus::ZERO,
         }
-    }
-
-    fn step<B: OutputBuffer + ?Sized>(
-        &mut self,
-        queue: &mut [u8],
-        input: BitstreamInput<'_>,
-        out: &mut B,
-    ) -> Result<BitstreamActions> {
-        let mut actions = BitstreamActions::new();
-        match input {
-            BitstreamInput::SubmitBits { bits, bit_len } => {
-                self.submit(queue, bits, bit_len)?;
-            }
-            BitstreamInput::Release => {
-                let field = self.release(queue, out)?;
-                actions = BitstreamActions::one(BitstreamOutput::DataField(field));
-            }
-        }
-        Ok(actions)
     }
 
     fn reconfigure(&mut self, queue: &mut [u8], config: BitstreamGeneratorConfig) -> usize {
@@ -359,21 +311,31 @@ impl<const Q: usize> BitstreamGenerator<Q> {
         &self.head.status
     }
 
-    /// Runs one input (API-057).
+    /// Submits `bit_len` bits (most significant first, left-aligned in `bits`) for the stream
+    /// (LNK-021). Bits after `bit_len` in the last octet are ignored.
     ///
-    /// An input that fails leaves the queue and the configuration as they were and writes no
-    /// action (API-058); the housekeeping counters of the status count a refusal.
+    /// On error, the queue and configuration are left unchanged (API-058); the housekeeping
+    /// counters of the status count a refusal.
     ///
     /// # Errors
-    /// - `SubmitBits`: `LengthMismatch` (`sdu_len`) for no bit or for more bits than `bits`
-    ///   holds; `WouldBlock` if the queue cannot take the bits whole (API-052).
-    /// - `Release`: `BufferTooSmall` if `out` is shorter than the `B_PDU` (LNK-075).
-    pub fn step(
+    /// - `LengthMismatch` (`sdu_len`) for no bit or for more bits than `bits` holds;
+    /// - `WouldBlock` if the queue cannot take the bits whole (API-052).
+    pub fn submit_bits(&mut self, bits: &[u8], bit_len: usize) -> Result<()> {
+        self.head.submit(&mut self.bufs.queue, bits, bit_len)
+    }
+
+    /// Releases the next `B_PDU` into `out` (LNK-021, API-057).
+    ///
+    /// When no bits are queued, an idle `B_PDU` (`OnlyIdle`) is emitted. On error, the queue and
+    /// configuration are left unchanged (API-058).
+    ///
+    /// # Errors
+    /// - `BufferTooSmall` if `out` is shorter than the `B_PDU` (LNK-075).
+    pub fn release(
         &mut self,
-        input: BitstreamInput<'_>,
         out: &mut (impl ccsds_core::OutputBuffer + ?Sized),
-    ) -> Result<BitstreamActions> {
-        self.head.step(&mut self.bufs.queue, input, out.as_target())
+    ) -> Result<BitstreamField> {
+        self.head.release(&mut self.bufs.queue, out.as_target())
     }
 
     /// Replaces the configuration between data units, discarding any queued bits and returning

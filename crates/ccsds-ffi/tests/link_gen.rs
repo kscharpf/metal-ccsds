@@ -103,18 +103,9 @@ fn pg_step(
 #[test]
 fn capacities_are_published_and_match_the_engines() {
     // req: CABI-030, CABI-031, LNK-074
-    assert_eq!(
-        CCSDS_PACKET_GENERATOR_MAX_ACTIONS,
-        metal_ccsds::link::generator::PACKET_GENERATOR_MAX_ACTIONS
-    );
-    assert_eq!(
-        CCSDS_ACCESS_GENERATOR_MAX_ACTIONS,
-        metal_ccsds::link::access::ACCESS_GENERATOR_MAX_ACTIONS
-    );
-    assert_eq!(
-        CCSDS_BITSTREAM_GENERATOR_MAX_ACTIONS,
-        metal_ccsds::link::bitstream::BITSTREAM_GENERATOR_MAX_ACTIONS
-    );
+    assert_eq!(CCSDS_PACKET_GENERATOR_MAX_ACTIONS, 1);
+    assert_eq!(CCSDS_ACCESS_GENERATOR_MAX_ACTIONS, 1);
+    assert_eq!(CCSDS_BITSTREAM_GENERATOR_MAX_ACTIONS, 1);
     assert_eq!(CCSDS_LINK_MAX_FRAME_OCTETS, 2048);
     assert_eq!(CCSDS_LINK_PACKET_QUEUE_OCTETS, 8192);
     assert_eq!(

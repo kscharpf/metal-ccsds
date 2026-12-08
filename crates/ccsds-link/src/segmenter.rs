@@ -28,13 +28,12 @@
 //! start the next TFDZ when the full one is handed out. A stream TFDZ never interrupts the SDU in
 //! progress (732.1 §4.1.4.2.2.1.6).
 //!
-//! **Bounds (LNK-074, LNK-075, API-062).** Every input returns at most one action
-//! ([`MAP_SEGMENTER_MAX_ACTIONS`]): `NextFdu` one `Fdu`, `Reconfigure` one `Discarded`, the other
-//! inputs none. `NextFdu` writes at most `max_fdu_len` octets (`L`, the FDU or TFDF with its
-//! header) to the output area and fails with `BufferTooSmall` when the area is shorter, whether
-//! or not an FDU is ready; the other inputs write nothing.
+//! **Bounds (LNK-074, LNK-075, API-062).** `next_fdu` writes at most `max_fdu_len` octets
+//! (`L`, the FDU or TFDF with its header) to the output area and fails with `BufferTooSmall` when
+//! the area is shorter, whether or not an FDU is ready; `submit_packet`, `submit_sdu`,
+//! `submit_octets`, and `timeout` write nothing.
 
-use ccsds_core::engine::{Actions, OutRange};
+use ccsds_core::engine::OutRange;
 use ccsds_core::ids::{MapId, VcId};
 use ccsds_core::time::{Duration, Instant};
 use ccsds_core::{Error, ErrorKind, Result, field};
@@ -44,10 +43,6 @@ use crate::protocol::LinkProtocol;
 
 mod kernel;
 use kernel::{QosAllowance, SegmenterKernel};
-
-/// The most actions one input of the `MapSegmenter` returns: `NextFdu` returns at most one `Fdu`,
-/// `Reconfigure` at most one `Discarded`, the other inputs none (LNK-074, docs/04-engines.md §4).
-pub const MAP_SEGMENTER_MAX_ACTIONS: usize = 1;
 
 /// The handle of a `NextFdu` request, echoed in the FDU it produces (LNK-043, API-054); the type
 /// of the handle of FOP-1 requests.
@@ -474,45 +469,6 @@ impl<const M: usize> MapSegmenterConfig<M> {
     }
 }
 
-/// An input of the `MapSegmenter` (docs/04-engines.md §4).
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum SegmenterInput<'a> {
-    /// A packet, whole, for a MAP (LNK-040, LNK-042). On a TC VC without a Segment Header the
-    /// MAP is the implicit MAP 0.
-    SubmitPacket {
-        /// The MAP (0–63 on TC, 0–15 on USLP).
-        map: u8,
-        /// The packet, with its length field agreeing with the octets.
-        packet: &'a [u8],
-    },
-    /// An SDU, whole, for a MAP (a `MAP_SDU`, a `MAPA_SDU`, or the `VCA_SDU` of a TC VC without a
-    /// Segment Header) (LNK-040, LNK-042).
-    SubmitSdu {
-        /// The MAP (0–63 on TC, 0–15 on USLP).
-        map: u8,
-        /// The SDU.
-        sdu: &'a [u8],
-    },
-    /// Octets of the stream of a MAP (USLP rule `011`) (LNK-042).
-    SubmitOctets {
-        /// The MAP (0–15 on USLP).
-        map: u8,
-        /// The octets.
-        octets: &'a [u8],
-    },
-    /// The next FDU or TFDF, for a request of the caller (LNK-043).
-    NextFdu {
-        /// The handle of the request, echoed in the action.
-        handle: Handle,
-        /// The quality of service: sequence-controlled for FOP-1 `RequestAd`, expedited for
-        /// `RequestBd` (232.1 §4.4).
-        qos: Qos,
-    },
-    /// The release deadline of the started TFDZ of a stream MAP may have passed (API-053,
-    /// LNK-012).
-    Timeout,
-}
-
 /// An FDU or TFDF the segmenter hands out (LNK-043, API-054).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct SegmentedFdu {
@@ -527,16 +483,6 @@ pub struct SegmentedFdu {
     /// TFDF Header of USLP).
     pub fdu: OutRange,
 }
-
-/// An action of the `MapSegmenter` (API-057).
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum SegmenterOutput {
-    /// An FDU or TFDF, in the output area (LNK-043).
-    Fdu(SegmentedFdu),
-}
-
-/// The actions of one input of the `MapSegmenter` (LNK-074).
-pub type SegmenterActions = Actions<SegmenterOutput, MAP_SEGMENTER_MAX_ACTIONS>;
 
 /// The read-only status of a `MapSegmenter`, for housekeeping telemetry (API-056, LNK-002).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -805,35 +751,87 @@ impl<const M: usize, const Q: usize> MapSegmenter<M, Q> {
         mask
     }
 
-    /// Runs one input (API-057).
+    /// Submits a whole packet for `map` (0–63 on TC, 0–15 on USLP; implicit MAP 0 on a TC VC
+    /// without a Segment Header) (LNK-040, LNK-042).
     ///
-    /// An input that fails leaves the queue, the SDU in progress, and the configuration as they
-    /// were and writes no action (API-058); the housekeeping counters of the status count a
-    /// refusal.
+    /// On error, the queue, the SDU in progress, and the configuration are left unchanged
+    /// (API-058); the housekeeping counters of the status count a refusal.
     ///
     /// # Errors
-    /// - `SubmitPacket`: `OutOfRange` (`map_id`) above the protocol's MAP range, `UnknownChannel`
-    ///   for a MAP that is not configured, `InvalidField` (`data_field_content`) for a MAP of
-    ///   another service, (`packet_version`) for a PVN other than 0 and 7, `LengthMismatch`
-    ///   (`packet_len`) if the length field disagrees with the octets, `OutOfRange`
-    ///   (`max_sdu_len`) for a packet longer than the maximum `MAP_SDU` length of a MAP that
-    ///   segments, (`max_fdu_len`) for one longer than the FDU of a MAP that does not (LNK-040,
-    ///   LNK-042); `WouldBlock` if the queue cannot take it whole (API-052).
-    /// - `SubmitSdu`: as for a packet without the packet checks; `LengthMismatch` (`sdu_len`)
-    ///   for an empty SDU.
-    /// - `SubmitOctets`: `OutOfRange` (`map_id`), `UnknownChannel`, `InvalidField`
-    ///   (`data_field_content`) for a MAP that is not a stream, `LengthMismatch` (`sdu_len`) for
-    ///   no octet, `OutOfRange` (`max_sdu_len`) above 65 535 octets, `WouldBlock`.
-    /// - `NextFdu`: `BufferTooSmall` if `out` is shorter than `max_fdu_len` (LNK-075);
-    ///   `InvalidField` (`qos`) if the `QoS` differs from that of the SDU in progress, or if the
-    ///   FDU needs a VCF Count that the `QoS` does not have (LNK-041, LNK-078).
-    pub fn step(
+    /// - `OutOfRange` (`map_id`) above the protocol's MAP range;
+    /// - `UnknownChannel` for a MAP that is not configured;
+    /// - `InvalidField` (`data_field_content`) for a MAP of another service, (`packet_version`)
+    ///   for a PVN other than 0 and 7;
+    /// - `LengthMismatch` (`packet_len`) if the length field disagrees with the octets;
+    /// - `OutOfRange` (`max_sdu_len`) for a packet longer than the maximum `MAP_SDU` length of a
+    ///   MAP that segments, (`max_fdu_len`) for one longer than the FDU of a MAP that does not
+    ///   (LNK-040, LNK-042);
+    /// - `WouldBlock` if the queue cannot take it whole (API-052).
+    pub fn submit_packet(&mut self, map: u8, packet: &[u8]) -> Result<()> {
+        self.submit(Kind::Packet, map, packet, Instant::from_micros(0))
+    }
+
+    /// Submits a whole SDU (`MAP_SDU`, `MAPA_SDU`, or `VCA_SDU` on a TC VC without a Segment
+    /// Header) for `map` (LNK-040, LNK-042).
+    ///
+    /// On error, the queue, the SDU in progress, and the configuration are left unchanged
+    /// (API-058); the housekeeping counters of the status count a refusal.
+    ///
+    /// # Errors
+    /// - `OutOfRange` (`map_id`) above the protocol's MAP range;
+    /// - `UnknownChannel` for a MAP that is not configured;
+    /// - `InvalidField` (`data_field_content`) for a MAP of another service;
+    /// - `LengthMismatch` (`sdu_len`) for an empty SDU;
+    /// - `OutOfRange` (`max_sdu_len`, `max_fdu_len`) for an SDU longer than allowed;
+    /// - `WouldBlock` if the queue cannot take it whole (API-052).
+    pub fn submit_sdu(&mut self, map: u8, sdu: &[u8]) -> Result<()> {
+        self.submit(Kind::Sdu, map, sdu, Instant::from_micros(0))
+    }
+
+    /// Submits octets of an octet-stream MAP (USLP rule `011`) (LNK-042, LNK-012).
+    ///
+    /// On error, the queue, the SDU in progress, and the configuration are left unchanged
+    /// (API-058); the housekeeping counters of the status count a refusal.
+    ///
+    /// # Errors
+    /// - `OutOfRange` (`map_id`) above the protocol's MAP range;
+    /// - `UnknownChannel` for a MAP that is not configured;
+    /// - `InvalidField` (`data_field_content`) for a MAP that is not a stream;
+    /// - `LengthMismatch` (`sdu_len`) for no octet;
+    /// - `OutOfRange` (`max_sdu_len`) above 65 535 octets;
+    /// - `WouldBlock` if the queue cannot take them whole (API-052).
+    pub fn submit_octets(&mut self, map: u8, octets: &[u8], now: Instant) -> Result<()> {
+        self.submit(Kind::Octets, map, octets, now)
+    }
+
+    /// Produces the next FDU or TFDF into `out` for a request identified by `handle` and `qos`
+    /// (LNK-040…LNK-043, API-057).
+    ///
+    /// On error, the queue, the SDU in progress, and the configuration are left unchanged
+    /// (API-058).
+    ///
+    /// # Errors
+    /// - `BufferTooSmall` if `out` is shorter than `max_fdu_len` (LNK-075);
+    /// - `InvalidField` (`qos`) if `qos` differs from that of the SDU in progress, or if the FDU
+    ///   needs a VCF Count that `qos` does not have (LNK-041, LNK-078).
+    pub fn next_fdu(
         &mut self,
-        input: SegmenterInput<'_>,
+        handle: Handle,
+        qos: Qos,
         now: Instant,
         out: &mut (impl ccsds_core::OutputBuffer + ?Sized),
-    ) -> Result<SegmenterActions> {
-        self.step_inner(input, now, out.as_target())
+    ) -> Result<Option<SegmentedFdu>> {
+        self.next_fdu_inner(handle, qos, now, out.as_target())
+    }
+
+    /// Notifies the segmenter that the release deadline of a started octet-stream TFDZ may have
+    /// passed, marking any due stream releasable (API-053, LNK-012).
+    pub fn timeout(&mut self, now: Instant) {
+        for i in 0..M {
+            if self.deadline_of(i).is_some_and(|due| now >= due) {
+                mark_stream_due(&mut self.head.streams, i);
+            }
+        }
     }
 
     /// Replaces the configuration between data units, discarding any unsent SDUs, packets, or
@@ -853,39 +851,6 @@ impl<const M: usize, const Q: usize> MapSegmenter<M, Q> {
         Self::check_capacity(&config)?;
         self.head.config = config;
         Ok(self.head.kernel.reconfigure(&mut self.head.streams))
-    }
-
-    fn step_inner<B: ccsds_core::OutputBuffer + ?Sized>(
-        &mut self,
-        input: SegmenterInput<'_>,
-        now: Instant,
-        out: &mut B,
-    ) -> Result<SegmenterActions> {
-        let mut actions = SegmenterActions::new();
-        match input {
-            SegmenterInput::SubmitPacket { map, packet } => {
-                self.submit(Kind::Packet, map, packet, now)?;
-            }
-            SegmenterInput::SubmitSdu { map, sdu } => {
-                self.submit(Kind::Sdu, map, sdu, now)?;
-            }
-            SegmenterInput::SubmitOctets { map, octets } => {
-                self.submit(Kind::Octets, map, octets, now)?;
-            }
-            SegmenterInput::NextFdu { handle, qos } => {
-                if let Some(fdu) = self.next_fdu(handle, qos, now, out)? {
-                    actions = SegmenterActions::one(SegmenterOutput::Fdu(fdu));
-                }
-            }
-            SegmenterInput::Timeout => {
-                for i in 0..M {
-                    if self.deadline_of(i).is_some_and(|due| now >= due) {
-                        mark_stream_due(&mut self.head.streams, i);
-                    }
-                }
-            }
-        }
-        Ok(actions)
     }
 
     /// `SubmitPacket`, `SubmitSdu`, `SubmitOctets` (LNK-040, LNK-042).
@@ -912,7 +877,7 @@ impl<const M: usize, const Q: usize> MapSegmenter<M, Q> {
     }
 
     /// `NextFdu` (LNK-040…LNK-043).
-    fn next_fdu<B: ccsds_core::OutputBuffer + ?Sized>(
+    fn next_fdu_inner<B: ccsds_core::OutputBuffer + ?Sized>(
         &mut self,
         handle: Handle,
         qos: Qos,

@@ -333,13 +333,6 @@ pub struct FduIn<'a> {
 
 pub use crate::packet::PacketRun;
 
-/// An input of the `MapReassembler` (docs/04-engines.md §4).
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum ReassemblerInput<'a> {
-    /// An FDU or TFDF of a VC (LNK-070).
-    Fdu(FduIn<'a>),
-}
-
 /// A reassembly event (LNK-070; docs/04-engines.md §5).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum ReassemblyEvent {
@@ -566,26 +559,28 @@ impl<const M: usize, const S: usize> MapReassembler<M, S> {
         self.head.kernel.status()
     }
 
-    /// Runs one input (API-057). The reassembler has no timer (API-053).
+    /// Reassembles one FDU or TFDF of a VC into `out` (LNK-070…LNK-073, API-057). The
+    /// reassembler has no timer (API-053).
     ///
     /// An input that fails leaves the engine as it was and writes no action (API-058).
     ///
     /// # Errors
-    /// - `Fdu`: `OutOfRange` (`map_id`) on USLP above 15; `InvalidField` (`frame_data_field`) for
-    ///   no user data, (`tfdz_construction_rule`) for rule `000` or a rule that the service of
-    ///   the MAP does not use (rule `011` on a MAP that is not a stream, rules `001` and `010` on
-    ///   a MAP that is not `MAPA_SDUs`, a segment or a whole SDU on a stream), (`packet_version`)
-    ///   for a packet of a PVN other than 0 and 7; `Malformed` (`fhp_lvo_pointer`) for a Last
-    ///   Valid Octet Pointer beyond the TFDZ; `LengthMismatch` (`packet_len`) if the length
-    ///   fields do not tile the packets of a blocked FDU or do not give the length of a segmented
-    ///   packet; `BufferTooSmall` if `out` is shorter than `max_sdu_len − 1` plus the user data
+    /// - `OutOfRange` (`map_id`) on USLP above 15;
+    /// - `InvalidField` (`frame_data_field`) for no user data, (`tfdz_construction_rule`) for
+    ///   rule `000` or a rule that the service of the MAP does not use (rule `011` on a MAP that
+    ///   is not a stream, rules `001` and `010` on a MAP that is not `MAPA_SDUs`, a segment or a
+    ///   whole SDU on a stream), (`packet_version`) for a packet of a PVN other than 0 and 7;
+    /// - `Malformed` (`fhp_lvo_pointer`) for a Last Valid Octet Pointer beyond the TFDZ;
+    /// - `LengthMismatch` (`packet_len`) if the length fields do not tile the packets of a
+    ///   blocked FDU or do not give the length of a segmented packet;
+    /// - `BufferTooSmall` if `out` is shorter than `max_sdu_len − 1` plus the user data
     ///   (LNK-075).
-    pub fn step(
+    pub fn push(
         &mut self,
-        input: ReassemblerInput<'_>,
+        fdu: FduIn<'_>,
         out: &mut (impl ccsds_core::OutputBuffer + ?Sized),
     ) -> Result<ReassemblerActions> {
-        self.step_inner(input, out.as_target())
+        self.fdu(&fdu, out.as_target())
     }
 
     /// Replaces the configuration between data units, discarding any partial SDUs in progress and
@@ -611,16 +606,6 @@ impl<const M: usize, const S: usize> MapReassembler<M, S> {
     /// number of discarded octets (LNK-003).
     pub fn reset(&mut self) -> usize {
         self.head.kernel.reconfigure(&mut self.head.slots)
-    }
-
-    fn step_inner<B: ccsds_core::OutputBuffer + ?Sized>(
-        &mut self,
-        input: ReassemblerInput<'_>,
-        out: &mut B,
-    ) -> Result<ReassemblerActions> {
-        match input {
-            ReassemblerInput::Fdu(fdu) => self.fdu(&fdu, out),
-        }
     }
 
     /// `Fdu` (LNK-070…LNK-072).

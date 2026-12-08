@@ -20,8 +20,8 @@
 
 use metal_ccsds::core::Result;
 use metal_ccsds::link::cltu::{
-    CLTU_PACKER_MAX_ACTIONS, CltuInput, CltuOutput, CltuPacker, CltuPackerBuffers,
-    CltuPackerConfig, CltuPackerHead, CltuProtocol, FrameIn, Repetitions,
+    CLTU_PACKER_MAX_ACTIONS, CltuPacker, CltuPackerBuffers, CltuPackerConfig, CltuPackerHead,
+    CltuProtocol, DataUnit, FrameIn, Repetitions,
 };
 
 use super::common::{fill_actions, range};
@@ -210,19 +210,31 @@ fn cp_run(
     data: &[u8],
     area: &mut crate::abi::UninitBuf<'_>,
 ) -> Result<ccsds_cltu_packer_actions_t> {
-    let input = match parse::<ccsds_cltu_packer_input>(input.kind)? {
+    let mut result = ccsds_cltu_packer_actions_t::default();
+    match parse::<ccsds_cltu_packer_input>(input.kind)? {
         ccsds_cltu_packer_input::CCSDS_CLTU_PACKER_INPUT_ADD_FRAME => {
-            CltuInput::AddFrame(FrameIn {
-                frame: data,
-                qos: qos(input.qos)?,
-                repetitions: Repetitions::new(input.repetitions).ok_or_else(invalid_argument)?,
-                truncated: flag(input.truncated)?,
-            })
+            let list = engine.add_frame(
+                FrameIn {
+                    frame: data,
+                    qos: qos(input.qos)?,
+                    repetitions: Repetitions::new(input.repetitions)
+                        .ok_or_else(invalid_argument)?,
+                    truncated: flag(input.truncated)?,
+                },
+                area,
+            )?;
+            result.count = fill_actions(&list, &mut result.items, cp_action);
         }
-        ccsds_cltu_packer_input::CCSDS_CLTU_PACKER_INPUT_FLUSH => CltuInput::Flush,
+        ccsds_cltu_packer_input::CCSDS_CLTU_PACKER_INPUT_FLUSH => {
+            if let Some(u) = engine.flush(area)?
+                && let Some(slot) = result.items.first_mut()
+            {
+                result.count = 1;
+                *slot = cp_action(&u);
+            }
+        }
         ccsds_cltu_packer_input::CCSDS_CLTU_PACKER_INPUT_RECONFIGURE => {
             let octets = engine.reconfigure(cp_config(&input.config)?)?;
-            let mut result = ccsds_cltu_packer_actions_t::default();
             if octets > 0
                 && let Some(slot) = result.items.first_mut()
             {
@@ -233,25 +245,19 @@ fn cp_run(
                     ..ccsds_cltu_packer_action_t::default()
                 };
             }
-            return Ok(result);
         }
-    };
-    let list = engine.step(input, area)?;
-    let mut result = ccsds_cltu_packer_actions_t::default();
-    result.count = fill_actions(&list, &mut result.items, cp_action);
+    }
     Ok(result)
 }
 
-fn cp_action(output: &CltuOutput) -> ccsds_cltu_packer_action_t {
-    match output {
-        CltuOutput::DataUnit(u) => ccsds_cltu_packer_action_t {
-            kind: CCSDS_CLTU_PACKER_ACTION_DATA_UNIT,
-            unit: range(u.unit),
-            frames: u.frames,
-            repetitions: u.repetitions.get(),
-            truncated: u8::from(u.truncated),
-            ..ccsds_cltu_packer_action_t::default()
-        },
+fn cp_action(u: &DataUnit) -> ccsds_cltu_packer_action_t {
+    ccsds_cltu_packer_action_t {
+        kind: CCSDS_CLTU_PACKER_ACTION_DATA_UNIT,
+        unit: range(u.unit),
+        frames: u.frames,
+        repetitions: u.repetitions.get(),
+        truncated: u8::from(u.truncated),
+        ..ccsds_cltu_packer_action_t::default()
     }
 }
 

@@ -16,8 +16,8 @@ use ccsds_core::ocf::Ocf;
 use ccsds_link::protocol::LinkProtocol;
 use ccsds_link::receiver::{
     AosChannel, AosContent, AosVc, CallerDiscardReason, ChannelScope, DeliveryService,
-    DiscardReason, FrameReceiver, FrameReceiverConfig, MapSet, ReceiverChannel, ReceiverInput,
-    ReceiverOutput, TcChannel, TcVc, TmChannel, TmVc, UslpChannel, UslpVc, VcEntry,
+    DiscardReason, FrameReceiver, FrameReceiverConfig, MapSet, ReceiverChannel, ReceiverOutput,
+    TcChannel, TcVc, TmChannel, TmVc, UslpChannel, UslpVc, VcEntry,
 };
 use ccsds_tc::PhysicalChannelConfig as TcPhysicalChannelConfig;
 use ccsds_testkit::{ScenarioFile, VectorFile, hex};
@@ -338,22 +338,28 @@ fn run_scenario(scenario: &ccsds_testkit::ResolvedScenario<'_>) -> Option<String
     for (i, step) in scenario.steps.iter().enumerate() {
         let (key, v) = step.input.iter().next().unwrap();
         let got: Vec<Value> = match key.as_str() {
-            "frame" | "raw_frame" => {
+            "frame" => {
                 let data = hex::decode(v["frame_hex"].as_str().unwrap()).unwrap();
                 // A frame reaches the receiver as the codec's `Plain` frame (RS-023); a frame the
                 // codec refuses is the step's error.
-                let result = if key == "frame" {
-                    if fixed {
-                        support::plain_len(&config, &data, config.frame_len())
-                    } else {
-                        support::plain(&config, &data)
-                    }
-                    .and_then(|plain| engine.step(ReceiverInput::Frame(plain), area.as_mut_slice()))
+                let result = if fixed {
+                    support::plain_len(&config, &data, config.frame_len())
                 } else {
-                    engine.step(ReceiverInput::RawFrame(&data), area.as_mut_slice())
-                };
+                    support::plain(&config, &data)
+                }
+                .and_then(|plain| engine.receive(plain, area.as_mut_slice()));
                 match result {
                     Ok(actions) => actions.iter().flat_map(|o| output(o, &area)).collect(),
+                    Err(e) => vec![match e.field() {
+                        Some(f) => json!({"error": e.kind().name(), "field": f.name()}),
+                        None => json!({"error": e.kind().name()}),
+                    }],
+                }
+            }
+            "raw_frame" => {
+                let data = hex::decode(v["frame_hex"].as_str().unwrap()).unwrap();
+                match engine.raw_frame(&data, area.as_mut_slice()) {
+                    Ok(sdu) => output(&ReceiverOutput::InsertSdu { sdu, replay: None }, &area),
                     Err(e) => vec![match e.field() {
                         Some(f) => json!({"error": e.kind().name(), "field": f.name()}),
                         None => json!({"error": e.kind().name()}),
@@ -367,16 +373,19 @@ fn run_scenario(scenario: &ccsds_testkit::ResolvedScenario<'_>) -> Option<String
                     "Security" => CallerDiscardReason::Security,
                     other => panic!("unknown reason {other}"),
                 };
-                let actions = engine
-                    .step(ReceiverInput::CallerDiscard(reason), area.as_mut_slice())
-                    .unwrap();
-                actions.iter().flat_map(|o| output(o, &area)).collect()
+                engine.caller_discard(reason);
+                output(
+                    &ReceiverOutput::FrameDiscarded {
+                        reason: DiscardReason::from(reason),
+                        vc: None,
+                        map: None,
+                    },
+                    &area,
+                )
             }
             "frame_loss" => {
-                let actions = engine
-                    .step(ReceiverInput::FrameLoss, area.as_mut_slice())
-                    .unwrap();
-                actions.iter().flat_map(|o| output(o, &area)).collect()
+                engine.frame_loss();
+                output(&ReceiverOutput::LossFlag, &area)
             }
             "reconfigure" => {
                 engine.reconfigure(config).unwrap();

@@ -6,25 +6,22 @@
 #![expect(
     clippy::unwrap_used,
     clippy::arithmetic_side_effects,
-    unused_must_use,
     reason = "tests fail loudly by design"
 )]
 
 use ccsds_core::ErrorKind;
 use ccsds_core::ids::{MapId, VcId};
 use ccsds_core::time::{Duration, Instant};
-use ccsds_link::cltu::{
-    CltuInput, CltuPacker, CltuPackerConfig, CltuProtocol, FrameIn, Repetitions,
-};
+use ccsds_link::cltu::{CltuPacker, CltuPackerConfig, CltuProtocol, FrameIn, Repetitions};
 use ccsds_link::common::Qos;
 use ccsds_link::extractor::PacketRun;
 use ccsds_link::reassembler::{
     FduIn, MapReassembler, MapReassemblerConfig, ReassemblerActions, ReassemblerChannel,
-    ReassemblerInput, ReassemblerMap, ReassemblerOutput, TcReassemblerParams,
+    ReassemblerMap, ReassemblerOutput, TcReassemblerParams,
 };
 use ccsds_link::segmenter::{
-    Framing, MapEntry, MapSegmenter, MapSegmenterConfig, SegmenterChannel, SegmenterInput,
-    SegmenterOutput, SegmenterService, TcSegmenterParams, UslpSegmenterParams,
+    Framing, MapEntry, MapSegmenter, MapSegmenterConfig, SegmenterChannel, SegmenterService,
+    TcSegmenterParams, UslpSegmenterParams,
 };
 use ccsds_testkit::strategies;
 use ccsds_testkit::strategies::proptest::prelude::*;
@@ -174,12 +171,11 @@ fn tc_trip(fdu_len: usize, items: &[Item], qos_bits: &[bool]) -> Result<Delivere
     let mut seg = MapSegmenter::<4, Q>::new(config).unwrap();
     let mut area = vec![0_u8; AREA];
     for i in items {
-        let input = match i {
-            Item::Sdu(m, d) => SegmenterInput::SubmitSdu { map: *m, sdu: d },
-            Item::Packet(m, p) => SegmenterInput::SubmitPacket { map: *m, packet: p },
+        let res = match i {
+            Item::Sdu(m, d) => seg.submit_sdu(*m, d),
+            Item::Packet(m, p) => seg.submit_packet(*m, p),
         };
-        seg.step(input, T0, area.as_mut_slice())
-            .map_err(|e| format!("submit {e}"))?;
+        res.map_err(|e| format!("submit {e}"))?;
     }
     let rmaps = [
         ReassemblerMap::sdu(vc(), 1, MAX_SDU).unwrap(),
@@ -202,27 +198,23 @@ fn tc_trip(fdu_len: usize, items: &[Item], qos_bits: &[bool]) -> Result<Delivere
         if fresh {
             qos = qos_of(bits.next().unwrap());
         }
-        let a = seg
-            .step(
-                SegmenterInput::NextFdu { handle: 1, qos },
-                T0,
-                area.as_mut_slice(),
-            )
-            .map_err(|e| format!("next {e}"))?;
-        let Some(SegmenterOutput::Fdu(f)) = a.get(0).copied() else {
+        let Some(f) = seg
+            .next_fdu(1, qos, T0, area.as_mut_slice())
+            .map_err(|e| format!("next {e}"))?
+        else {
             break;
         };
         fresh = matches!(f.framing, Framing::Whole | Framing::Last);
         let data = f.fdu.slice(&area).unwrap().to_vec();
         let mut out = vec![0_u8; AREA];
-        let input = ReassemblerInput::Fdu(FduIn {
+        let fdu = FduIn {
             vc: vc(),
             map: 0,
             gap: false,
             data: &data,
-        });
+        };
         let r = reas
-            .step(input, out.as_mut_slice())
+            .push(fdu, out.as_mut_slice())
             .map_err(|e| format!("fdu {e}"))?;
         collect(&r, &out, &mut delivered);
         count += 1;
@@ -233,10 +225,6 @@ fn tc_trip(fdu_len: usize, items: &[Item], qos_bits: &[bool]) -> Result<Delivere
     Ok(delivered)
 }
 
-#[expect(
-    clippy::too_many_lines,
-    reason = "one straight run of the segmenter into the reassembler for the three services"
-)]
 fn uslp_trip(
     fdu_len: usize,
     items: &[(Option<Item>, Vec<u8>)],
@@ -277,22 +265,18 @@ fn uslp_trip(
     let mut area = vec![0_u8; AREA];
     let mut sent = Vec::new();
     for (item, stream) in items {
-        let input = match item {
+        let res = match item {
             Some(Item::Sdu(m, d)) => {
                 sent.push(item.clone().unwrap());
-                SegmenterInput::SubmitSdu { map: *m, sdu: d }
+                seg.submit_sdu(*m, d)
             }
             Some(Item::Packet(m, p)) => {
                 sent.push(item.clone().unwrap());
-                SegmenterInput::SubmitPacket { map: *m, packet: p }
+                seg.submit_packet(*m, p)
             }
-            None => SegmenterInput::SubmitOctets {
-                map: 3,
-                octets: stream,
-            },
+            None => seg.submit_octets(3, stream, T0),
         };
-        seg.step(input, T0, area.as_mut_slice())
-            .map_err(|e| format!("submit {e}"))?;
+        res.map_err(|e| format!("submit {e}"))?;
     }
     let rmaps = [
         ReassemblerMap::packets(vc(), 1, MAX_SDU).unwrap(),
@@ -318,23 +302,14 @@ fn uslp_trip(
             qos = qos_of(bits.next().unwrap());
         }
         let at = Instant::from_micros(now);
-        let a = seg
-            .step(
-                SegmenterInput::NextFdu { handle: 1, qos },
-                at,
-                area.as_mut_slice(),
-            )
-            .map_err(|e| format!("next {e}"))?;
-        let Some(SegmenterOutput::Fdu(f)) = a.get(0).copied() else {
+        let Some(f) = seg
+            .next_fdu(1, qos, at, area.as_mut_slice())
+            .map_err(|e| format!("next {e}"))?
+        else {
             // A stream TFDZ that is not full waits for its deadline.
             if let Some(due) = seg.next_deadline() {
                 now = due.as_micros();
-                seg.step(
-                    SegmenterInput::Timeout,
-                    Instant::from_micros(now),
-                    area.as_mut_slice(),
-                )
-                .map_err(|e| format!("timeout {e}"))?;
+                seg.timeout(Instant::from_micros(now));
                 continue;
             }
             break;
@@ -342,14 +317,14 @@ fn uslp_trip(
         fresh = matches!(f.framing, Framing::Whole | Framing::Last | Framing::Stream);
         let data = f.fdu.slice(&area).unwrap().to_vec();
         let mut out = vec![0_u8; AREA];
-        let input = ReassemblerInput::Fdu(FduIn {
+        let fdu = FduIn {
             vc: vc(),
             map: f.map.unwrap(),
             gap: false,
             data: &data,
-        });
+        };
         let r = reas
-            .step(input, out.as_mut_slice())
+            .push(fdu, out.as_mut_slice())
             .map_err(|e| format!("fdu {e}"))?;
         collect(&r, &out, &mut delivered);
     }
@@ -437,21 +412,21 @@ proptest! {
         for (kind, map, data, exp, dt) in &steps {
             now += dt;
             let m = *map % 4;
-            if *kind >= 5 {
-                if let Err(e) = seg.reconfigure(config) {
-                    prop_assert_ne!(e.kind(), ErrorKind::InternalError);
+            let res = match kind {
+                0 => seg.submit_sdu(m, data),
+                1 => seg.submit_packet(m, data),
+                2 => seg.submit_octets(m, data, Instant::from_micros(now)),
+                3 => seg
+                    .next_fdu(1, qos_of(*exp), Instant::from_micros(now), &mut area)
+                    .map(|_| ()),
+                4 => {
+                    seg.timeout(Instant::from_micros(now));
+                    Ok(())
                 }
-            } else {
-                let input = match kind {
-                    0 => SegmenterInput::SubmitSdu { map: m, sdu: data },
-                    1 => SegmenterInput::SubmitPacket { map: m, packet: data },
-                    2 => SegmenterInput::SubmitOctets { map: m, octets: data },
-                    3 => SegmenterInput::NextFdu { handle: 1, qos: qos_of(*exp) },
-                    _ => SegmenterInput::Timeout,
-                };
-                if let Err(e) = seg.step(input, Instant::from_micros(now), &mut area) {
-                    prop_assert_ne!(e.kind(), ErrorKind::InternalError);
-                }
+                _ => seg.reconfigure(config).map(|_| ()),
+            };
+            if let Err(e) = res {
+                prop_assert_ne!(e.kind(), ErrorKind::InternalError);
             }
         }
     }
@@ -483,8 +458,8 @@ proptest! {
                     prop_assert_ne!(e.kind(), ErrorKind::InternalError);
                 }
             } else {
-                let input = ReassemblerInput::Fdu(FduIn { vc: vc(), map: *map, gap: *gap, data: &tfdf });
-                if let Err(e) = reas.step(input, &mut area) {
+                let fdu = FduIn { vc: vc(), map: *map, gap: *gap, data: &tfdf };
+                if let Err(e) = reas.push(fdu, &mut area) {
                     prop_assert_ne!(e.kind(), ErrorKind::InternalError);
                 }
             }
@@ -504,17 +479,22 @@ proptest! {
         let mut area = [0_u8; 40];
         for (len, exp, reps, truncated, flush) in &frames {
             let data = vec![0_u8; *len];
-            let input = if *flush {
-                CltuInput::Flush
+            let res = if *flush {
+                packer.flush(&mut area).map(|_| ())
             } else {
-                CltuInput::AddFrame(FrameIn {
-                    frame: &data,
-                    qos: qos_of(*exp),
-                    repetitions: Repetitions::new(*reps).unwrap(),
-                    truncated: *truncated,
-                })
+                packer
+                    .add_frame(
+                        FrameIn {
+                            frame: &data,
+                            qos: qos_of(*exp),
+                            repetitions: Repetitions::new(*reps).unwrap(),
+                            truncated: *truncated,
+                        },
+                        &mut area,
+                    )
+                    .map(|_| ())
             };
-            if let Err(e) = packer.step(input, &mut area) {
+            if let Err(e) = res {
                 prop_assert_ne!(e.kind(), ErrorKind::InternalError);
             }
         }

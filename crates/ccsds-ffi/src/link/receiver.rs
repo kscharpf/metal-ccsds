@@ -55,8 +55,8 @@ use metal_ccsds::link::receiver::UslpChannel;
 use metal_ccsds::link::receiver::UslpVc;
 use metal_ccsds::link::receiver::{
     CallerDiscardReason, ChannelScope, DeliveryService, DiscardReason, FRAME_RECEIVER_MAX_ACTIONS,
-    FrameReceiver, FrameReceiverConfig, PlainFrame, ReceiverChannel, ReceiverInput, ReceiverOutput,
-    VcEntry,
+    FrameReceiver, FrameReceiverConfig, PlainFrame, ReceiverActions, ReceiverChannel,
+    ReceiverOutput, VcEntry,
 };
 #[cfg(feature = "tc")]
 use metal_ccsds::tc::{
@@ -849,17 +849,24 @@ fn rx_run(
         ccsds_frame_receiver_input::CCSDS_FRAME_RECEIVER_INPUT_FRAME => {
             // A frame the codec refuses is the error of the call (RS-023).
             let plain = decode_plain(engine.config(), data)?;
-            engine.step(ReceiverInput::Frame(plain), area)?
+            engine.receive(plain, area)?
         }
         ccsds_frame_receiver_input::CCSDS_FRAME_RECEIVER_INPUT_RAW_FRAME => {
-            engine.step(ReceiverInput::RawFrame(data), area)?
+            let sdu = engine.raw_frame(data, area)?;
+            ReceiverActions::one(ReceiverOutput::InsertSdu { sdu, replay: None })
         }
-        ccsds_frame_receiver_input::CCSDS_FRAME_RECEIVER_INPUT_CALLER_DISCARD => engine.step(
-            ReceiverInput::CallerDiscard(caller_reason(input.reason)?),
-            area,
-        )?,
+        ccsds_frame_receiver_input::CCSDS_FRAME_RECEIVER_INPUT_CALLER_DISCARD => {
+            let reason = caller_reason(input.reason)?;
+            engine.caller_discard(reason);
+            ReceiverActions::one(ReceiverOutput::FrameDiscarded {
+                reason: DiscardReason::from(reason),
+                vc: None,
+                map: None,
+            })
+        }
         ccsds_frame_receiver_input::CCSDS_FRAME_RECEIVER_INPUT_FRAME_LOSS => {
-            engine.step(ReceiverInput::FrameLoss, area)?
+            engine.frame_loss();
+            ReceiverActions::one(ReceiverOutput::LossFlag)
         }
         ccsds_frame_receiver_input::CCSDS_FRAME_RECEIVER_INPUT_RECONFIGURE => {
             // For AOS, the edition of the new configuration is read before its other members.

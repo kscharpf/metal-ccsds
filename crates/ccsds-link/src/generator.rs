@@ -13,22 +13,17 @@
 //! released (LNK-013). The octets of a packet that do not fit are queued whole behind it
 //! (LNK-015).
 //!
-//! **Bounds (LNK-074, LNK-075, API-062).** Every input returns at most one action
-//! ([`PACKET_GENERATOR_MAX_ACTIONS`]). `Release` writes at most `D` octets to the output area,
+//! **Bounds (LNK-074, LNK-075, API-062).** `release` writes at most `D` octets to the output area,
 //! the data field of the VC, and fails with `BufferTooSmall` when the area is shorter than the
-//! field it would return. The other inputs write nothing.
+//! field it would return. `submit_packet` and `timeout` write nothing.
 
-use ccsds_core::engine::{Actions, OutRange};
+use ccsds_core::engine::OutRange;
 use ccsds_core::time::{Duration, Instant};
 use ccsds_core::{Error, ErrorKind, OutputBuffer, Result, field};
 
 use crate::common::{Counter, IdlePacketKind, IdlePolicy, Occupancy, ValidPvns};
 use crate::packet::{self, Kind, Length};
 use crate::protocol::{IdleField, PacketChannel, Pointer, Route};
-
-/// The most actions one input of the `PacketGenerator` returns: `Release` returns at most one
-/// `DataField` (LNK-074, docs/04-engines.md §4).
-pub const PACKET_GENERATOR_MAX_ACTIONS: usize = 1;
 
 /// The longest Space Packet Idle Packet that is not shorter than its header and one data octet
 /// (133.0 §4.1.3.3.4.4, SPP-010): 7 octets. A remainder below it spills into the next field
@@ -234,18 +229,6 @@ impl PacketGeneratorConfig {
     }
 }
 
-/// An input of the `PacketGenerator` (docs/04-engines.md §4).
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum GeneratorInput<'a> {
-    /// A packet, whole and with its length field agreeing with the octets (LNK-010, LNK-015).
-    SubmitPacket(&'a [u8]),
-    /// Give out the next releasable field, or the idle field of the `IdleField` policy
-    /// (LNK-012, LNK-014).
-    Release,
-    /// The release deadline of the started field may have passed (API-053, LNK-012).
-    Timeout,
-}
-
 /// A data field the generator gives out, for the multiplexer's `Offer` (LNK-076, API-054).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct DataField {
@@ -258,16 +241,6 @@ pub struct DataField {
     pub pointer: u16,
     pub route: Option<Route>,
 }
-
-/// An action of the `PacketGenerator` (API-057).
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum GeneratorOutput {
-    /// A data field, in the output area (LNK-011).
-    DataField(DataField),
-}
-
-/// The actions of one input of the `PacketGenerator` (LNK-074).
-pub type GeneratorActions = Actions<GeneratorOutput, PACKET_GENERATOR_MAX_ACTIONS>;
 
 /// The read-only status of a `PacketGenerator`, for housekeeping telemetry (API-056, LNK-002).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -792,46 +765,45 @@ impl<const D: usize, const Q: usize> PacketGenerator<D, Q> {
         self.head.next_deadline()
     }
 
-    /// Runs one input (API-057).
+    /// Submits a whole packet whose length field agrees with its octets (LNK-010, LNK-015).
     ///
-    /// An input that fails leaves the field, the queue, and the configuration as they were and
-    /// writes no action (API-058); the housekeeping counters of the status count a refusal.
+    /// On error, the field, queue, and configuration are left unchanged (API-058); the
+    /// housekeeping counters of the status count a refusal.
     ///
     /// # Errors
-    /// - `SubmitPacket`: `InvalidField` (`packet_version`) for a PVN outside the valid set,
-    ///   `LengthMismatch` (`packet_len`) if the length field disagrees with the octets given,
-    ///   `OutOfRange` (`max_packet_len`) for a longer packet (LNK-010); `WouldBlock` if the
-    ///   field and the queue cannot take the packet whole (LNK-015, API-052).
-    /// - `Release`: `BufferTooSmall` if `out` is shorter than the data field (LNK-075).
-    pub fn step(
+    /// - `InvalidField` (`packet_version`) for a PVN outside the valid set;
+    /// - `LengthMismatch` (`packet_len`) if the length field disagrees with the octets given;
+    /// - `OutOfRange` (`max_packet_len`) for a longer packet (LNK-010);
+    /// - `WouldBlock` if the field and the queue cannot take the packet whole (LNK-015, API-052).
+    pub fn submit_packet(&mut self, packet: &[u8], now: Instant) -> Result<()> {
+        self.head
+            .submit(&mut self.bufs.zone, &mut self.bufs.queue, packet, now)
+    }
+
+    /// Releases the next releasable data field, or the idle field of the `IdleField` policy,
+    /// into `out` (LNK-011, LNK-012, LNK-014, API-057).
+    ///
+    /// On error, the field, queue, and configuration are left unchanged (API-058).
+    ///
+    /// # Errors
+    /// - `BufferTooSmall` if `out` is shorter than the data field (LNK-075).
+    pub fn release(
         &mut self,
-        input: GeneratorInput<'_>,
         now: Instant,
         out: &mut (impl ccsds_core::OutputBuffer + ?Sized),
-    ) -> Result<GeneratorActions> {
-        match input {
-            GeneratorInput::SubmitPacket(packet) => {
-                self.head
-                    .submit(&mut self.bufs.zone, &mut self.bufs.queue, packet, now)?;
-                Ok(GeneratorActions::new())
-            }
-            GeneratorInput::Release => {
-                let field = self.head.release(
-                    &mut self.bufs.zone,
-                    &mut self.bufs.queue,
-                    now,
-                    out.as_target(),
-                )?;
-                Ok(match field {
-                    Some(field) => GeneratorActions::one(GeneratorOutput::DataField(field)),
-                    None => GeneratorActions::new(),
-                })
-            }
-            GeneratorInput::Timeout => {
-                self.head.timeout(now);
-                Ok(GeneratorActions::new())
-            }
-        }
+    ) -> Result<Option<DataField>> {
+        self.head.release(
+            &mut self.bufs.zone,
+            &mut self.bufs.queue,
+            now,
+            out.as_target(),
+        )
+    }
+
+    /// Notifies the generator that the release deadline of the started field may have passed,
+    /// marking it releasable if due (API-053, LNK-012).
+    pub fn timeout(&mut self, now: Instant) {
+        self.head.timeout(now);
     }
 
     /// Replaces the configuration between data units, discarding the started field and queued
@@ -949,9 +921,7 @@ mod tests {
     use ccsds_core::ids::VcId;
     use ccsds_core::time::Instant;
 
-    use super::{
-        GeneratorInput, IdlePacketKind, IdlePolicy, PacketGenerator, PacketGeneratorConfig,
-    };
+    use super::{IdlePacketKind, IdlePolicy, PacketGenerator, PacketGeneratorConfig};
     use crate::common::ValidPvns;
     use crate::protocol::PacketChannel;
     use ccsds_core::{ErrorKind, Result, field};
@@ -1007,13 +977,8 @@ mod tests {
     fn submit_refuses_the_pvn_of_a_codec_not_compiled_in() {
         // req: LNK-010, GEN-009
         let mut g = PacketGenerator::<24, 64>::new(config().unwrap()).unwrap();
-        let mut out = [0_u8; 24];
         let e = g
-            .step(
-                GeneratorInput::SubmitPacket(&ABSENT_PACKET),
-                Instant::from_micros(0),
-                &mut out,
-            )
+            .submit_packet(&ABSENT_PACKET, Instant::from_micros(0))
             .unwrap_err();
         assert_eq!(
             (e.kind(), e.field()),

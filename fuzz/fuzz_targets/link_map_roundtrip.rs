@@ -13,11 +13,11 @@ use ccsds_link::common::Qos;
 use ccsds_link::extractor::PacketRun;
 use ccsds_link::reassembler::{
     FduIn, MapReassembler, MapReassemblerConfig, ReassemblerActions, ReassemblerChannel,
-    ReassemblerInput, ReassemblerMap, ReassemblerOutput, TcReassemblerParams,
+    ReassemblerMap, ReassemblerOutput, TcReassemblerParams,
 };
 use ccsds_link::segmenter::{
-    Framing, MapEntry, MapSegmenter, MapSegmenterConfig, SegmenterChannel, SegmenterInput,
-    SegmenterOutput, SegmenterService, TcSegmenterParams, UslpSegmenterParams,
+    Framing, MapEntry, MapSegmenter, MapSegmenterConfig, SegmenterChannel, SegmenterService,
+    TcSegmenterParams, UslpSegmenterParams,
 };
 use ccsds_uslp::{Upid, VcfCountLen};
 use libfuzzer_sys::arbitrary::{Result, Unstructured};
@@ -155,11 +155,10 @@ fn tc_trip(u: &mut Unstructured<'_>) -> Result<()> {
     let mut seg = MapSegmenter::<4, Q>::new(config).unwrap();
     let mut area = vec![0_u8; AREA];
     for i in &items {
-        let input = match i {
-            Item::Sdu(m, d) => SegmenterInput::SubmitSdu { map: *m, sdu: d },
-            Item::Packet(m, p) => SegmenterInput::SubmitPacket { map: *m, packet: p },
-        };
-        let _ = seg.step(input, T0, area.as_mut_slice()).unwrap();
+        match i {
+            Item::Sdu(m, d) => seg.submit_sdu(*m, d).unwrap(),
+            Item::Packet(m, p) => seg.submit_packet(*m, p).unwrap(),
+        }
     }
     let rmaps = [
         ReassemblerMap::sdu(vc(), 1, MAX_SDU).unwrap(),
@@ -181,26 +180,19 @@ fn tc_trip(u: &mut Unstructured<'_>) -> Result<()> {
         if fresh {
             qos = qos_of(bits.next().unwrap());
         }
-        let a = seg
-            .step(
-                SegmenterInput::NextFdu { handle: 1, qos },
-                T0,
-                area.as_mut_slice(),
-            )
-            .unwrap();
-        let Some(SegmenterOutput::Fdu(f)) = a.get(0).copied() else {
+        let Some(f) = seg.next_fdu(1, qos, T0, area.as_mut_slice()).unwrap() else {
             break;
         };
         fresh = matches!(f.framing, Framing::Whole | Framing::Last);
         let data = f.fdu.slice(&area).unwrap().to_vec();
         let mut out = vec![0_u8; AREA];
-        let input = ReassemblerInput::Fdu(FduIn {
+        let fdu = FduIn {
             vc: vc(),
             map: 0,
             gap: false,
             data: &data,
-        });
-        let r = reas.step(input, out.as_mut_slice()).unwrap();
+        };
+        let r = reas.push(fdu, out.as_mut_slice()).unwrap();
         collect(&r, &out, &mut delivered);
     }
     let want = expected(&items);
@@ -263,21 +255,17 @@ fn uslp_trip(u: &mut Unstructured<'_>) -> Result<()> {
     let mut area = vec![0_u8; AREA];
     let mut sent = Vec::new();
     for (item, stream) in &items {
-        let input = match item {
+        match item {
             Some(Item::Sdu(m, d)) => {
                 sent.push(item.clone().unwrap());
-                SegmenterInput::SubmitSdu { map: *m, sdu: d }
+                seg.submit_sdu(*m, d).unwrap();
             }
             Some(Item::Packet(m, p)) => {
                 sent.push(item.clone().unwrap());
-                SegmenterInput::SubmitPacket { map: *m, packet: p }
+                seg.submit_packet(*m, p).unwrap();
             }
-            None => SegmenterInput::SubmitOctets {
-                map: 3,
-                octets: stream,
-            },
-        };
-        let _ = seg.step(input, T0, area.as_mut_slice()).unwrap();
+            None => seg.submit_octets(3, stream, T0).unwrap(),
+        }
     }
     let rmaps = [
         ReassemblerMap::packets(vc(), 1, MAX_SDU).unwrap(),
@@ -298,23 +286,10 @@ fn uslp_trip(u: &mut Unstructured<'_>) -> Result<()> {
             qos = qos_of(bits.next().unwrap());
         }
         let at = Instant::from_micros(now);
-        let a = seg
-            .step(
-                SegmenterInput::NextFdu { handle: 1, qos },
-                at,
-                area.as_mut_slice(),
-            )
-            .unwrap();
-        let Some(SegmenterOutput::Fdu(f)) = a.get(0).copied() else {
+        let Some(f) = seg.next_fdu(1, qos, at, area.as_mut_slice()).unwrap() else {
             if let Some(due) = seg.next_deadline() {
                 now = due.as_micros();
-                let _ = seg
-                    .step(
-                        SegmenterInput::Timeout,
-                        Instant::from_micros(now),
-                        area.as_mut_slice(),
-                    )
-                    .unwrap();
+                seg.timeout(Instant::from_micros(now));
                 continue;
             }
             break;
@@ -322,13 +297,13 @@ fn uslp_trip(u: &mut Unstructured<'_>) -> Result<()> {
         fresh = matches!(f.framing, Framing::Whole | Framing::Last | Framing::Stream);
         let data = f.fdu.slice(&area).unwrap().to_vec();
         let mut out = vec![0_u8; AREA];
-        let input = ReassemblerInput::Fdu(FduIn {
+        let fdu = FduIn {
             vc: vc(),
             map: f.map.unwrap(),
             gap: false,
             data: &data,
-        });
-        let r = reas.step(input, out.as_mut_slice()).unwrap();
+        };
+        let r = reas.push(fdu, out.as_mut_slice()).unwrap();
         collect(&r, &out, &mut delivered);
     }
     let mut want = expected(&sent);

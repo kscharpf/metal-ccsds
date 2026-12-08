@@ -191,13 +191,6 @@ pub struct FieldIn<'a> {
     pub gap: bool,
 }
 
-/// An input of the `PacketExtractor` (docs/04-engines.md §4).
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum ExtractorInput<'a> {
-    /// A data field of the VC (LNK-060).
-    DataField(FieldIn<'a>),
-}
-
 /// An action of the `PacketExtractor` (API-057).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ExtractorOutput {
@@ -725,37 +718,33 @@ impl<const M: usize> PacketExtractor<M> {
         &self.head.status
     }
 
-    /// Runs one input (API-057). The extractor has no timer (API-053).
+    /// Extracts packets from one data field of the VC into `out` (LNK-060…LNK-064, API-057).
+    /// The extractor has no timer (API-053).
     ///
     /// An input that fails leaves the engine as it was and writes no action (API-058).
     ///
     /// # Errors
-    /// - `DataField`: the codec errors of the data field: `InvalidField`
-    ///   (`first_header_pointer`) for a TM field without a pointer, `Malformed`
-    ///   (`first_header_pointer` or `fhp_lvo_pointer`) for a pointer outside the zone, and the
-    ///   header errors of AOS and USLP; `BufferTooSmall` if `out` is shorter than
-    ///   `max_packet_len − 1` plus the zone (LNK-075).
-    pub fn step(
+    /// - The codec errors of the data field: `InvalidField` (`first_header_pointer`) for a TM
+    ///   field without a pointer, `Malformed` (`first_header_pointer` or `fhp_lvo_pointer`) for a
+    ///   pointer outside the zone, and the header errors of AOS and USLP;
+    /// - `BufferTooSmall` if `out` is shorter than `max_packet_len − 1` plus the zone (LNK-075).
+    pub fn extract(
         &mut self,
-        input: ExtractorInput<'_>,
+        field: FieldIn<'_>,
         out: &mut (impl ccsds_core::OutputBuffer + ?Sized),
     ) -> Result<ExtractorActions> {
-        match input {
-            ExtractorInput::DataField(input) => {
-                let ParsedField { pointer, zone } = self
-                    .head
-                    .config
-                    .protocol
-                    .parse(input.header_pointer, input.field)?;
-                self.head.data_field(
-                    &mut self.bufs.buf,
-                    pointer,
-                    zone,
-                    input.gap,
-                    out.as_target(),
-                )
-            }
-        }
+        let ParsedField { pointer, zone } = self
+            .head
+            .config
+            .protocol
+            .parse(field.header_pointer, field.field)?;
+        self.head.data_field(
+            &mut self.bufs.buf,
+            pointer,
+            zone,
+            field.gap,
+            out.as_target(),
+        )
     }
 
     /// Replaces the configuration between data units, resetting the assembly buffer and sync state

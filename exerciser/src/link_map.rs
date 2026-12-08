@@ -9,19 +9,17 @@ use ccsds_core::ErrorKind;
 use ccsds_core::ids::{MapId, VcId};
 use ccsds_core::time::{Duration, Instant};
 use ccsds_link::cltu::{
-    CLTU_PACKER_MAX_ACTIONS, CltuInput, CltuOutput, CltuPacker, CltuPackerConfig, CltuProtocol,
-    FrameIn, Repetitions,
+    CLTU_PACKER_MAX_ACTIONS, CltuPacker, CltuPackerConfig, CltuProtocol, FrameIn, Repetitions,
 };
 use ccsds_link::common::{MapService, Qos};
 use ccsds_link::extractor::PacketRun;
 use ccsds_link::reassembler::{
     FduIn, MAP_REASSEMBLER_MAX_ACTIONS, MapReassembler, MapReassemblerConfig, ReassemblerChannel,
-    ReassemblerInput, ReassemblerMap, ReassemblerOutput, ReassemblyEvent, TcReassemblerParams,
+    ReassemblerMap, ReassemblerOutput, ReassemblyEvent, TcReassemblerParams,
 };
 use ccsds_link::segmenter::{
-    Framing, MAP_SEGMENTER_MAX_ACTIONS, MapEntry, MapSegmenter, MapSegmenterConfig,
-    SegmenterChannel, SegmenterInput, SegmenterMapParams, SegmenterOutput, SegmenterService,
-    TcSegmenterParams, UslpSegmenterParams,
+    Framing, MapEntry, MapSegmenter, MapSegmenterConfig, SegmenterChannel, SegmenterMapParams,
+    SegmenterService, TcSegmenterParams, UslpSegmenterParams,
 };
 use ccsds_tc::PhysicalChannelConfig as TcPhysicalChannelConfig;
 use ccsds_uslp::{TransferFrameType, Upid, VcParams, VcfCountLen};
@@ -90,84 +88,25 @@ fn tc(t: &mut Tally) {
     };
     let mut out = [0u8; 16];
     let sdu = [bb(7u8); 20];
-    t.check(
-        seg.step(
-            SegmenterInput::SubmitSdu {
-                map: m1.get(),
-                sdu: &sdu,
-            },
-            now,
-            &mut out,
-        )
-        .is_ok_and(|a| a.is_empty()),
-    );
+    t.check(seg.submit_sdu(m1.get(), &sdu).is_ok());
     let packet = encapsulation(bb(3));
     let p = packet.as_slice();
+    t.check(seg.submit_packet(m2.get(), p).is_ok());
+    t.check(seg.submit_packet(m2.get(), p).is_ok());
     t.check(
-        seg.step(
-            SegmenterInput::SubmitPacket {
-                map: m2.get(),
-                packet: p,
-            },
-            now,
-            &mut out,
-        )
-        .is_ok(),
-    );
-    t.check(
-        seg.step(
-            SegmenterInput::SubmitPacket {
-                map: m2.get(),
-                packet: p,
-            },
-            now,
-            &mut out,
-        )
-        .is_ok(),
-    );
-    t.check(
-        seg.step(
-            SegmenterInput::SubmitOctets {
-                map: m1.get(),
-                octets: p,
-            },
-            now,
-            &mut out,
-        )
-        .err()
-        .map(|e| e.kind())
+        seg.submit_octets(m1.get(), p, now).err().map(|e| e.kind())
             == Some(ErrorKind::InvalidField),
     );
     t.check(
-        seg.step(
-            SegmenterInput::SubmitSdu {
-                map: m1.get(),
-                sdu: &[],
-            },
-            now,
-            &mut out,
-        )
-        .err()
-        .map(|e| e.kind())
-            == Some(ErrorKind::LengthMismatch),
+        seg.submit_sdu(m1.get(), &[]).err().map(|e| e.kind()) == Some(ErrorKind::LengthMismatch),
     );
-    t.check(
-        seg.step(SegmenterInput::Timeout, now, &mut out)
-            .is_ok_and(|a| a.is_empty()),
-    );
-    t.check(seg.next_deadline().is_none() && MAP_SEGMENTER_MAX_ACTIONS == 1);
+    seg.timeout(now);
+    t.check(seg.next_deadline().is_none());
     let mut short = [0u8; 4];
     t.check(
-        seg.step(
-            SegmenterInput::NextFdu {
-                handle: 1,
-                qos: Qos::SequenceControlled,
-            },
-            now,
-            &mut short,
-        )
-        .err()
-        .map(|e| e.kind())
+        seg.next_fdu(1, Qos::SequenceControlled, now, &mut short)
+            .err()
+            .map(|e| e.kind())
             == Some(ErrorKind::BufferTooSmall),
     );
     let Ok(rm1) = ReassemblerMap::sdu(vc, m1.get(), bb(S)) else {
@@ -195,20 +134,11 @@ fn tc(t: &mut Tally) {
     let mut delivered = 0_usize;
     // bound: three requests, one for each FDU of the queue (a segmented SDU and a block).
     for handle in 0..4 {
-        let step = seg.step(
-            SegmenterInput::NextFdu {
-                handle,
-                qos: Qos::SequenceControlled,
-            },
-            now,
-            &mut out,
-        );
-        let Ok(actions) = step else {
+        let Ok(next) = seg.next_fdu(handle, Qos::SequenceControlled, now, &mut out) else {
             t.check(false);
             return;
         };
-        for o in actions.iter() {
-            let SegmenterOutput::Fdu(f) = o;
+        if let Some(f) = next {
             t.check(
                 f.handle == handle
                     && Into::<u8>::into(f.vc) == 1
@@ -219,13 +149,13 @@ fn tc(t: &mut Tally) {
                 Framing::Whole | Framing::First | Framing::Continuing | Framing::Last
             ));
             let data = f.fdu.slice(&out).unwrap_or_default();
-            let input = ReassemblerInput::Fdu(FduIn {
+            let input = FduIn {
                 vc,
                 map: 0,
                 gap: false,
                 data,
-            });
-            let Ok(got) = reas.step(input, &mut area) else {
+            };
+            let Ok(got) = reas.push(input, &mut area) else {
                 t.check(false);
                 return;
             };
@@ -253,13 +183,13 @@ fn tc(t: &mut Tally) {
     t.check(seg.status().fdus_out.get() == 3 && seg.status().submitted.get() == 3);
     // Sequence violation, an unknown MAP, a block that does not tile, and Reconfigure.
     let events = |reas: &mut MapReassembler<2, S>, data: &[u8], area: &mut [u8; 64]| {
-        reas.step(
-            ReassemblerInput::Fdu(FduIn {
+        reas.push(
+            FduIn {
                 vc,
                 map: 0,
                 gap: false,
                 data,
-            }),
+            },
             area,
         )
         .map(|a| {
@@ -279,13 +209,13 @@ fn tc(t: &mut Tally) {
     t.check(events(&mut reas, &[0xC2, 0x00, 0x01], &mut area).is_err());
     t.check(events(&mut reas, &[], &mut area).is_err());
     t.check(
-        reas.step(
-            ReassemblerInput::Fdu(FduIn {
+        reas.push(
+            FduIn {
                 vc,
                 map: 0,
                 gap: false,
                 data: &[0x41, 1, 2],
-            }),
+            },
             &mut area,
         )
         .is_ok(),
@@ -316,41 +246,10 @@ fn tc(t: &mut Tally) {
         t.check(false);
         return;
     };
-    t.check(
-        pseg.step(
-            SegmenterInput::SubmitPacket {
-                map: zero.get(),
-                packet: p,
-            },
-            now,
-            &mut pout,
-        )
-        .is_ok(),
-    );
-    t.check(
-        pseg.step(
-            SegmenterInput::SubmitPacket {
-                map: zero.get(),
-                packet: p,
-            },
-            now,
-            &mut pout,
-        )
-        .is_ok(),
-    );
-    let fdu = pseg.step(
-        SegmenterInput::NextFdu {
-            handle: 9,
-            qos: Qos::Expedited,
-        },
-        now,
-        &mut pout,
-    );
-    t.check(fdu.is_ok_and(|a| {
-        a.get(0).is_some_and(
-            |o| matches!(o, SegmenterOutput::Fdu(f) if f.map.is_none() && f.fdu.len() == 8),
-        )
-    }));
+    t.check(pseg.submit_packet(zero.get(), p).is_ok());
+    t.check(pseg.submit_packet(zero.get(), p).is_ok());
+    let fdu = pseg.next_fdu(9, Qos::Expedited, now, &mut pout);
+    t.check(fdu.is_ok_and(|o| o.is_some_and(|f| f.map.is_none() && f.fdu.len() == 8)));
     let Ok(rp) = ReassemblerMap::packets(vc, zero.get(), bb(S)) else {
         t.check(false);
         return;
@@ -367,13 +266,13 @@ fn tc(t: &mut Tally) {
     let data = pout.get(..8).unwrap_or_default();
     t.check(
         preas
-            .step(
-                ReassemblerInput::Fdu(FduIn {
+            .push(
+                FduIn {
                     vc,
                     map: 0,
                     gap: false,
                     data,
-                }),
+                },
                 &mut area,
             )
             .is_ok_and(|a| a.len() == 1),
@@ -452,28 +351,8 @@ fn uslp(t: &mut Tally) {
     let mut out = [0u8; 16];
     let at = |us: u64| Instant::from_micros(bb(us));
     let sdu = [bb(5u8); 20];
-    t.check(
-        seg.step(
-            SegmenterInput::SubmitSdu {
-                map: m1.get(),
-                sdu: &sdu,
-            },
-            at(0),
-            &mut out,
-        )
-        .is_ok(),
-    );
-    t.check(
-        seg.step(
-            SegmenterInput::SubmitOctets {
-                map: m3.get(),
-                octets: &[1, 2, 3],
-            },
-            at(10),
-            &mut out,
-        )
-        .is_ok(),
-    );
+    t.check(seg.submit_sdu(m1.get(), &sdu).is_ok());
+    t.check(seg.submit_octets(m3.get(), &[1, 2, 3], at(10)).is_ok());
     t.check(seg.next_deadline() == Some(at(510)));
     let mut area = [0u8; 64];
     let rmaps = [
@@ -500,33 +379,25 @@ fn uslp(t: &mut Tally) {
     for handle in 0..6 {
         let now = at(u64::from(handle).saturating_mul(200));
         if handle == 3 {
-            t.check(seg.step(SegmenterInput::Timeout, now, &mut out).is_ok());
+            seg.timeout(now);
         }
-        let Ok(actions) = seg.step(
-            SegmenterInput::NextFdu {
-                handle,
-                qos: Qos::SequenceControlled,
-            },
-            now,
-            &mut out,
-        ) else {
+        let Ok(next) = seg.next_fdu(handle, Qos::SequenceControlled, now, &mut out) else {
             t.check(false);
             return;
         };
-        for o in actions.iter() {
-            let SegmenterOutput::Fdu(f) = o;
+        if let Some(f) = next {
             let Some(map) = f.map else {
                 t.check(false);
                 continue;
             };
             let data = f.fdu.slice(&out).unwrap_or_default();
-            let Ok(got) = reas.step(
-                ReassemblerInput::Fdu(FduIn {
+            let Ok(got) = reas.push(
+                FduIn {
                     vc,
                     map,
                     gap: false,
                     data,
-                }),
+                },
                 &mut area,
             ) else {
                 t.check(false);
@@ -567,13 +438,13 @@ fn uslp(t: &mut Tally) {
               len: usize,
               area: &mut [u8; 64]| {
         let data = f.get(..len).unwrap_or_default();
-        reas.step(
-            ReassemblerInput::Fdu(FduIn {
+        reas.push(
+            FduIn {
                 vc,
                 map: map.get(),
                 gap,
                 data,
-            }),
+            },
             area,
         )
     };
@@ -620,10 +491,6 @@ fn uslp(t: &mut Tally) {
 }
 
 /// The `CltuPacker` for TC and USLP.
-#[expect(
-    clippy::too_many_lines,
-    reason = "one straight-line call of every public API of the packer"
-)]
 fn cltu(t: &mut Tally) {
     let (Ok(tc), Ok(uslp)) = (
         CltuPackerConfig::new(CltuProtocol::Tc, bb(2), bb(12)),
@@ -657,34 +524,25 @@ fn cltu(t: &mut Tally) {
         qos: Qos::Expedited,
         ..ad
     };
-    t.check(
-        tp.step(CltuInput::AddFrame(ad), &mut out)
-            .is_ok_and(|a| a.is_empty()),
-    );
+    t.check(tp.add_frame(ad, &mut out).is_ok_and(|a| a.is_empty()));
     // 8 + 8 > 12: the pending unit is returned; the new frame is pending.
-    let r = tp.step(CltuInput::AddFrame(ad), &mut out);
+    let r = tp.add_frame(ad, &mut out);
     t.check(r.is_ok_and(|a| {
         a.len() == 1
-            && matches!(a.get(0), Some(CltuOutput::DataUnit(u))
+            && matches!(a.get(0), Some(u)
                 if u.frames == 1 && u.repetitions == rep && !u.truncated && u.unit.len() == 8)
     }));
     // The expedited service asks for no repetition, so it cannot share the unit.
-    let r = tp.step(CltuInput::AddFrame(bd), &mut out);
+    let r = tp.add_frame(bd, &mut out);
     t.check(r.is_ok_and(|a| a.len() == 1 && CLTU_PACKER_MAX_ACTIONS == 2));
+    t.check(tp.flush(&mut out).is_ok_and(|u| u.is_some()));
+    t.check(tp.flush(&mut out).is_ok_and(|u| u.is_none()));
     t.check(
-        tp.step(CltuInput::Flush, &mut out)
-            .is_ok_and(|a| a.len() == 1),
-    );
-    t.check(
-        tp.step(CltuInput::Flush, &mut out)
-            .is_ok_and(|a| a.is_empty()),
-    );
-    t.check(
-        tp.step(
-            CltuInput::AddFrame(FrameIn {
+        tp.add_frame(
+            FrameIn {
                 truncated: true,
                 ..ad
-            }),
+            },
             &mut out,
         )
         .err()
@@ -692,17 +550,17 @@ fn cltu(t: &mut Tally) {
             == Some(ErrorKind::InvalidField),
     );
     t.check(
-        tp.step(CltuInput::AddFrame(FrameIn { frame: &[], ..ad }), &mut out)
+        tp.add_frame(FrameIn { frame: &[], ..ad }, &mut out)
             .err()
             .map(|e| e.kind())
             == Some(ErrorKind::LengthMismatch),
     );
     t.check(
-        tp.step(
-            CltuInput::AddFrame(FrameIn {
+        tp.add_frame(
+            FrameIn {
                 frame: &[0; 13],
                 ..ad
-            }),
+            },
             &mut out,
         )
         .err()
@@ -711,29 +569,24 @@ fn cltu(t: &mut Tally) {
     );
     let mut short = [0u8; 3];
     t.check(
-        tp.step(CltuInput::AddFrame(ad), &mut short)
-            .err()
-            .map(|e| e.kind())
-            == Some(ErrorKind::BufferTooSmall),
+        tp.add_frame(ad, &mut short).err().map(|e| e.kind()) == Some(ErrorKind::BufferTooSmall),
     );
     let truncated = FrameIn {
         truncated: true,
         ..ad
     };
     t.check(
-        up.step(CltuInput::AddFrame(truncated), &mut out)
+        up.add_frame(truncated, &mut out)
             .is_ok_and(|a| a.is_empty()),
     );
-    let r = up.step(
-        CltuInput::AddFrame(FrameIn {
+    let r = up.add_frame(
+        FrameIn {
             truncated: false,
             ..ad
-        }),
+        },
         &mut out,
     );
-    t.check(r.is_ok_and(
-        |a| matches!(a.get(0), Some(CltuOutput::DataUnit(u)) if u.truncated && u.frames == 1),
-    ));
+    t.check(r.is_ok_and(|a| matches!(a.get(0), Some(u) if u.truncated && u.frames == 1)));
     t.check(up.reconfigure(uslp) == Ok(8));
     let s = up.status();
     t.check(s.frames_in.get() == 2 && s.units_out.get() == 1 && s.discarded_octets.get() == 8);

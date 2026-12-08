@@ -258,16 +258,13 @@ impl<P: UplinkProtocol, const M: usize, const F: usize> FrameUplink<P, M, F> {
         area: &mut [u8],
         out: &mut dyn Output,
     ) -> Option<Vec<u8>> {
-        use metal_ccsds::link::segmenter::{SegmenterInput, SegmenterOutput};
-        let request = SegmenterInput::NextFdu { handle, qos };
-        let actions = match self.segmenter.step(request, now, area) {
-            Ok(actions) => actions,
+        let fdu = match self.segmenter.next_fdu(handle, qos, now, area) {
+            Ok(fdu) => fdu?,
             Err(error) => {
                 self.refuse(out, STAGE_NEXT_FDU, error, 0);
                 return None;
             }
         };
-        let SegmenterOutput::Fdu(fdu) = *actions.get(0)?;
         let Some(octets) = fdu.fdu.slice(area) else {
             // Unreachable by construction: the segmenter's FDU lies within the area it was
             // given. Kept as a refusal so that no index or unwrap is needed (GEN-020).

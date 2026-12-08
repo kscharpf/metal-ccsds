@@ -16,21 +16,18 @@ use ccsds_core::time::{Duration, Instant};
 use ccsds_core::{Error, ErrorKind};
 use ccsds_link::common::{Counter, IdlePacketKind, IdlePolicy, Occupancy, Qos, ValidPvns};
 use ccsds_link::extractor::{
-    EXTRACTOR_MAX_ACTIONS, ExtractionError, ExtractorInput, ExtractorOutput, FieldIn, MIN_ASSEMBLY,
+    EXTRACTOR_MAX_ACTIONS, ExtractionError, ExtractorOutput, FieldIn, MIN_ASSEMBLY,
     PacketExtractor, PacketExtractorConfig, PacketRun,
 };
-use ccsds_link::generator::{
-    GeneratorInput, GeneratorOutput, PACKET_GENERATOR_MAX_ACTIONS, PacketGenerator,
-    PacketGeneratorConfig,
-};
+use ccsds_link::generator::{PacketGenerator, PacketGeneratorConfig};
 use ccsds_link::protocol::{
     AosParams, LinkProtocol, PacketChannel, PacketProtocolConfig, Route, UslpParams,
 };
 use ccsds_link::receiver::{
     AosChannel, AosContent, AosVc, CallerDiscardReason, DeliveryService, DiscardReason,
     FRAME_RECEIVER_MAX_ACTIONS, FrameReceiver, FrameReceiverConfig, MapSet, PlainFrame,
-    ReceiverActions, ReceiverChannel, ReceiverInput, ReceiverOutput, ReceiverVcParams, TcChannel,
-    TcVc, TmChannel, TmVc, UslpChannel, UslpVc, VcEntry,
+    ReceiverActions, ReceiverChannel, ReceiverOutput, ReceiverVcParams, TcChannel, TcVc, TmChannel,
+    TmVc, UslpChannel, UslpVc, VcEntry,
 };
 use ccsds_tm::{DataFieldContent, FshLen, VcConfig as TmVirtualChannelConfig};
 use ccsds_uslp::{PhysicalChannelConfig as UslpPhysicalChannelConfig, TransferFrameType, Upid};
@@ -133,15 +130,10 @@ fn trip(
     };
     t.check(extractor.config() == &ext_config);
 
-    let mut out = [0u8; D];
     let packets = [space(bb(30), 1), encapsulation(bb(12), 2), space(bb(7), 3)];
     for (i, p) in packets.iter().enumerate() {
         let at = Instant::from_micros(u64::try_from(i).unwrap_or(0));
-        t.check(
-            generator
-                .step(GeneratorInput::SubmitPacket(bb(p.octets())), at, &mut out)
-                .is_ok(),
-        );
+        t.check(generator.submit_packet(bb(p.octets()), at).is_ok());
     }
     // The first field is full, so no deadline runs.
     t.check(generator.next_deadline().is_none());
@@ -176,29 +168,24 @@ fn flow(
     let mut fields = 0usize;
     for round in 0..6_u64 {
         let at = Instant::from_micros(bb(1_000_u64.saturating_add(round.saturating_mul(1_000))));
-        t.check(
-            generator
-                .step(GeneratorInput::Timeout, at, &mut out)
-                .is_ok(),
-        );
-        let Ok(actions) = generator.step(GeneratorInput::Release, at, &mut out) else {
+        generator.timeout(at);
+        let Ok(released) = generator.release(at, &mut out) else {
             t.check(false);
             return;
         };
-        for action in actions.iter() {
-            let GeneratorOutput::DataField(f) = action;
+        if let Some(f) = released {
             fields = fields.saturating_add(1);
             let Some(field) = f.field.slice(&out) else {
                 t.check(false);
                 continue;
             };
             t.check(f.vc == 1 && f.route == expected_route);
-            let input = ExtractorInput::DataField(FieldIn {
+            let field_in = FieldIn {
                 field: bb(field),
                 header_pointer: matches!(proto, PacketProtocolConfig::Tm).then_some(f.pointer),
                 gap: false,
-            });
-            let Ok(got) = extractor.step(input, &mut area) else {
+            };
+            let Ok(got) = extractor.extract(field_in, &mut area) else {
                 t.check(false);
                 continue;
             };
@@ -221,7 +208,6 @@ fn flow(
 
 /// The refusals of a generator leave it as it was; `Reconfigure` discards what it holds.
 fn refusals(t: &mut Tally, generator: &mut PacketGenerator<D, Q>, config: PacketGeneratorConfig) {
-    let mut out = [0u8; D];
     let at = Instant::from_micros(2_000);
     let invalid = space(7, 0);
     let mut wrong_version = invalid;
@@ -230,37 +216,23 @@ fn refusals(t: &mut Tally, generator: &mut PacketGenerator<D, Q>, config: Packet
     }
     let mut mismatch = space(8, 0);
     mismatch.len = 9;
-    let refused = |g: &mut PacketGenerator<D, Q>, p: &[u8], out: &mut [u8; D]| {
-        g.step(GeneratorInput::SubmitPacket(bb(p)), at, out)
-            .err()
-            .map(|e| e.kind())
+    let refused = |g: &mut PacketGenerator<D, Q>, p: &[u8]| {
+        g.submit_packet(bb(p), at).err().map(|e| e.kind())
     };
-    t.check(refused(generator, wrong_version.octets(), &mut out) == Some(ErrorKind::InvalidField));
-    t.check(refused(generator, mismatch.octets(), &mut out) == Some(ErrorKind::LengthMismatch));
-    t.check(refused(generator, &[], &mut out) == Some(ErrorKind::InvalidField));
+    t.check(refused(generator, wrong_version.octets()) == Some(ErrorKind::InvalidField));
+    t.check(refused(generator, mismatch.octets()) == Some(ErrorKind::LengthMismatch));
+    t.check(refused(generator, &[]) == Some(ErrorKind::InvalidField));
     let mut many = 0usize;
     // bound: the queue holds at most Q octets, and every accepted packet adds at least 7.
-    while many < Q && refused(generator, space(bb(48), 4).octets(), &mut out).is_none() {
+    while many < Q && refused(generator, space(bb(48), 4).octets()).is_none() {
         many = many.saturating_add(1);
     }
-    t.check(refused(generator, space(bb(48), 4).octets(), &mut out) == Some(ErrorKind::WouldBlock));
+    t.check(refused(generator, space(bb(48), 4).octets()) == Some(ErrorKind::WouldBlock));
     let mut short = [0u8; 4];
+    generator.timeout(Instant::from_micros(9_000));
     t.check(
         generator
-            .step(
-                GeneratorInput::Timeout,
-                Instant::from_micros(9_000),
-                &mut short,
-            )
-            .is_ok(),
-    );
-    t.check(
-        generator
-            .step(
-                GeneratorInput::Release,
-                Instant::from_micros(9_000),
-                &mut short,
-            )
+            .release(Instant::from_micros(9_000), &mut short)
             .err()
             .map(|e| e.kind())
             == Some(ErrorKind::BufferTooSmall),
@@ -279,7 +251,7 @@ fn refusals(t: &mut Tally, generator: &mut PacketGenerator<D, Q>, config: Packet
         return;
     };
     t.check(octets > 0);
-    t.check(PACKET_GENERATOR_MAX_ACTIONS == 1 && generator.status().discarded_octets.get() > 0);
+    t.check(generator.status().discarded_octets.get() > 0);
 }
 
 /// The extractor takes a gap, refuses an area that is too small, counts, and reconfigures.
@@ -291,20 +263,21 @@ fn extractor_refusals(
 ) {
     let mut area = [0u8; M + D];
     let field = [0u8; D];
-    let gap = ExtractorInput::DataField(FieldIn {
+    let gap = FieldIn {
         field: bb(&field),
         header_pointer: bb(no_start),
         gap: true,
-    });
-    t.check(extractor.step(gap, &mut area).is_ok());
+    };
+    t.check(extractor.extract(gap, &mut area).is_ok());
     let mut tiny = [0u8; 8];
-    let input = ExtractorInput::DataField(FieldIn {
+    let input = FieldIn {
         field: bb(&field),
         header_pointer: no_start,
         gap: false,
-    });
+    };
     t.check(
-        extractor.step(input, &mut tiny).err().map(|e| e.kind()) == Some(ErrorKind::BufferTooSmall),
+        extractor.extract(input, &mut tiny).err().map(|e| e.kind())
+            == Some(ErrorKind::BufferTooSmall),
     );
     let s = extractor.status();
     t.check(s.fields_in.get() >= 4 && s.packets_out.get() >= 3 && s.gaps.get() == 1);
@@ -522,7 +495,7 @@ fn feed<const V: usize>(
     area: &mut [u8],
 ) -> Result<ReceiverActions, Error> {
     let plain = decode(bb(octets))?;
-    rx.step(ReceiverInput::Frame(plain), area)
+    rx.receive(plain, area)
 }
 
 /// The `FrameReceiver` for each protocol: a frame of a served VC, one of an unknown VC, a gap,
@@ -596,15 +569,9 @@ fn receivers(t: &mut Tally) {
         )
     }));
     t.check(feed(&mut tm, &first[1..], plain_tm, &mut area).is_err());
-    t.check(tm.step(ReceiverInput::FrameLoss, &mut area).is_ok());
-    t.check(
-        tm.step(
-            ReceiverInput::CallerDiscard(bb(CallerDiscardReason::CrcMismatch)),
-            &mut area,
-        )
-        .is_ok(),
-    );
-    t.check(tm.step(ReceiverInput::RawFrame(&first), &mut area).is_err());
+    tm.frame_loss();
+    tm.caller_discard(bb(CallerDiscardReason::CrcMismatch));
+    t.check(tm.raw_frame(&first, &mut area).is_err());
     t.check(tm.reconfigure(config).is_ok());
     let status = tm.status();
     t.check(
@@ -651,13 +618,8 @@ fn receiver_aos(t: &mut Tally) {
     );
     t.check(feed(&mut aos, &aos_in, plain_aos, &mut area).is_ok_and(|o| o.len() == 2));
     t.check(
-        aos.step(ReceiverInput::RawFrame(&aos_in), &mut area)
-            .is_ok_and(|o| {
-                matches!(
-                    o.get(0),
-                    Some(ReceiverOutput::InsertSdu { replay: None, .. })
-                )
-            }),
+        aos.raw_frame(&aos_in, &mut area)
+            .is_ok_and(|r| r.len() == 2),
     );
     t.check(
         aos_config.raw_frames()

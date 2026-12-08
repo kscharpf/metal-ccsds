@@ -5,7 +5,6 @@
     clippy::unwrap_used,
     clippy::arithmetic_side_effects,
     clippy::indexing_slicing,
-    unused_must_use,
     reason = "tests fail loudly by design, and many steps are run for their effect on the state"
 )]
 
@@ -13,14 +12,8 @@ use ccsds_aos::{BitstreamPointer, ValidBitCount};
 use ccsds_core::ErrorKind;
 use ccsds_core::field;
 use ccsds_core::ids::{MapId, VcId};
-use ccsds_link::access::{
-    ACCESS_GENERATOR_MAX_ACTIONS, AccessChannel, AccessGenerator, AccessGeneratorConfig,
-    AccessInput, AccessOutput,
-};
-use ccsds_link::bitstream::{
-    BITSTREAM_GENERATOR_MAX_ACTIONS, BitstreamGenerator, BitstreamGeneratorConfig, BitstreamInput,
-    BitstreamOutput,
-};
+use ccsds_link::access::{AccessChannel, AccessField, AccessGenerator, AccessGeneratorConfig};
+use ccsds_link::bitstream::{BitstreamGenerator, BitstreamGeneratorConfig};
 use ccsds_link::common::Qos;
 use ccsds_link::protocol::UslpParams;
 use ccsds_testkit::strategies;
@@ -153,11 +146,8 @@ fn an_access_configuration_the_blue_books_forbid_is_refused() {
     );
 }
 
-fn field_of(a: &ccsds_link::access::AccessActions, out: &[u8]) -> Option<Vec<u8>> {
-    match a.get(0) {
-        Some(AccessOutput::DataField(f)) => Some(f.field.slice(out).unwrap().to_vec()),
-        _ => None,
-    }
+fn field_of(f: Option<AccessField>, out: &[u8]) -> Option<Vec<u8>> {
+    f.map(|f| f.field.slice(out).unwrap().to_vec())
 }
 
 #[test]
@@ -166,9 +156,7 @@ fn an_sdu_the_generator_cannot_take_is_refused_and_changes_nothing() {
     let config = uslp_config(11).with_max_sdu_len(20).unwrap();
     let mut g = AccessGenerator::<40>::new(config).unwrap();
     let mut out = [0; 11];
-    let mut submit = |g: &mut AccessGenerator<40>, n: usize| {
-        g.step(AccessInput::SubmitSdu(&vec![7; n]), &mut out)
-    };
+    let submit = |g: &mut AccessGenerator<40>, n: usize| g.submit_sdu(&vec![7; n]);
     assert_eq!(
         named(submit(&mut g, 0)),
         (ErrorKind::LengthMismatch, Some("sdu_len"))
@@ -189,15 +177,12 @@ fn an_sdu_the_generator_cannot_take_is_refused_and_changes_nothing() {
     assert_eq!((s.queue.current(), s.queue.high_water()), (36, 36));
     // A field needs the whole output area.
     let mut short = [0; 10];
-    assert_eq!(
-        kind(g.step(AccessInput::Release, &mut short)),
-        ErrorKind::BufferTooSmall
-    );
+    assert_eq!(kind(g.release(&mut short)), ErrorKind::BufferTooSmall);
     assert_eq!(g.status().fields_out.get(), 0);
     // The refusals changed nothing: the first field starts the first SDU.
-    let a = g.step(AccessInput::Release, &mut out).unwrap();
+    let f = g.release(&mut out).unwrap();
     assert_eq!(
-        field_of(&a, &out).unwrap(),
+        field_of(f, &out).unwrap(),
         [0x20, 0xFF, 0xFF, 7, 7, 7, 7, 7, 7, 7, 7]
     );
     // Reconfigure discards what is left of the first SDU and the second.
@@ -205,17 +190,13 @@ fn an_sdu_the_generator_cannot_take_is_refused_and_changes_nothing() {
     assert_eq!(octets, 12 + 16);
     assert_eq!(g.status().discarded_octets.get(), 28);
     // Even with an empty queue, a short output area is rejected (LNK-075).
-    assert_eq!(
-        kind(g.step(AccessInput::Release, &mut short)),
-        ErrorKind::BufferTooSmall
-    );
-    assert!(g.step(AccessInput::Release, &mut out).unwrap().is_empty());
+    assert_eq!(kind(g.release(&mut short)), ErrorKind::BufferTooSmall);
+    assert!(g.release(&mut out).unwrap().is_none());
     assert_eq!(g.reconfigure(config).unwrap(), 0);
     assert_eq!(
         named(g.reconfigure(config.with_max_sdu_len(39).unwrap())),
         (ErrorKind::CapacityExceeded, Some("max_sdu_len"))
     );
-    assert_eq!(ACCESS_GENERATOR_MAX_ACTIONS, 1);
     assert_eq!(g.config().field_len(), 11);
 }
 
@@ -231,10 +212,7 @@ fn the_queue_frees_what_a_release_takes() {
     .unwrap();
     let mut g = AccessGenerator::<12>::new(config).unwrap();
     let mut short = [0; 3];
-    assert_eq!(
-        kind(g.step(AccessInput::Release, &mut short)),
-        ErrorKind::BufferTooSmall
-    );
+    assert_eq!(kind(g.release(&mut short)), ErrorKind::BufferTooSmall);
     let aos_cfg = AccessGeneratorConfig::new(
         AccessChannel::Aos {
             vc: VcId::<6>::new(1).unwrap(),
@@ -243,26 +221,20 @@ fn the_queue_frees_what_a_release_takes() {
     )
     .unwrap();
     let mut ga = AccessGenerator::<12>::new(aos_cfg).unwrap();
-    assert_eq!(
-        kind(ga.step(AccessInput::Release, &mut short)),
-        ErrorKind::BufferTooSmall
-    );
+    assert_eq!(kind(ga.release(&mut short)), ErrorKind::BufferTooSmall);
     let mut out = [0; 4];
     let sdu = |n: u8| [n; 4];
-    g.step(AccessInput::SubmitSdu(&sdu(1)), &mut out).unwrap();
-    g.step(AccessInput::SubmitSdu(&sdu(2)), &mut out).unwrap();
-    assert_eq!(
-        kind(g.step(AccessInput::SubmitSdu(&sdu(3)), &mut out)),
-        ErrorKind::WouldBlock
-    );
-    let a = g.step(AccessInput::Release, &mut out).unwrap();
-    assert_eq!(field_of(&a, &out).unwrap(), sdu(1));
-    g.step(AccessInput::SubmitSdu(&sdu(3)), &mut out).unwrap();
+    g.submit_sdu(&sdu(1)).unwrap();
+    g.submit_sdu(&sdu(2)).unwrap();
+    assert_eq!(kind(g.submit_sdu(&sdu(3))), ErrorKind::WouldBlock);
+    let f = g.release(&mut out).unwrap();
+    assert_eq!(field_of(f, &out).unwrap(), sdu(1));
+    g.submit_sdu(&sdu(3)).unwrap();
     for n in [2, 3] {
-        let a = g.step(AccessInput::Release, &mut out).unwrap();
-        assert_eq!(field_of(&a, &out).unwrap(), sdu(n));
+        let f = g.release(&mut out).unwrap();
+        assert_eq!(field_of(f, &out).unwrap(), sdu(n));
     }
-    assert!(g.step(AccessInput::Release, &mut out).unwrap().is_empty());
+    assert!(g.release(&mut out).unwrap().is_none());
 }
 
 /// Reassembles SDUs from the fields of rules `001` and `010` with the Last Valid Octet Pointer.
@@ -293,16 +265,11 @@ proptest! {
         let mut g = AccessGenerator::<256>::new(config).unwrap();
         let mut out = vec![0_u8; field_len];
         for sdu in &sdus {
-            g.step(AccessInput::SubmitSdu(sdu), out.as_mut_slice()).unwrap();
+            g.submit_sdu(sdu).unwrap();
         }
         let mut fields = Vec::new();
-        loop {
-            let a = g.step(AccessInput::Release, out.as_mut_slice()).unwrap();
-            prop_assert!(a.len() <= ACCESS_GENERATOR_MAX_ACTIONS);
-            match field_of(&a, &out) {
-                Some(f) => fields.push(f),
-                None => break,
-            }
+        while let Some(f) = field_of(g.release(out.as_mut_slice()).unwrap(), &out) {
+            fields.push(f);
         }
         let (mut got, mut current) = (Vec::new(), Vec::new());
         reassemble(&fields, &mut got, &mut current);
@@ -343,9 +310,7 @@ fn bits_the_generator_cannot_take_are_refused_and_change_nothing() {
     // req: LNK-021, LNK-002, API-052, API-058, API-056
     let mut g = BitstreamGenerator::<2>::new(bit_config(6, 0));
     let mut out = [0; 6];
-    let submit = |g: &mut BitstreamGenerator<2>, bits: &[u8], n| {
-        g.step(BitstreamInput::SubmitBits { bits, bit_len: n }, &mut [0; 6])
-    };
+    let submit = |g: &mut BitstreamGenerator<2>, bits: &[u8], n| g.submit_bits(bits, n);
     assert_eq!(
         named(submit(&mut g, &[0xFF], 0)),
         (ErrorKind::LengthMismatch, Some("sdu_len"))
@@ -365,14 +330,8 @@ fn bits_the_generator_cannot_take_are_refused_and_change_nothing() {
     );
     assert_eq!((s.queue.current(), s.queue.high_water()), (2, 2));
     let mut short = [0; 5];
-    assert_eq!(
-        kind(g.step(BitstreamInput::Release, &mut short)),
-        ErrorKind::BufferTooSmall
-    );
-    let a = g.step(BitstreamInput::Release, &mut out).unwrap();
-    let Some(BitstreamOutput::DataField(f)) = a.get(0) else {
-        panic!("no field")
-    };
+    assert_eq!(kind(g.release(&mut short)), ErrorKind::BufferTooSmall);
+    let f = g.release(&mut out).unwrap();
     // 16 bits of a 32-bit zone: the pointer is the last valid bit.
     assert_eq!(
         (f.vc.get(), f.pointer, f.field.len()),
@@ -384,10 +343,8 @@ fn bits_the_generator_cannot_take_are_refused_and_change_nothing() {
     );
     assert_eq!(out, [0x00, 0x0F, 0xFF, 0xFF, 0x00, 0x00]);
     // An idle B_PDU, then a Reconfigure of nothing queued.
-    let a = g.step(BitstreamInput::Release, &mut out).unwrap();
-    assert!(
-        matches!(a.get(0), Some(BitstreamOutput::DataField(f)) if f.pointer == BitstreamPointer::OnlyIdle)
-    );
+    let f = g.release(&mut out).unwrap();
+    assert_eq!(f.pointer, BitstreamPointer::OnlyIdle);
     assert_eq!(g.status().idle_fields.get(), 1);
     assert_eq!(g.reconfigure(bit_config(6, 0)), 0);
     // Bits discarded are counted in whole octets.
@@ -396,7 +353,6 @@ fn bits_the_generator_cannot_take_are_refused_and_change_nothing() {
     assert_eq!(octets, 2);
     assert_eq!(g.status().discarded_octets.get(), 2);
     assert_eq!(g.config().field_len(), 8);
-    assert_eq!(BITSTREAM_GENERATOR_MAX_ACTIONS, 1);
 }
 
 /// The valid bits of a released `B_PDU`.
@@ -426,16 +382,12 @@ proptest! {
         let mut sent = Vec::new();
         for (bytes, n) in &chunks {
             let n = (*n).min(bytes.len() * 8);
-            g.step(BitstreamInput::SubmitBits { bits: bytes, bit_len: n }, out.as_mut_slice()).unwrap();
+            g.submit_bits(bytes, n).unwrap();
             sent.extend((0..n).map(|i| bytes[i / 8] & (0x80 >> (i % 8)) != 0));
         }
         let mut got = Vec::new();
         while got.len() < sent.len() {
-            let a = g.step(BitstreamInput::Release, out.as_mut_slice()).unwrap();
-            prop_assert!(a.len() <= BITSTREAM_GENERATOR_MAX_ACTIONS);
-            let Some(BitstreamOutput::DataField(f)) = a.get(0) else {
-                panic!("no field")
-            };
+            let f = g.release(out.as_mut_slice()).unwrap();
             got.extend(valid_bits(&out, f.pointer));
         }
         prop_assert_eq!(got, sent);
@@ -458,10 +410,9 @@ fn the_pointer_of_a_field_matches_each_protocols_rules() {
         .unwrap(),
     )
     .unwrap();
-    tm.step(AccessInput::SubmitSdu(&[1, 2, 3, 4]), &mut out)
-        .unwrap();
-    let a = tm.step(AccessInput::Release, &mut out).unwrap();
-    assert!(matches!(a.get(0), Some(AccessOutput::DataField(f)) if f.pointer.is_none()));
+    tm.submit_sdu(&[1, 2, 3, 4]).unwrap();
+    let f = tm.release(&mut out).unwrap().unwrap();
+    assert!(f.pointer.is_none());
 
     let mut aos = AccessGenerator::<16>::new(
         AccessGeneratorConfig::new(
@@ -473,53 +424,30 @@ fn the_pointer_of_a_field_matches_each_protocols_rules() {
         .unwrap(),
     )
     .unwrap();
-    aos.step(AccessInput::SubmitSdu(&[1, 2, 3, 4]), &mut out)
-        .unwrap();
-    let a = aos.step(AccessInput::Release, &mut out).unwrap();
-    assert!(matches!(a.get(0), Some(AccessOutput::DataField(f)) if f.pointer.is_none()));
+    aos.submit_sdu(&[1, 2, 3, 4]).unwrap();
+    let f = aos.release(&mut out).unwrap().unwrap();
+    assert!(f.pointer.is_none());
 
     // USLP Access fields carry the raw Last Valid Octet Pointer (732.1 §4.1.4.2.4.5-6).
     let mut uslp =
         AccessGenerator::<32>::new(uslp_config(9).with_max_sdu_len(12).unwrap()).unwrap();
-    uslp.step(AccessInput::SubmitSdu(&[7; 12]), &mut out)
-        .unwrap();
-    let a1 = uslp.step(AccessInput::Release, &mut out).unwrap();
-    assert!(matches!(a1.get(0), Some(AccessOutput::DataField(f)) if f.pointer == Some(0xFFFF)));
-    let a2 = uslp.step(AccessInput::Release, &mut out).unwrap();
-    assert!(matches!(a2.get(0), Some(AccessOutput::DataField(f)) if f.pointer == Some(5)));
+    uslp.submit_sdu(&[7; 12]).unwrap();
+    let f1 = uslp.release(&mut out).unwrap().unwrap();
+    assert_eq!(f1.pointer, Some(0xFFFF));
+    let f2 = uslp.release(&mut out).unwrap().unwrap();
+    assert_eq!(f2.pointer, Some(5));
 
     // Bitstream Data Pointer (732.0 §4.1.4.3.3).
     let mut b = BitstreamGenerator::<8>::new(bit_config(3, 0));
-    let a = b.step(BitstreamInput::Release, &mut out).unwrap();
-    assert!(matches!(
-        a.get(0),
-        Some(BitstreamOutput::DataField(f)) if f.pointer == BitstreamPointer::OnlyIdle
-    ));
-    b.step(
-        BitstreamInput::SubmitBits {
-            bits: &[0xFF],
-            bit_len: 8,
-        },
-        &mut out,
-    )
-    .unwrap();
-    let a = b.step(BitstreamInput::Release, &mut out).unwrap();
-    assert!(matches!(
-        a.get(0),
-        Some(BitstreamOutput::DataField(f)) if f.pointer == BitstreamPointer::AllValid
-    ));
-    b.step(
-        BitstreamInput::SubmitBits {
-            bits: &[0xE0],
-            bit_len: 3,
-        },
-        &mut out,
-    )
-    .unwrap();
-    let a = b.step(BitstreamInput::Release, &mut out).unwrap();
-    assert!(matches!(
-        a.get(0),
-        Some(BitstreamOutput::DataField(f))
-            if f.pointer == BitstreamPointer::ValidBits(ValidBitCount::new(3).unwrap())
-    ));
+    let f = b.release(&mut out).unwrap();
+    assert_eq!(f.pointer, BitstreamPointer::OnlyIdle);
+    b.submit_bits(&[0xFF], 8).unwrap();
+    let f = b.release(&mut out).unwrap();
+    assert_eq!(f.pointer, BitstreamPointer::AllValid);
+    b.submit_bits(&[0xE0], 3).unwrap();
+    let f = b.release(&mut out).unwrap();
+    assert_eq!(
+        f.pointer,
+        BitstreamPointer::ValidBits(ValidBitCount::new(3).unwrap())
+    );
 }
