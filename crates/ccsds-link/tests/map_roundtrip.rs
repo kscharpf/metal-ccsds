@@ -140,7 +140,7 @@ fn collect(actions: &ReassemblerActions, area: &[u8], d: &mut Delivered) {
             ReassemblerOutput::StreamData { data, .. } => {
                 d.stream.extend_from_slice(data.slice(area).unwrap());
             }
-            ReassemblerOutput::Event { .. } | ReassemblerOutput::Discarded { .. } => d.events += 1,
+            ReassemblerOutput::Event { .. } => d.events += 1,
         }
     }
 }
@@ -437,16 +437,21 @@ proptest! {
         for (kind, map, data, exp, dt) in &steps {
             now += dt;
             let m = *map % 4;
-            let input = match kind {
-                0 => SegmenterInput::SubmitSdu { map: m, sdu: data },
-                1 => SegmenterInput::SubmitPacket { map: m, packet: data },
-                2 => SegmenterInput::SubmitOctets { map: m, octets: data },
-                3 => SegmenterInput::NextFdu { handle: 1, qos: qos_of(*exp) },
-                4 => SegmenterInput::Timeout,
-                _ => SegmenterInput::Reconfigure(config),
-            };
-            if let Err(e) = seg.step(input, Instant::from_micros(now), &mut area) {
-                prop_assert_ne!(e.kind(), ErrorKind::InternalError);
+            if *kind >= 5 {
+                if let Err(e) = seg.reconfigure(config) {
+                    prop_assert_ne!(e.kind(), ErrorKind::InternalError);
+                }
+            } else {
+                let input = match kind {
+                    0 => SegmenterInput::SubmitSdu { map: m, sdu: data },
+                    1 => SegmenterInput::SubmitPacket { map: m, packet: data },
+                    2 => SegmenterInput::SubmitOctets { map: m, octets: data },
+                    3 => SegmenterInput::NextFdu { handle: 1, qos: qos_of(*exp) },
+                    _ => SegmenterInput::Timeout,
+                };
+                if let Err(e) = seg.step(input, Instant::from_micros(now), &mut area) {
+                    prop_assert_ne!(e.kind(), ErrorKind::InternalError);
+                }
             }
         }
     }
@@ -473,13 +478,15 @@ proptest! {
             if let Some(first) = tfdf.first_mut() {
                 *first ^= *rule << 6;
             }
-            let input = if *reconfigure {
-                ReassemblerInput::Reconfigure(config)
+            if *reconfigure {
+                if let Err(e) = reas.reconfigure(config) {
+                    prop_assert_ne!(e.kind(), ErrorKind::InternalError);
+                }
             } else {
-                ReassemblerInput::Fdu(FduIn { vc: vc(), map: *map, gap: *gap, data: &tfdf })
-            };
-            if let Err(e) = reas.step(input, &mut area) {
-                prop_assert_ne!(e.kind(), ErrorKind::InternalError);
+                let input = ReassemblerInput::Fdu(FduIn { vc: vc(), map: *map, gap: *gap, data: &tfdf });
+                if let Err(e) = reas.step(input, &mut area) {
+                    prop_assert_ne!(e.kind(), ErrorKind::InternalError);
+                }
             }
         }
     }

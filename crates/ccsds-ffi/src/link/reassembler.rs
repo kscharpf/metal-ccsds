@@ -318,7 +318,19 @@ fn ra_run(
             })
         }
         ccsds_map_reassembler_input::CCSDS_MAP_REASSEMBLER_INPUT_RECONFIGURE => {
-            ReassemblerInput::Reconfigure(ra_config(&input.config)?)
+            let octets = engine.reconfigure(ra_config(&input.config)?)?;
+            let mut result = ccsds_map_reassembler_actions_t::default();
+            if octets > 0
+                && let Some(slot) = result.items.first_mut()
+            {
+                result.count = 1;
+                *slot = ccsds_map_reassembler_action_t {
+                    kind: CCSDS_MAP_REASSEMBLER_ACTION_DISCARDED,
+                    octets,
+                    ..ccsds_map_reassembler_action_t::default()
+                };
+            }
+            return Ok(result);
         }
     };
     let list = engine.step(input, area)?;
@@ -382,11 +394,6 @@ fn ra_action(output: &ReassemblerOutput) -> ccsds_map_reassembler_action_t {
             map_id: map,
             data: range(data),
             after_gap: u8::from(after_gap),
-            ..none
-        },
-        ReassemblerOutput::Discarded { octets } => ccsds_map_reassembler_action_t {
-            kind: CCSDS_MAP_REASSEMBLER_ACTION_DISCARDED,
-            octets,
             ..none
         },
     }

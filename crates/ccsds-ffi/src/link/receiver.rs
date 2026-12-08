@@ -866,7 +866,8 @@ fn rx_run(
             {
                 let _ = aos_edition(&input.config)?;
             }
-            engine.step(ReceiverInput::Reconfigure(rx_config(&input.config)?), area)?
+            engine.reconfigure(rx_config(&input.config)?)?;
+            return Ok(ccsds_frame_receiver_actions_t::default());
         }
     };
     let mut result = ccsds_frame_receiver_actions_t::default();

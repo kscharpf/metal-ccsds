@@ -250,23 +250,10 @@ proptest! {
             };
             let before = f.state();
             let mut after = f.clone();
-            // A decision changes nothing until it is committed (API-058): decide, copy the
-            // actions out, drop the decision, and decide again.
-            let listed: Option<Vec<Fop1Output>> = after
-                .decide(input, at, &mut area)
-                .ok()
-                .map(|d| d.actions().iter().copied().collect());
-            let actions = match after.decide(input, at, &mut area) {
-                Ok(decision) => {
-                    prop_assert_eq!(
-                        Some(decision.actions().iter().copied().collect::<Vec<_>>()),
-                        listed
-                    );
-                    decision.commit()
-                }
+            let actions = match after.step(input, at, &mut area) {
+                Ok(actions) => actions,
                 Err(e) => {
                     // An error leaves the engine as it was (API-058).
-                    prop_assert!(listed.is_none());
                     prop_assert_eq!(&after, &f);
                     prop_assert!(matches!(
                         e.kind(),

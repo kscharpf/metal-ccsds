@@ -403,7 +403,19 @@ fn sg_run(
         },
         ccsds_map_segmenter_input::CCSDS_MAP_SEGMENTER_INPUT_TIMEOUT => SegmenterInput::Timeout,
         ccsds_map_segmenter_input::CCSDS_MAP_SEGMENTER_INPUT_RECONFIGURE => {
-            SegmenterInput::Reconfigure(sg_config(&input.config)?)
+            let octets = engine.reconfigure(sg_config(&input.config)?)?;
+            let mut result = ccsds_map_segmenter_actions_t::default();
+            if octets > 0
+                && let Some(slot) = result.items.first_mut()
+            {
+                result.count = 1;
+                *slot = ccsds_map_segmenter_action_t {
+                    kind: CCSDS_MAP_SEGMENTER_ACTION_DISCARDED,
+                    octets,
+                    ..ccsds_map_segmenter_action_t::default()
+                };
+            }
+            return Ok(result);
         }
     };
     let list = engine.step(input, now, area)?;
@@ -428,11 +440,6 @@ fn sg_action(output: &SegmenterOutput) -> ccsds_map_segmenter_action_t {
             qos: qos_code(f.qos),
             framing: framing_code(f.framing),
             fdu: range(f.fdu),
-            ..ccsds_map_segmenter_action_t::default()
-        },
-        SegmenterOutput::Discarded { octets } => ccsds_map_segmenter_action_t {
-            kind: CCSDS_MAP_SEGMENTER_ACTION_DISCARDED,
-            octets: *octets,
             ..ccsds_map_segmenter_action_t::default()
         },
     }

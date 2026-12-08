@@ -125,9 +125,8 @@ fn the_static_engine_in_a_cell_decides_and_commits() {
         directive: Directive::InitiateAdWithoutClcwCheck,
     };
     let actions = engine
-        .decide(input, Instant::from_micros(0), &mut out)
-        .unwrap()
-        .commit();
+        .step(input, Instant::from_micros(0), &mut out)
+        .unwrap();
     assert!(actions.iter().next().is_some());
     assert_eq!(engine.state(), Fop1State::Active);
 }
@@ -244,9 +243,8 @@ mod uslp {
             directive: Directive::InitiateAdWithoutClcwCheck,
         };
         let actions = engine
-            .decide(input, Instant::from_micros(0), &mut out)
-            .unwrap()
-            .commit();
+            .step(input, Instant::from_micros(0), &mut out)
+            .unwrap();
         assert!(actions.iter().next().is_some());
         assert_eq!(engine.state(), Fop1State::Active);
     }

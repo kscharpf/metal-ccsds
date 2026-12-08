@@ -177,11 +177,10 @@ fn flush(
         .unwrap();
     let mut any = false;
     for a in actions.iter() {
-        if let GeneratorOutput::DataField(f) = a {
-            any = true;
-            let field = f.field.slice(&area).unwrap().to_vec();
-            extract(extractor, &field, Some(f.pointer), trip);
-        }
+        let GeneratorOutput::DataField(f) = a;
+        any = true;
+        let field = f.field.slice(&area).unwrap().to_vec();
+        extract(extractor, &field, Some(f.pointer), trip);
     }
     any
 }

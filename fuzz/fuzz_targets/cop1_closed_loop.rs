@@ -60,10 +60,8 @@ fn ground(
             return notified;
         };
         let mut area = [0_u8; F];
-        let decision = f
-            .decide(input, Instant::from_micros(now), &mut area)
-            .unwrap();
-        for a in decision.commit().iter() {
+        let actions = f.step(input, Instant::from_micros(now), &mut area).unwrap();
+        for a in actions.iter() {
             match a {
                 Fop1Output::Transmit { kind, frame, .. } => {
                     forward.push((*kind == FrameKind::Bc, frame.slice(&area).unwrap().to_vec()));

@@ -56,10 +56,7 @@ struct Sent {
 /// octets of its frame copied out of the output area.
 fn feed(f: &mut Engine, input: Fop1Input<'_>, now: u64) -> Vec<Sent> {
     let mut area = [0u8; 4 * F];
-    let actions = f
-        .decide(input, Instant::from_micros(now), &mut area)
-        .unwrap()
-        .commit();
+    let actions = f.step(input, Instant::from_micros(now), &mut area).unwrap();
     actions
         .iter()
         .filter_map(|a| match a {

@@ -5,8 +5,8 @@ use ccsds_core::{Error, ErrorKind, Result};
 
 use crate::bch::{BCH_CODEWORD_LEN, BCH_INFO_LEN, BchDecodeMode, bch_decode, bch_encode};
 use crate::copy_octets;
+use crate::randomizer::{RandomizerSequence, TC_RANDOMIZER_SEED, randomize};
 use crate::tc_kernel;
-use crate::tc_randomizer::{TC_RANDOMIZER_SEED, randomize_tc};
 
 /// Length in octets of the BCH CLTU Start Sequence (231.0-B-4 §5.2.2.2; SYNC-023).
 pub const CLTU_START_LEN: usize = 2;
@@ -108,6 +108,18 @@ impl CltuConfig {
     }
 }
 
+impl From<CltuConfig> for CltuRandomize {
+    fn from(config: CltuConfig) -> Self {
+        config.randomize
+    }
+}
+
+impl From<&CltuConfig> for CltuRandomize {
+    fn from(config: &CltuConfig) -> Self {
+        config.randomize
+    }
+}
+
 /// Summary returned by [`cltu_decode`] (231.0-B-4 §5.3; SYNC-027).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct CltuDecoded {
@@ -189,7 +201,12 @@ pub const fn cltu_encoded_len(data_len: usize) -> Option<usize> {
 /// - `LengthMismatch` if `data` is empty (a CLTU carries at least one codeword).
 /// - `BufferTooSmall { needed }` if `out.len() < needed`; `out` is left untouched on error
 ///   (API-022).
-pub fn cltu_encode(data: &[u8], randomize: CltuRandomize, out: &mut [u8]) -> Result<usize> {
+pub fn cltu_encode(
+    data: &[u8],
+    randomize: impl Into<CltuRandomize>,
+    out: &mut [u8],
+) -> Result<usize> {
+    let randomize = randomize.into();
     if data.is_empty() {
         return Err(Error::new(ErrorKind::LengthMismatch));
     }
@@ -307,7 +324,7 @@ pub fn cltu_decode(input: &[u8], config: CltuConfig, out: &mut [u8]) -> Result<C
     }
 
     if matches!(config.randomize(), CltuRandomize::Enabled) {
-        randomize_tc(dst);
+        randomize(RandomizerSequence::Tc, dst);
     }
 
     let total_cw = codewords.saturating_add(usize::from(terminated_by_rejection));
@@ -363,6 +380,13 @@ mod tests {
         assert_eq!(cfg.decode_mode(), BchDecodeMode::ErrorCorrecting);
         assert_eq!(cfg.start_errors(), StartSeqErrors::One);
         assert_eq!(cfg.randomize(), CltuRandomize::Enabled);
+        let mut by_val = [0u8; 32];
+        let mut by_ref = [0u8; 32];
+        let cfg_ref: &CltuConfig = &cfg;
+        let n1 = cltu_encode(&[1, 2, 3], cfg, &mut by_val).unwrap();
+        let n2 = cltu_encode(&[1, 2, 3], CltuRandomize::from(cfg_ref), &mut by_ref).unwrap();
+        assert_eq!(n1, n2);
+        assert_eq!(&by_val[..n1], &by_ref[..n2]);
     }
 
     #[test]

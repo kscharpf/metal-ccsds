@@ -19,7 +19,7 @@ use ccsds_core::{Error, ErrorKind, OutputBuffer, Result, field};
 use crate::common::{Counter, Occupancy};
 
 /// The most actions one input of the `BitstreamGenerator` returns: `Release` returns at most one
-/// `DataField`, `Reconfigure` at most one `Discarded` (LNK-074, docs/04-engines.md §4).
+/// `DataField` (LNK-074, docs/04-engines.md §4).
 pub const BITSTREAM_GENERATOR_MAX_ACTIONS: usize = 1;
 
 /// The octets of the AOS `B_PDU` header (732.0 §4.1.4.3.1).
@@ -92,8 +92,6 @@ pub enum BitstreamInput<'a> {
     },
     /// Give out the next `B_PDU` (LNK-021).
     Release,
-    /// Replace the configuration between data units (LNK-003, GEN-061).
-    Reconfigure(BitstreamGeneratorConfig),
 }
 
 /// A `B_PDU` the generator gives out, for the multiplexer's `Offer` (LNK-076, API-054).
@@ -109,11 +107,6 @@ pub struct BitstreamField {
 pub enum BitstreamOutput {
     /// A `B_PDU`, in the output area (LNK-021).
     DataField(BitstreamField),
-    /// `Reconfigure` discarded the queued bits, counted in whole octets (LNK-003).
-    Discarded {
-        /// The octets that held the bits.
-        octets: usize,
-    },
 }
 
 /// The actions of one input of the `BitstreamGenerator` (LNK-074).
@@ -225,19 +218,18 @@ impl BitstreamGeneratorHead {
                 let field = self.release(queue, out)?;
                 actions = BitstreamActions::one(BitstreamOutput::DataField(field));
             }
-            BitstreamInput::Reconfigure(config) => {
-                self.config = config;
-                let octets = self.bits.div_ceil(8);
-                self.bits = 0;
-                queue.fill(0);
-                self.status.discarded_octets.add(octets);
-                self.status.queue.set(0);
-                if octets > 0 {
-                    actions = BitstreamActions::one(BitstreamOutput::Discarded { octets });
-                }
-            }
         }
         Ok(actions)
+    }
+
+    fn reconfigure(&mut self, queue: &mut [u8], config: BitstreamGeneratorConfig) -> usize {
+        self.config = config;
+        let octets = self.bits.div_ceil(8);
+        self.bits = 0;
+        queue.fill(0);
+        self.status.discarded_octets.add(octets);
+        self.status.queue.set(0);
+        octets
     }
 
     /// `SubmitBits` (LNK-021).
@@ -382,6 +374,12 @@ impl<const Q: usize> BitstreamGenerator<Q> {
         out: &mut (impl ccsds_core::OutputBuffer + ?Sized),
     ) -> Result<BitstreamActions> {
         self.head.step(&mut self.bufs.queue, input, out.as_target())
+    }
+
+    /// Replaces the configuration between data units, discarding any queued bits and returning
+    /// the number of whole octets discarded (LNK-003, GEN-061).
+    pub fn reconfigure(&mut self, config: BitstreamGeneratorConfig) -> usize {
+        self.head.reconfigure(&mut self.bufs.queue, config)
     }
 }
 

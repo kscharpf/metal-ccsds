@@ -923,11 +923,6 @@ fn mx_action(output: &MuxOutput) -> ccsds_channel_mux_action_t {
             kind: CCSDS_CHANNEL_MUX_ACTION_INSERT_SDU_REPEATED,
             ..ccsds_channel_mux_action_t::default()
         },
-        MuxOutput::Discarded { octets } => ccsds_channel_mux_action_t {
-            kind: CCSDS_CHANNEL_MUX_ACTION_DISCARDED,
-            octets: *octets,
-            ..ccsds_channel_mux_action_t::default()
-        },
     }
 }
 
@@ -964,7 +959,19 @@ fn mx_run(
             engine.step(MuxInput::Opportunity, area)?
         }
         ccsds_channel_mux_input::CCSDS_CHANNEL_MUX_INPUT_RECONFIGURE => {
-            engine.step(MuxInput::Reconfigure(mx_config(&input.config)?), area)?
+            let octets = engine.reconfigure(mx_config(&input.config)?)?;
+            let mut result = ccsds_channel_mux_actions_t::default();
+            if octets > 0
+                && let Some(slot) = result.items.first_mut()
+            {
+                result.count = 1;
+                *slot = ccsds_channel_mux_action_t {
+                    kind: CCSDS_CHANNEL_MUX_ACTION_DISCARDED,
+                    octets,
+                    ..ccsds_channel_mux_action_t::default()
+                };
+            }
+            return Ok(result);
         }
     };
     let mut result = ccsds_channel_mux_actions_t::default();

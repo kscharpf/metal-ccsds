@@ -319,7 +319,7 @@ fn tc() -> Rx {
 type Out = Vec<ReceiverOutput>;
 
 /// The `Plain` frame of `octets` for `rx`: the codec decodes it first (RS-023).
-fn plain_of<'a, const V: usize>(rx: &FrameReceiver<V>, octets: &'a [u8]) -> ReceiverInput<'a, V> {
+fn plain_of<'a, const V: usize>(rx: &FrameReceiver<V>, octets: &'a [u8]) -> ReceiverInput<'a> {
     ReceiverInput::Frame(support::plain(rx.config(), octets).unwrap())
 }
 
@@ -470,10 +470,7 @@ fn the_other_inputs_return_at_most_one_action() {
         })
     );
     let config = *rx.config();
-    let reconf = rx
-        .step(ReceiverInput::Reconfigure(config), area.as_mut_slice())
-        .unwrap();
-    assert!(reconf.is_empty());
+    rx.reconfigure(config).unwrap();
 }
 
 // ---- LNK-075 and API-058: the area and the refusals ----
@@ -646,16 +643,14 @@ fn the_valid_bits_of_a_bpdu_are_delivered_and_the_idle_bits_dropped() {
         assert_eq!(octets.last().unwrap() & !mask, 0);
         // Count 0 repeats from here on: restart the expectation by reconfiguring.
         let config = *rx.config();
-        rx.step(ReceiverInput::Reconfigure(config), area.as_mut_slice())
-            .unwrap();
+        rx.reconfigure(config).unwrap();
     }
     // Every count of valid bits from 1 to 17 keeps the bits it names and zeroes the rest.
     for n in 1..=17usize {
         let pointer = u16::try_from(n - 1).unwrap().to_be_bytes();
         let frame = aos_frame(3, 0, None, false, None, &pointer);
         let config = *rx.config();
-        rx.step(ReceiverInput::Reconfigure(config), area.as_mut_slice())
-            .unwrap();
+        rx.reconfigure(config).unwrap();
         let out = {
             let input = plain_of(&rx, &frame);
             rx.step(input, area.as_mut_slice())
@@ -680,8 +675,7 @@ fn the_valid_bits_of_a_bpdu_are_delivered_and_the_idle_bits_dropped() {
         assert_eq!(octets.len(), n.div_ceil(8));
     }
     let config = *rx.config();
-    rx.step(ReceiverInput::Reconfigure(config), area.as_mut_slice())
-        .unwrap();
+    rx.reconfigure(config).unwrap();
     // Only idle data: the Insert Zone is delivered, the B_PDU is dropped.
     let out = feed(&mut rx, &aos_frame(3, 0, None, false, None, &[0x3F, 0xFE]));
     assert!(matches!(out[..], [ReceiverOutput::InsertSdu { .. }]));
@@ -1202,8 +1196,7 @@ fn counters_count_and_persist_across_a_reconfiguration() {
     );
     // The expected counts restart; the counters stay.
     let config = *rx.config();
-    rx.step(ReceiverInput::Reconfigure(config), area.as_mut_slice())
-        .unwrap();
+    rx.reconfigure(config).unwrap();
     let out = feed(&mut rx, &tm_frame(0, 200, 77, 0, false, &[], None));
     assert_eq!(out.len(), 1);
     assert_eq!(rx.status().frames_in.get(), 4);
@@ -1219,8 +1212,7 @@ fn counters_count_and_persist_across_a_reconfiguration() {
         &[tm_entry(4, TmContent::Vca, false, None)],
     )
     .unwrap();
-    rx.step(ReceiverInput::Reconfigure(other), area.as_mut_slice())
-        .unwrap();
+    rx.reconfigure(other).unwrap();
     assert_eq!(rx.vcs().collect::<Vec<_>>(), [4]);
     assert!(matches!(
         feed(&mut rx, &tm_frame(4, 0, 0, 0, true, &[], None))[..],

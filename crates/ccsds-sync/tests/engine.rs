@@ -9,8 +9,7 @@
 
 use ccsds_core::{ErrorDetail, ErrorKind, field};
 use ccsds_sync::{
-    ASM, AsmErrors, AsmSearch, SearchInput, SearchState, SyncConfig, SyncProtocol, max_actions,
-    max_out_len,
+    ASM, AsmErrors, AsmSearch, SearchState, SyncConfig, SyncProtocol, max_actions, max_out_len,
 };
 
 const CHUNK: usize = 20;
@@ -38,7 +37,7 @@ fn the_worst_case_reaches_the_action_and_area_bounds() {
     let stream = cadus(4, 1);
     assert_eq!(stream.len(), CHUNK);
     let mut out = [0_u8; Engine::<8>::MAX_OUT_LEN];
-    let actions = engine.step(SearchInput::Chunk(&stream), &mut out).unwrap();
+    let actions = engine.step(&stream, &mut out).unwrap();
     assert_eq!(actions.len(), max_actions(CHUNK));
     assert_eq!(max_out_len(1, CHUNK), 4);
     let units: Vec<&[u8]> = actions
@@ -54,18 +53,10 @@ fn the_worst_case_reaches_the_action_and_area_bounds() {
     // next CADU after finishing one that began earlier.
     let mut engine = Engine::<8>::new(config(8, 0)).unwrap();
     let all = cadus(3, 8);
-    assert_eq!(
-        engine
-            .step(SearchInput::Chunk(&all[..6]), &mut out)
-            .unwrap()
-            .len(),
-        0
-    );
+    assert_eq!(engine.step(&all[..6], &mut out).unwrap().len(), 0);
     assert_eq!(engine.status().state(), SearchState::Collecting);
     assert_eq!(engine.status().partial_octets(), 2);
-    let actions = engine
-        .step(SearchInput::Chunk(&all[6..26]), &mut out)
-        .unwrap();
+    let actions = engine.step(&all[6..26], &mut out).unwrap();
     assert_eq!(actions.len(), 2);
     assert!(max_out_len(8, CHUNK) <= Engine::<8>::MAX_OUT_LEN);
 }
@@ -76,18 +67,10 @@ fn a_refused_input_changes_nothing() {
     let mut engine = Engine::<4>::new(config(4, 0)).unwrap();
     let stream = cadus(2, 4);
     let mut out = [0_u8; Engine::<4>::MAX_OUT_LEN];
-    assert_eq!(
-        engine
-            .step(SearchInput::Chunk(&stream[..6]), &mut out)
-            .unwrap()
-            .len(),
-        0
-    );
+    assert_eq!(engine.step(&stream[..6], &mut out).unwrap().len(), 0);
     let before = engine.clone();
     // The rest completes two units: 8 octets are needed, and 7 are given.
-    let e = engine
-        .step(SearchInput::Chunk(&stream[6..]), &mut out[..7])
-        .unwrap_err();
+    let e = engine.step(&stream[6..], &mut out[..7]).unwrap_err();
     assert_eq!(
         (e.kind(), e.detail()),
         (ErrorKind::BufferTooSmall, ErrorDetail::Needed(8))
@@ -95,27 +78,18 @@ fn a_refused_input_changes_nothing() {
     assert_eq!(engine, before);
     // A chunk above CHUNK is OutOfRange naming chunk_len.
     let long = [0_u8; CHUNK + 1];
-    let e = engine
-        .step(SearchInput::Chunk(&long), &mut out)
-        .unwrap_err();
+    let e = engine.step(&long, &mut out).unwrap_err();
     assert_eq!(
         (e.kind(), e.field()),
         (ErrorKind::OutOfRange, Some(field::CHUNK_LEN))
     );
     assert_eq!(engine, before);
     // The same input is accepted with room.
-    let actions = engine
-        .step(SearchInput::Chunk(&stream[6..]), &mut out)
-        .unwrap();
+    let actions = engine.step(&stream[6..], &mut out).unwrap();
     assert_eq!(actions.len(), 2);
     // An empty chunk changes nothing and returns no action.
     let after = engine.clone();
-    assert!(
-        engine
-            .step(SearchInput::Chunk(&[]), &mut [])
-            .unwrap()
-            .is_empty()
-    );
+    assert!(engine.step(&[], &mut []).unwrap().is_empty());
     assert_eq!(engine, after);
 }
 
@@ -125,10 +99,8 @@ fn reset_keeps_the_counters_and_takes_a_new_configuration() {
     let mut engine = Engine::<8>::new(config(2, 0)).unwrap();
     let mut out = [0_u8; Engine::<8>::MAX_OUT_LEN];
     let stream = cadus(1, 2);
-    engine.step(SearchInput::Chunk(&stream), &mut out).unwrap();
-    engine
-        .step(SearchInput::Chunk(&stream[..5]), &mut out)
-        .unwrap();
+    engine.step(&stream, &mut out).unwrap();
+    engine.step(&stream[..5], &mut out).unwrap();
     assert_eq!(engine.state(), SearchState::Collecting);
     assert_eq!(engine.status().partial_octets(), 1);
     let s = engine.status();
@@ -136,32 +108,17 @@ fn reset_keeps_the_counters_and_takes_a_new_configuration() {
     // A longer frame length is refused above FRAME, with the state left alone.
     let before = engine.clone();
     let too_long = config(9, 0);
-    let e = engine
-        .step(
-            SearchInput::Reset {
-                config: Some(too_long),
-            },
-            &mut out,
-        )
-        .unwrap_err();
+    let e = engine.reset(Some(too_long)).unwrap_err();
     assert_eq!(e.kind(), ErrorKind::CapacityExceeded);
     assert_eq!(engine, before);
     // Reset with a new configuration: the unit in progress is gone, the counters stay.
     let longer = config(4, 3);
-    let actions = engine
-        .step(
-            SearchInput::Reset {
-                config: Some(longer),
-            },
-            &mut out,
-        )
-        .unwrap();
-    assert!(actions.is_empty());
+    engine.reset(Some(longer)).unwrap();
     assert_eq!(*engine.config(), longer);
     assert_eq!(engine.status().units_returned(), 1);
     assert_eq!(engine.status().partial_octets(), 0);
     let stream = cadus(1, 4);
-    let actions = engine.step(SearchInput::Chunk(&stream), &mut out).unwrap();
+    let actions = engine.step(&stream, &mut out).unwrap();
     assert_eq!(actions.len(), 1);
     assert_eq!(engine.status().units_returned(), 2);
 }

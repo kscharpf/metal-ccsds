@@ -94,9 +94,6 @@ fn output(o: &AccessOutput, area: &[u8]) -> Value {
             }
             json!({ "data_field": v })
         }
-        AccessOutput::Discarded { octets } => {
-            json!({"notify": {"kind": "Discarded", "octets": octets}})
-        }
     }
 }
 
@@ -106,25 +103,39 @@ fn run_scenario(scenario: &ccsds_testkit::ResolvedScenario<'_>) -> Vec<String> {
     for (i, step) in scenario.steps.iter().enumerate() {
         let (key, v) = step.input.iter().next().unwrap();
         let data;
-        let input = match key.as_str() {
-            "submit_sdu" => {
-                data = hex::decode(v["sdu_hex"].as_str().unwrap()).unwrap();
-                AccessInput::SubmitSdu(&data)
-            }
-            "release" => AccessInput::Release,
-            "reconfigure" => AccessInput::Reconfigure(config(v["config"].as_object().unwrap())),
-            other => panic!("unknown input {other}"),
-        };
-        area.fill(0xEE);
-        let got: Vec<Value> = match engine.step(input, area.as_mut_slice()) {
-            Ok(actions) => actions.iter().map(|o| output(o, &area)).collect(),
-            Err(e) => {
-                let mut v = Map::new();
-                v.insert("error".to_owned(), json!(e.kind().name()));
-                if let Some(f) = e.field() {
-                    v.insert("field".to_owned(), json!(f.name()));
+        let got: Vec<Value> = if key == "reconfigure" {
+            match engine.reconfigure(config(v["config"].as_object().unwrap())) {
+                Ok(0) => Vec::new(),
+                Ok(octets) => vec![json!({"notify": {"kind": "Discarded", "octets": octets}})],
+                Err(e) => {
+                    let mut v = Map::new();
+                    v.insert("error".to_owned(), json!(e.kind().name()));
+                    if let Some(f) = e.field() {
+                        v.insert("field".to_owned(), json!(f.name()));
+                    }
+                    vec![Value::Object(v)]
                 }
-                vec![Value::Object(v)]
+            }
+        } else {
+            let input = match key.as_str() {
+                "submit_sdu" => {
+                    data = hex::decode(v["sdu_hex"].as_str().unwrap()).unwrap();
+                    AccessInput::SubmitSdu(&data)
+                }
+                "release" => AccessInput::Release,
+                other => panic!("unknown input {other}"),
+            };
+            area.fill(0xEE);
+            match engine.step(input, area.as_mut_slice()) {
+                Ok(actions) => actions.iter().map(|o| output(o, &area)).collect(),
+                Err(e) => {
+                    let mut v = Map::new();
+                    v.insert("error".to_owned(), json!(e.kind().name()));
+                    if let Some(f) = e.field() {
+                        v.insert("field".to_owned(), json!(f.name()));
+                    }
+                    vec![Value::Object(v)]
+                }
             }
         };
         let want: Vec<Value> = step.expect.iter().cloned().map(Value::Object).collect();

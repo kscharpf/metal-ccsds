@@ -6,7 +6,7 @@ TM synchronization of CCSDS 131.0-B-6 §9 and §10: the Attached Sync Marker (AS
 
 ```rust
 use ccsds_sync::{
-    ASM_LEN, AsmErrors, AsmSearch, RandomizerSequence, SearchInput, SyncConfig, SyncProtocol,
+    ASM_LEN, AsmErrors, AsmSearch, RandomizerSequence, SyncConfig, SyncProtocol,
     attach_asm, max_actions, randomize,
 };
 
@@ -21,7 +21,7 @@ assert_eq!(attach_asm(&config, &frame, &mut cadu), Ok(ASM_LEN + 4));
 // Receiving end: search the stream, then derandomize the unit the engine returns.
 let mut engine = AsmSearch::<4, 16, { max_actions(16) }>::new(config).unwrap();
 let mut out = [0_u8; AsmSearch::<4, 16, { max_actions(16) }>::MAX_OUT_LEN];
-let actions = engine.step(SearchInput::Chunk(&cadu), &mut out).unwrap();
+let actions = engine.step(&cadu, &mut out).unwrap();
 let action = actions.get(0).unwrap();
 let mut unit = [0_u8; 4];
 unit.copy_from_slice(action.unit().slice(&out).unwrap());

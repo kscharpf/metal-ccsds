@@ -186,9 +186,7 @@ fn flow(
             return;
         };
         for action in actions.iter() {
-            let GeneratorOutput::DataField(f) = action else {
-                continue;
-            };
+            let GeneratorOutput::DataField(f) = action;
             fields = fields.saturating_add(1);
             let Some(field) = f.field.slice(&out) else {
                 t.check(false);
@@ -276,14 +274,11 @@ fn refusals(t: &mut Tally, generator: &mut PacketGenerator<D, Q>, config: Packet
     );
     t.check(s.discarded_octets.get() == 0 && s.queue.high_water() >= s.queue.current());
     t.check(s.field.high_water() >= s.field.current());
-    let Ok(held) = generator.step(GeneratorInput::Reconfigure(config), at, &mut out) else {
+    let Ok(octets) = generator.reconfigure(config) else {
         t.check(false);
         return;
     };
-    t.check(matches!(
-        held.get(0),
-        Some(GeneratorOutput::Discarded { octets }) if *octets > 0
-    ));
+    t.check(octets > 0);
     t.check(PACKET_GENERATOR_MAX_ACTIONS == 1 && generator.status().discarded_octets.get() > 0);
 }
 
@@ -320,11 +315,7 @@ fn extractor_refusals(
             && s.invalid_pvn.get() == 0
             && s.length_inconsistent.get() == 0,
     );
-    t.check(
-        extractor
-            .step(ExtractorInput::Reconfigure(ext_config), &mut area)
-            .is_ok(),
-    );
+    t.check(extractor.reconfigure(ext_config).is_ok());
     t.check(EXTRACTOR_MAX_ACTIONS == 4 && MIN_ASSEMBLY == 8);
 }
 
@@ -619,10 +610,7 @@ fn receivers(t: &mut Tally) {
         .is_ok(),
     );
     t.check(tm.step(ReceiverInput::RawFrame(&first), &mut area).is_err());
-    t.check(
-        tm.step(ReceiverInput::Reconfigure(config), &mut area)
-            .is_ok_and(|a| a.is_empty()),
-    );
+    t.check(tm.reconfigure(config).is_ok());
     let status = tm.status();
     t.check(
         status.frames_in.get() == 3

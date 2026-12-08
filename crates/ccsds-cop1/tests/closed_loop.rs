@@ -331,9 +331,8 @@ impl World {
         let now = self.instant();
         let actions = self
             .ground
-            .decide(input, now, &mut self.out)
-            .unwrap_or_else(|e| panic!("{}: FOP-1 refused {input:?}: {e:?}", self.s.name))
-            .commit();
+            .step(input, now, &mut self.out)
+            .unwrap_or_else(|e| panic!("{}: FOP-1 refused {input:?}: {e:?}", self.s.name));
         // The head frame is never transmitted more often than the limit (232.1 §5.1.10.2).
         assert!(
             self.ground.transmission_count() <= self.ground.transmission_limit().get(),

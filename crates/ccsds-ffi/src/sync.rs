@@ -28,7 +28,7 @@
 use metal_ccsds::core::{Error, ErrorKind, Result, field};
 use metal_ccsds::sync::{
     AsmErrors, AsmSearch, AsmSearchBuffers, AsmSearchHead, RandomizerSequence, SearchActions,
-    SearchInput, SearchState, SyncConfig, SyncProtocol, attach_asm, max_actions, randomize,
+    SearchState, SyncConfig, SyncProtocol, attach_asm, max_actions, randomize,
 };
 
 use crate::abi::{self, Out};
@@ -322,16 +322,17 @@ fn run(
     data: &[u8],
     area: &mut crate::abi::UninitBuf<'_>,
 ) -> Result<Actions> {
-    let input = match parse::<ccsds_sync_search_input>(input.kind)? {
-        ccsds_sync_search_input::CCSDS_SYNC_SEARCH_INPUT_CHUNK => SearchInput::Chunk(data),
+    match parse::<ccsds_sync_search_input>(input.kind)? {
+        ccsds_sync_search_input::CCSDS_SYNC_SEARCH_INPUT_CHUNK => engine.step(data, area),
         ccsds_sync_search_input::CCSDS_SYNC_SEARCH_INPUT_RESET => {
-            SearchInput::Reset { config: None }
+            engine.reset(None)?;
+            Ok(Actions::new())
         }
-        ccsds_sync_search_input::CCSDS_SYNC_SEARCH_INPUT_RECONFIGURE => SearchInput::Reset {
-            config: Some(config(&input.config)?),
-        },
-    };
-    engine.step(input, area)
+        ccsds_sync_search_input::CCSDS_SYNC_SEARCH_INPUT_RECONFIGURE => {
+            engine.reset(Some(config(&input.config)?))?;
+            Ok(Actions::new())
+        }
+    }
 }
 
 fn action(a: &metal_ccsds::sync::SearchAction) -> ccsds_sync_search_action_t {

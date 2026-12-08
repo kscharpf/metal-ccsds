@@ -1,27 +1,36 @@
-//! The pseudo-randomizer of 131.0 §10 and its two sequences (SYNC-004, SYNC-005, SYNC-020).
+//! The TM and TC pseudo-randomizers of 131.0 §10 and 231.0 §6 (SYNC-004, SYNC-005, SYNC-020,
+//! SYNC-025).
 //!
 //! The randomizer exclusive-ORs the bits of a unit with a fixed pseudo-random sequence
-//! (§10.2.1), the first bit of the unit with the first bit of the sequence (§10.3.2); within an
-//! octet the first bit is the most significant. The sequence restarts at every unit
-//! (§10.4.3), so [`randomize`] is a function of the buffer alone and is its own inverse
-//! (§10.3.3). The caller randomizes the frame before it attaches the ASM, and derandomizes the
-//! unit the search engine returns (SYNC-006).
+//! (131.0 §10.2.1; 231.0 §6.2), the first bit of the unit with the first bit of the sequence
+//! (§10.3.2); within an octet the first bit is the most significant. The sequence restarts at
+//! every unit (§10.4.3; 231.0 §6.3.1), so [`randomize`] is a function of the buffer alone and is
+//! its own inverse (§10.3.3). The caller randomizes the frame before it attaches the ASM, and
+//! derandomizes the unit the search engine returns (SYNC-006).
 //!
-//! Both sequences are linear recurrences, so a register of the last 17 (or 8) bits generates
+//! All sequences are linear recurrences, so a register of the last 17 (or 8) bits generates
 //! them, and the register runs on across the end of a period, where the sequence repeats.
 
 use ccsds_core::{Error, ErrorKind, Result, field};
 
+use crate::tc_kernel;
+
+/// Initial all-ones state of the 8-bit TC Bit Transition Generator (231.0-B-4 §6.3.1; SYNC-025).
+pub(crate) const TC_RANDOMIZER_SEED: u8 = 0xFF;
+
 /// The pseudo-random sequence the randomizer uses, chosen by the caller; there is no default
-/// (SYNC-020).
+/// (SYNC-020, SYNC-025).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum RandomizerSequence {
-    /// The sequence of §10.4.1: 131071 bits, h(x) = x¹⁷ + x¹⁴ + 1, started from
+    /// The TM sequence of 131.0 §10.4.1: 131071 bits, h(x) = x¹⁷ + x¹⁴ + 1, started from
     /// `11000111000111000` (SYNC-005).
     Period131071,
-    /// The legacy sequence of §10.4.2: 255 bits, h(x) = x⁸ + x⁷ + x⁵ + x³ + 1, started from
-    /// all ones (SYNC-020).
+    /// The legacy TM sequence of 131.0 §10.4.2: 255 bits, h(x) = x⁸ + x⁷ + x⁵ + x³ + 1, started
+    /// from all ones (SYNC-020).
     Period255,
+    /// The TC Bit Transition Generator sequence of 231.0-B-4 §6.2: 255 bits,
+    /// h(x) = x⁸ + x⁶ + x⁴ + x³ + x² + x + 1, started from all ones (SYNC-025).
+    Tc,
 }
 
 /// The seed of the 131071-bit sequence: bit `i` is a(i), the digits `11000111000111000` read
@@ -44,12 +53,13 @@ impl RandomizerSequence {
         }
     }
 
-    /// The length of the sequence in bits (131.0 §10.4.1, §10.4.2; SYNC-005, SYNC-020).
+    /// The length of the sequence in bits (131.0 §10.4.1, §10.4.2; 231.0 §6.2; SYNC-005,
+    /// SYNC-020, SYNC-025).
     #[must_use]
     pub const fn period(self) -> u32 {
         match self {
             Self::Period131071 => 131_071,
-            Self::Period255 => 255,
+            Self::Period255 | Self::Tc => 255,
         }
     }
 
@@ -57,7 +67,7 @@ impl RandomizerSequence {
     const fn seed(self) -> u32 {
         match self {
             Self::Period131071 => SEED_131071,
-            Self::Period255 => SEED_255,
+            Self::Period255 | Self::Tc => SEED_255,
         }
     }
 
@@ -69,7 +79,7 @@ impl RandomizerSequence {
     const fn feedback(self, reg: u32) -> u32 {
         match self {
             Self::Period131071 => (reg ^ (reg >> 14)) & 1,
-            Self::Period255 => (reg ^ (reg >> 3) ^ (reg >> 5) ^ (reg >> 7)) & 1,
+            Self::Period255 | Self::Tc => (reg ^ (reg >> 3) ^ (reg >> 5) ^ (reg >> 7)) & 1,
         }
     }
 
@@ -77,19 +87,29 @@ impl RandomizerSequence {
     const fn width(self) -> u32 {
         match self {
             Self::Period131071 => 17,
-            Self::Period255 => 8,
+            Self::Period255 | Self::Tc => 8,
         }
     }
 }
 
-/// Exclusive-ORs `buffer` in place, bit for bit, with `sequence`, the first bit of the buffer
-/// with the first bit of the sequence (131.0 §10.2.1, §10.3.2–§10.3.3, §10.4.3; SYNC-004).
+/// Exclusive-ORs `buffer` in place, bit for bit, with `sequence` (131.0 §10.2.1; 231.0 §6.2;
+/// SYNC-004, SYNC-025).
 ///
-/// One function serves both directions: applying it twice restores the buffer. It accepts a
-/// buffer of any length, including 0, and does not fail. The sequence restarts at the first
-/// octet of every call; a buffer longer than a period runs on into the next period
-/// (SYNC-005).
+/// The first bit of `buffer` is exclusive-ORed with the first bit of `sequence` (131.0 §10.3.2–§10.3.3,
+/// §10.4.3; 231.0 §6.3). One function serves both directions: applying it twice restores the
+/// buffer. It accepts a buffer of any length, including 0, and does not fail. The sequence
+/// restarts at the first octet of every call; a buffer longer than a period runs on into the
+/// next period (SYNC-005, SYNC-025).
 pub fn randomize(sequence: RandomizerSequence, buffer: &mut [u8]) {
+    if matches!(sequence, RandomizerSequence::Tc) {
+        let mut reg = TC_RANDOMIZER_SEED;
+        for octet in buffer {
+            let (next_reg, mask) = tc_kernel::tc_btg_step_byte(reg);
+            reg = next_reg;
+            *octet ^= mask;
+        }
+        return;
+    }
     let mut reg = sequence.seed();
     let top = sequence.width().saturating_sub(1);
     for octet in buffer {
@@ -110,9 +130,10 @@ mod tests {
     use super::{RandomizerSequence, randomize};
     use ccsds_core::{ErrorKind, field};
 
-    const SEQUENCES: [RandomizerSequence; 2] = [
+    const SEQUENCES: [RandomizerSequence; 3] = [
         RandomizerSequence::Period131071,
         RandomizerSequence::Period255,
+        RandomizerSequence::Tc,
     ];
 
     /// The first 40 bits of the sequence as five zero octets give them (§10.4.3 note 2).
@@ -139,6 +160,21 @@ mod tests {
             first_40(RandomizerSequence::Period255),
             [0xFF, 0x48, 0x0E, 0xC0, 0x9A]
         );
+    }
+
+    #[test]
+    fn the_tc_sequence_matches_blue_book_clause_6_2() {
+        // req: SYNC-025
+        // 1111 1111 0011 1001 1001 1110 0101 1010 0110 1000
+        assert_eq!(
+            first_40(RandomizerSequence::Tc),
+            [0xFF, 0x39, 0x9E, 0x5A, 0x68]
+        );
+        assert_eq!(RandomizerSequence::Tc.period(), 255);
+        // 255 octets = 8 full periods of 255 bits; octet 255 must repeat octet 0.
+        let mut zeros = [0u8; 260];
+        randomize(RandomizerSequence::Tc, &mut zeros);
+        assert_eq!(zeros[255..260], zeros[0..5]);
     }
 
     #[test]

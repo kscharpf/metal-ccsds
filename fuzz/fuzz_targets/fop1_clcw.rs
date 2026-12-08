@@ -33,11 +33,10 @@ const VCID: u8 = 5;
 /// Transmit with an accepted Transmit Response. A refused input changes nothing (API-058).
 fn drive(f: &mut Fop1<Q, F, N>, input: Fop1Input<'_>, at: Instant) {
     let mut area = [0_u8; F];
-    let Ok(decision) = f.decide(input, at, &mut area) else {
+    let Ok(actions) = f.step(input, at, &mut area) else {
         return;
     };
-    let kinds: Vec<FrameKind> = decision
-        .commit()
+    let kinds: Vec<FrameKind> = actions
         .iter()
         .filter_map(|a| match a {
             Fop1Output::Transmit { kind, .. } => Some(*kind),
@@ -50,9 +49,7 @@ fn drive(f: &mut Fop1<Q, F, N>, input: Fop1Input<'_>, at: Instant) {
             kind,
             accepted: true,
         };
-        if let Ok(d) = f.decide(done, at, &mut area) {
-            let _ = d.commit();
-        }
+        let _ = f.step(done, at, &mut area);
     }
 }
 
@@ -130,27 +127,25 @@ fn run(u: &mut Unstructured<'_>) -> Result<()> {
                 let (queue, nn_r) = (f.sent_queue_len(), f.nn_r().get());
                 let mut area = [0_u8; F];
                 let mut again = [0_u8; F];
-                // The decision is a pure function of the state, the input, and the time: decide,
-                // copy the actions out, drop the decision, and decide again.
-                let first = f
-                    .decide(input, at(now), &mut area)
-                    .map(|d| d.actions().iter().copied().collect::<Vec<_>>());
+                let mut copy = f.clone();
+                let first = copy
+                    .step(input, at(now), &mut area)
+                    .map(|a| a.iter().copied().collect::<Vec<_>>());
+                let second = f.step(input, at(now), &mut again);
                 assert_eq!(
                     first,
-                    f.decide(input, at(now), &mut again).map(|d| d
-                        .actions()
-                        .iter()
-                        .copied()
-                        .collect::<Vec<_>>())
+                    second
+                        .as_ref()
+                        .map(|a| a.iter().copied().collect::<Vec<_>>())
+                        .map_err(|e| *e)
                 );
                 if decoded.is_some_and(|c| c.vc_id.get() != VCID) {
                     assert_eq!(first.unwrap_err().kind(), ErrorKind::UnknownChannel);
                     continue;
                 }
-                if first.is_err() {
+                let Ok(actions) = second else {
                     continue;
-                }
-                let actions = f.decide(input, at(now), &mut again).unwrap().commit();
+                };
                 assert!(actions.len() <= N);
                 let events: &[usize] = if decoded.is_some() {
                     &[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 46, 47, 48]

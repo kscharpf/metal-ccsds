@@ -8,8 +8,8 @@ use core::hint::black_box as bb;
 
 use ccsds_core::{Error, ErrorKind};
 use ccsds_sync::{
-    ASM, ASM_LEN, AsmErrors, AsmSearch, MAX_ASM_ERRORS, RandomizerSequence, SearchInput,
-    SearchState, SyncConfig, SyncProtocol, attach_asm, max_actions, max_out_len, randomize,
+    ASM, ASM_LEN, AsmErrors, AsmSearch, MAX_ASM_ERRORS, RandomizerSequence, SearchState,
+    SyncConfig, SyncProtocol, attach_asm, max_actions, max_out_len, randomize,
 };
 
 use crate::exercise::Tally;
@@ -102,12 +102,12 @@ fn engine(t: &mut Tally) {
     let stream = bb([0x0D_u8, 0x67, 0xFE, 0x0E, 0x80 | 0x01, 0x02, 0x01, 0x80]);
     let mut out = [0_u8; Engine::MAX_OUT_LEN];
     t.check(engine.state() == SearchState::Searching && *engine.config() == cfg);
-    match engine.step(SearchInput::Chunk(&stream[..3]), &mut out) {
+    match engine.step(&stream[..3], &mut out) {
         Ok(actions) => t.check(actions.is_empty()),
         Err(_) => t.check(false),
     }
     t.check(engine.state() == SearchState::Searching);
-    match engine.step(SearchInput::Chunk(&stream[3..]), &mut out) {
+    match engine.step(&stream[3..], &mut out) {
         Ok(actions) => {
             let found = actions.get(0).is_some_and(|a| {
                 a.unit().slice(&out).is_some() && a.errors().get() <= 1 && a.skipped_bits() <= 8
@@ -121,19 +121,11 @@ fn engine(t: &mut Tally) {
     t.check(s.state() == SearchState::Searching && s.partial_octets() == 0);
     t.check(
         engine
-            .step(SearchInput::Chunk(&[0; 33]), &mut out)
+            .step(&[0; 33], &mut out)
             .is_err_and(|e| e.kind() == ErrorKind::OutOfRange),
     );
-    t.check(
-        engine
-            .step(SearchInput::Reset { config: bb(None) }, &mut out)
-            .is_ok_and(|a| a.is_empty()),
-    );
-    t.check(
-        engine
-            .step(SearchInput::Reset { config: Some(cfg) }, &mut out)
-            .is_ok(),
-    );
+    t.check(engine.reset(bb(None)).is_ok());
+    t.check(engine.reset(Some(cfg)).is_ok());
 }
 
 pub fn run(t: &mut Tally) {

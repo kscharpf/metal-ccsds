@@ -109,7 +109,12 @@ fn segmenter(u: &mut Unstructured<'_>) -> Result<()> {
                 qos: qos_of(u.arbitrary()?),
             },
             4 => SegmenterInput::Timeout,
-            _ => SegmenterInput::Reconfigure(config),
+            _ => {
+                if let Err(e) = seg.reconfigure(config) {
+                    assert_ne!(e.kind(), ErrorKind::InternalError);
+                }
+                continue;
+            }
         };
         match seg.step(input, Instant::from_micros(now), &mut area) {
             Ok(_) => {}
@@ -132,16 +137,18 @@ fn reassembler(u: &mut Unstructured<'_>) -> Result<()> {
     let mut area = [0_u8; 64];
     for _ in 0..u.int_in_range(1..=60)? {
         let tfdf = data(u, 24)?;
-        let input = if u.int_in_range(0..=9)? == 0 {
-            ReassemblerInput::Reconfigure(config)
-        } else {
-            ReassemblerInput::Fdu(FduIn {
-                vc: vc(),
-                map: u.int_in_range(0..=3)?,
-                gap: u.arbitrary()?,
-                data: &tfdf,
-            })
-        };
+        if u.int_in_range(0..=9)? == 0 {
+            if let Err(e) = reas.reconfigure(config) {
+                assert_ne!(e.kind(), ErrorKind::InternalError);
+            }
+            continue;
+        }
+        let input = ReassemblerInput::Fdu(FduIn {
+            vc: vc(),
+            map: u.int_in_range(0..=3)?,
+            gap: u.arbitrary()?,
+            data: &tfdf,
+        });
         match reas.step(input, &mut area) {
             Ok(_) => {}
             Err(e) => {

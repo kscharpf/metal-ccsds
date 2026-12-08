@@ -161,23 +161,23 @@ fn fop1(u: &mut Unstructured<'_>) -> Result<()> {
         let before = f.state();
         let mut area = [0_u8; F];
         let mut again = [0_u8; F];
-        // The decision is a pure function of the state, the input, and the time: decide, copy
-        // the actions out, drop the decision, and decide again.
-        let first = f
-            .decide(input, at, &mut area)
-            .map(|d| d.actions().iter().copied().collect::<Vec<_>>());
+        // The step is a pure function of the state, the input, and the time: run on a clone and
+        // on `f`, and compare the actions and output bytes.
+        let mut copy = f.clone();
+        let first = copy
+            .step(input, at, &mut area)
+            .map(|a| a.iter().copied().collect::<Vec<_>>());
+        let second = f.step(input, at, &mut again);
         assert_eq!(
             first,
-            f.decide(input, at, &mut again).map(|d| d
-                .actions()
-                .iter()
-                .copied()
-                .collect::<Vec<_>>())
+            second
+                .as_ref()
+                .map(|a| a.iter().copied().collect::<Vec<_>>())
+                .map_err(|e| *e)
         );
-        if first.is_err() {
+        let Ok(actions) = second else {
             continue;
-        }
-        let actions = f.decide(input, at, &mut again).unwrap().commit();
+        };
         assert_eq!(area, again);
         assert!(actions.len() <= N);
         let events = fop1_events(class);

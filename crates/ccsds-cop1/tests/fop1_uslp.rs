@@ -120,7 +120,7 @@ fn go<'a>(
 ) -> (Engine, Option<Vec<u8>>, Vec<Fop1Output>) {
     let mut out = [0u8; F];
     let mut next = f.clone();
-    let actions = next.decide(input, NOW, &mut out).unwrap().commit();
+    let actions = next.step(input, NOW, &mut out).unwrap();
     let actions: Vec<Fop1Output> = actions.iter().copied().collect();
     let frame = actions.iter().find_map(|a| {
         if let Fop1Output::Transmit { frame, .. } = a {
@@ -181,7 +181,7 @@ fn the_target_names_its_channel_and_sizes_its_frames() {
     let long = vec![0xAB; t.max_fdu_len() + 1];
     let mut out = [0u8; F];
     let e = f
-        .decide(
+        .step(
             Fop1Input::RequestAd {
                 handle: 7,
                 fdu: ufdu(&long),
@@ -309,7 +309,7 @@ fn the_target_refuses_what_fop1_cannot_fill() {
         TfdzRule::SduContinuation(ccsds_uslp::LastValidOctet::from_raw(0)),
     ] {
         let e = f
-            .decide(
+            .step(
                 Fop1Input::RequestAd {
                     handle: 1,
                     fdu: UslpFdu::new(mapid(), TfdfHeader { rule, ..TFDF }, &[1]),
@@ -330,7 +330,7 @@ fn the_target_refuses_what_fop1_cannot_fill() {
         Upid::Proximity1Spdus,
     ] {
         let e = f
-            .decide(
+            .step(
                 Fop1Input::RequestAd {
                     handle: 1,
                     fdu: UslpFdu::new(mapid(), TfdfHeader { upid, ..TFDF }, &[1]),
@@ -350,15 +350,16 @@ fn the_target_refuses_what_fop1_cannot_fill() {
         Upid::MissionSpecificInformation1,
     ] {
         assert!(
-            f.decide(
-                Fop1Input::RequestAd {
-                    handle: 1,
-                    fdu: UslpFdu::new(mapid(), TfdfHeader { upid, ..TFDF }, &[1]),
-                },
-                NOW,
-                &mut out,
-            )
-            .is_ok()
+            f.clone()
+                .step(
+                    Fop1Input::RequestAd {
+                        handle: 1,
+                        fdu: UslpFdu::new(mapid(), TfdfHeader { upid, ..TFDF }, &[1]),
+                    },
+                    NOW,
+                    &mut out,
+                )
+                .is_ok()
         );
     }
     for rule in [
@@ -369,15 +370,16 @@ fn the_target_refuses_what_fop1_cannot_fill() {
         TfdzRule::NoSegmentation,
     ] {
         assert!(
-            f.decide(
-                Fop1Input::RequestAd {
-                    handle: 1,
-                    fdu: UslpFdu::new(mapid(), TfdfHeader { rule, ..TFDF }, &[1]),
-                },
-                NOW,
-                &mut out,
-            )
-            .is_ok()
+            f.clone()
+                .step(
+                    Fop1Input::RequestAd {
+                        handle: 1,
+                        fdu: UslpFdu::new(mapid(), TfdfHeader { rule, ..TFDF }, &[1]),
+                    },
+                    NOW,
+                    &mut out,
+                )
+                .is_ok()
         );
     }
 }
@@ -592,9 +594,8 @@ fn type_bc_frames_carry_the_control_commands_as_protocol_control() {
     );
     let mut out = [0u8; F];
     let late = Instant::from_micros(1_000);
-    let decision = g.decide(Fop1Input::Timeout, late, &mut out).unwrap();
-    let again = decision
-        .actions()
+    let actions = g.step(Fop1Input::Timeout, late, &mut out).unwrap();
+    let again = actions
         .iter()
         .find_map(|a| {
             if let Fop1Output::Transmit { frame, .. } = a {
@@ -616,9 +617,9 @@ fn a_clcw_of_another_virtual_channel_is_refused() {
         vc_id: TcVcId::new(vcid().get() + 1).unwrap(),
         ..clcw(0)
     };
-    let e = f.decide(Fop1Input::Clcw(other), NOW, &mut out).unwrap_err();
+    let e = f.step(Fop1Input::Clcw(other), NOW, &mut out).unwrap_err();
     assert_eq!(e.kind(), ErrorKind::UnknownChannel);
-    assert!(f.decide(Fop1Input::Clcw(clcw(0)), NOW, &mut out).is_ok());
+    assert!(f.step(Fop1Input::Clcw(clcw(0)), NOW, &mut out).is_ok());
 }
 
 /// Feeds `input` to the ground end, then the Transmit Responses its frames cause; the frames go to
@@ -637,7 +638,7 @@ fn feed<'a>(
     // bound: each response transmits at most one frame, and K and Q bound the chain
     while let Some(input) = work.pop() {
         let mut area = [0u8; F];
-        let actions = ground.decide(input, NOW, &mut area).unwrap().commit();
+        let actions = ground.step(input, NOW, &mut area).unwrap();
         for a in actions.iter() {
             match *a {
                 Fop1Output::Transmit { kind, frame, .. } => {

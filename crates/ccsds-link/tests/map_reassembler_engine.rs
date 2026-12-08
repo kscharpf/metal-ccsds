@@ -76,7 +76,6 @@ enum Got {
     Sdu(u8, u8, Vec<u8>),
     Packets(u8, u8, Vec<Vec<u8>>),
     Stream(u8, u8, Vec<u8>, bool),
-    Discarded(usize),
 }
 
 fn convert(a: &ReassemblerActions, area: &[u8]) -> Vec<Got> {
@@ -110,7 +109,6 @@ fn convert(a: &ReassemblerActions, area: &[u8]) -> Vec<Got> {
                 data.slice(area).unwrap().to_vec(),
                 after_gap,
             ),
-            ReassemblerOutput::Discarded { octets } => Got::Discarded(octets),
         })
         .collect()
 }
@@ -203,10 +201,12 @@ fn configurations_are_checked() {
     // Reconfigure checks the same and changes nothing.
     let mut engine = tc_engine();
     tc(&mut engine, &[0x41, 1, 2, 3]).unwrap();
-    let mut area = [0_u8; 8];
-    let r = engine.step(ReassemblerInput::Reconfigure(config_one(S + 1)), &mut area);
+    let r = engine.reconfigure(config_one(S + 1));
     assert_eq!(r.err().map(|e| e.kind()), Some(ErrorKind::CapacityExceeded));
     assert_eq!(engine.status().assembly.current(), 3);
+    assert_eq!(engine.reset(), 3);
+    assert_eq!(engine.status().assembly.current(), 0);
+    assert_eq!(engine.reset(), 0);
 }
 
 fn config_one(max: usize) -> MapReassemblerConfig<M> {
@@ -635,13 +635,10 @@ fn reconfigure_discards_the_sdus_in_progress_and_takes_the_new_maps() {
     let mut e = uslp_engine();
     uslp(&mut e, 1, 0, false, &variable(0b100, &[1, 2, 3]));
     uslp(&mut e, 2, 0, false, &variable(0b100, &[4, 5]));
-    let mut area = [0_u8; 8];
     let map = ReassemblerMap::sdu(vc(3), 7, S).unwrap();
     let cfg = MapReassemblerConfig::<M>::new(ReassemblerChannel::Uslp, &[map]).unwrap();
-    let a = e
-        .step(ReassemblerInput::Reconfigure(cfg), &mut area)
-        .unwrap();
-    assert_eq!(convert(&a, &area), [Got::Discarded(5)]);
+    let octets = e.reconfigure(cfg).unwrap();
+    assert_eq!(octets, 5);
     assert_eq!(e.status().discarded_octets.get(), 5);
     assert_eq!(e.status().assembly.current(), 0);
     assert_eq!(e.status().assembly.high_water(), 5);
@@ -653,11 +650,8 @@ fn reconfigure_discards_the_sdus_in_progress_and_takes_the_new_maps() {
         uslp(&mut e, 3, 7, false, &variable(0b111, &[1])),
         Ok(vec![Got::Sdu(3, 7, vec![1])])
     );
-    // Nothing in progress: no action.
-    let a = e
-        .step(ReassemblerInput::Reconfigure(cfg), &mut area)
-        .unwrap();
-    assert!(a.is_empty());
+    // Nothing in progress: 0 discarded.
+    assert_eq!(e.reconfigure(cfg).unwrap(), 0);
 }
 
 #[test]

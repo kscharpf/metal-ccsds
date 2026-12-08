@@ -54,42 +54,45 @@ fn the_bitstream_generator_scenarios_match_exactly() {
         for (i, step) in scenario.steps.iter().enumerate() {
             let (key, v) = step.input.iter().next().unwrap();
             let bits;
-            let input = match key.as_str() {
-                "submit_bits" => {
-                    bits = hex::decode(v["bits_hex"].as_str().unwrap()).unwrap();
-                    BitstreamInput::SubmitBits {
-                        bits: &bits,
-                        bit_len: usize::try_from(num(&v["bit_len"])).unwrap(),
-                    }
+            let got: Vec<Value> = if key == "reconfigure" {
+                let octets = engine.reconfigure(config(v["config"].as_object().unwrap()));
+                if octets > 0 {
+                    vec![json!({"notify": {"kind": "Discarded", "octets": octets}})]
+                } else {
+                    Vec::new()
                 }
-                "release" => BitstreamInput::Release,
-                "reconfigure" => {
-                    BitstreamInput::Reconfigure(config(v["config"].as_object().unwrap()))
-                }
-                other => panic!("unknown input {other}"),
-            };
-            area.fill(0xEE);
-            let got: Vec<Value> = match engine.step(input, area.as_mut_slice()) {
-                Ok(actions) => actions
-                    .iter()
-                    .map(|o| match o {
-                        BitstreamOutput::DataField(f) => json!({"data_field": {
-                            "vc": u8::from(f.vc),
-                            "field_hex": hex::encode(f.field.slice(&area).unwrap()),
-                            "bdp": f.pointer.to_raw(),
-                        }}),
-                        BitstreamOutput::Discarded { octets } => {
-                            json!({"notify": {"kind": "Discarded", "octets": octets}})
+            } else {
+                let input = match key.as_str() {
+                    "submit_bits" => {
+                        bits = hex::decode(v["bits_hex"].as_str().unwrap()).unwrap();
+                        BitstreamInput::SubmitBits {
+                            bits: &bits,
+                            bit_len: usize::try_from(num(&v["bit_len"])).unwrap(),
                         }
-                    })
-                    .collect(),
-                Err(e) => {
-                    let mut v = Map::new();
-                    v.insert("error".to_owned(), json!(e.kind().name()));
-                    if let Some(f) = e.field() {
-                        v.insert("field".to_owned(), json!(f.name()));
                     }
-                    vec![Value::Object(v)]
+                    "release" => BitstreamInput::Release,
+                    other => panic!("unknown input {other}"),
+                };
+                area.fill(0xEE);
+                match engine.step(input, area.as_mut_slice()) {
+                    Ok(actions) => actions
+                        .iter()
+                        .map(|o| match o {
+                            BitstreamOutput::DataField(f) => json!({"data_field": {
+                                "vc": u8::from(f.vc),
+                                "field_hex": hex::encode(f.field.slice(&area).unwrap()),
+                                "bdp": f.pointer.to_raw(),
+                            }}),
+                        })
+                        .collect(),
+                    Err(e) => {
+                        let mut v = Map::new();
+                        v.insert("error".to_owned(), json!(e.kind().name()));
+                        if let Some(f) = e.field() {
+                            v.insert("field".to_owned(), json!(f.name()));
+                        }
+                        vec![Value::Object(v)]
+                    }
                 }
             };
             let want: Vec<Value> = step.expect.iter().cloned().map(Value::Object).collect();
