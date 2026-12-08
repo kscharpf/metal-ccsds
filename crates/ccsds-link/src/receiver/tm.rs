@@ -38,6 +38,9 @@ mod layout {
 
 /// The parameters of a TM physical channel that the receiver needs: where the OCF and the
 /// Secondary Header are delivered (132.0 §3.5–3.9; LNK-053).
+///
+/// When `ocf` is [`DeliveryService::Mc`], the master channel carries an `MC_OCF` on every frame
+/// (132.0 §2.2.4 c, §4.1.5.2), so configured VCs need not set `ocf` on their own [`VcConfig`].
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct TmChannel {
     physical: PhysicalChannelConfig,
@@ -151,16 +154,19 @@ pub(super) const fn fits(frame_len: usize, channel: &TmChannel, vc: Option<&TmVc
     let fixed = PRIMARY_HEADER_LEN
         .saturating_add(if fecf { 2 } else { 0 })
         .saturating_add(1);
-    let own = match vc {
-        Some(v) => {
-            let fsh = match v.fsh_len() {
-                Some(n) => n,
-                None => 0,
-            };
-            fsh.saturating_add(if v.ocf() { 4 } else { 0 })
-        }
+    let has_ocf = matches!(channel.ocf, DeliveryService::Mc)
+        || match vc {
+            Some(v) => v.ocf(),
+            None => false,
+        };
+    let fsh = match vc {
+        Some(v) => match v.fsh_len() {
+            Some(n) => n,
+            None => 0,
+        },
         None => 0,
     };
+    let own = fsh.saturating_add(if has_ocf { 4 } else { 0 });
     frame_len >= fixed.saturating_add(own)
 }
 
@@ -206,8 +212,15 @@ pub(super) fn receive<const V: usize, B: ccsds_core::OutputBuffer + ?Sized>(
     if let Some(p) = params {
         // The OCF Flag and the Secondary Header Flag are static for a channel (132.0
         // §4.1.2.4.3, §4.1.2.7.2.3; TM-011): a frame that differs is not a validated one.
+        // When `MC_OCF` is configured (`channel.ocf == DeliveryService::Mc`), every frame carries
+        // the master-channel OCF even when the VC's own `ocf` flag is `false` (132.0 §2.2.4 c).
+        let expected_ocf = channel.ocf == DeliveryService::Mc || p.ocf();
         let found = (ocf_flag, fsh_flag, fsh_len);
-        let wanted = (p.ocf(), p.fsh_len().is_some(), p.fsh_len().unwrap_or(0));
+        let wanted = (
+            expected_ocf,
+            p.fsh_len().is_some(),
+            p.fsh_len().unwrap_or(0),
+        );
         if found.0 != wanted.0 {
             return Err(Error::new(ErrorKind::InvalidField).with_field(field::OCF_FLAG));
         }

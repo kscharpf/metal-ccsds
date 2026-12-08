@@ -104,6 +104,49 @@ impl PacketExtractorConfig {
         })
     }
 
+    /// A TM packet extractor configuration (LNK-060…LNK-063).
+    ///
+    /// # Errors
+    /// `InvalidConfig` (`max_packet_len`) for 0.
+    #[cfg(feature = "tm")]
+    pub const fn tm(valid_pvns: ValidPvns, max_packet_len: usize) -> Result<Self> {
+        Self::new(PacketProtocolConfig::Tm, valid_pvns, max_packet_len)
+    }
+
+    /// An AOS packet extractor configuration for `edition` (LNK-060…LNK-063).
+    ///
+    /// # Errors
+    /// `InvalidConfig` (`max_packet_len`) for 0.
+    #[cfg(feature = "aos")]
+    pub const fn aos(
+        edition: ccsds_aos::AosEdition,
+        valid_pvns: ValidPvns,
+        max_packet_len: usize,
+    ) -> Result<Self> {
+        Self::new(
+            PacketProtocolConfig::Aos(crate::protocol::AosParams { edition }),
+            valid_pvns,
+            max_packet_len,
+        )
+    }
+
+    /// A USLP packet extractor configuration for `params` (LNK-060…LNK-063).
+    ///
+    /// # Errors
+    /// `InvalidConfig` (`max_packet_len`) for 0.
+    #[cfg(feature = "uslp")]
+    pub const fn uslp(
+        params: crate::protocol::UslpParams,
+        valid_pvns: ValidPvns,
+        max_packet_len: usize,
+    ) -> Result<Self> {
+        Self::new(
+            PacketProtocolConfig::Uslp(params),
+            valid_pvns,
+            max_packet_len,
+        )
+    }
+
     /// The protocol-specific parameters of this extractor (LNK-001).
     #[must_use]
     pub const fn protocol(&self) -> PacketProtocolConfig {

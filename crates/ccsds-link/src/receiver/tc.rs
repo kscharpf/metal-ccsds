@@ -42,6 +42,12 @@ impl TcChannel {
     }
 }
 
+impl From<PhysicalChannelConfig> for TcChannel {
+    fn from(physical: PhysicalChannelConfig) -> Self {
+        Self::new(physical)
+    }
+}
+
 /// The parameters of a TC VC that the receiver needs: whether the engine serves it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct TcVc {

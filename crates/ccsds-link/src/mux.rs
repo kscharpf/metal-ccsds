@@ -741,6 +741,83 @@ impl VcConfig {
     }
 }
 
+#[cfg(feature = "tm")]
+impl From<TmChannel> for MuxChannel {
+    fn from(ch: TmChannel) -> Self {
+        Self::Tm(ch)
+    }
+}
+
+#[cfg(feature = "aos")]
+impl From<AosChannel> for MuxChannel {
+    fn from(ch: AosChannel) -> Self {
+        Self::Aos(ch)
+    }
+}
+
+#[cfg(feature = "uslp")]
+impl From<UslpChannel> for MuxChannel {
+    fn from(ch: UslpChannel) -> Self {
+        Self::Uslp(ch)
+    }
+}
+
+#[cfg(feature = "tm")]
+impl From<TmVc> for MuxVcParams {
+    fn from(vc: TmVc) -> Self {
+        Self::Tm(vc)
+    }
+}
+
+#[cfg(feature = "aos")]
+impl From<AosVc> for MuxVcParams {
+    fn from(vc: AosVc) -> Self {
+        Self::Aos(vc)
+    }
+}
+
+#[cfg(feature = "uslp")]
+impl From<UslpVc> for MuxVcParams {
+    fn from(vc: UslpVc) -> Self {
+        Self::Uslp(vc)
+    }
+}
+
+#[cfg(feature = "tm")]
+impl From<TmVc> for VcConfig {
+    fn from(vc: TmVc) -> Self {
+        Self::new(MuxVcParams::Tm(vc))
+    }
+}
+
+#[cfg(feature = "tm")]
+impl From<ccsds_tm::VcConfig> for VcConfig {
+    fn from(vc: ccsds_tm::VcConfig) -> Self {
+        Self::new(MuxVcParams::Tm(TmVc::new(vc)))
+    }
+}
+
+#[cfg(feature = "aos")]
+impl From<AosVc> for VcConfig {
+    fn from(vc: AosVc) -> Self {
+        Self::new(MuxVcParams::Aos(vc))
+    }
+}
+
+#[cfg(feature = "aos")]
+impl From<ccsds_aos::VcConfig> for VcConfig {
+    fn from(vc: ccsds_aos::VcConfig) -> Self {
+        Self::new(MuxVcParams::Aos(AosVc::new(vc)))
+    }
+}
+
+#[cfg(feature = "uslp")]
+impl From<UslpVc> for VcConfig {
+    fn from(vc: UslpVc) -> Self {
+        Self::new(MuxVcParams::Uslp(vc))
+    }
+}
+
 /// The configuration of a `ChannelMux`: the managed parameters of one physical channel with one
 /// master channel and `V` VCs at most (LNK-030…LNK-035, LNK-078).
 ///

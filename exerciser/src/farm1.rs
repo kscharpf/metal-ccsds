@@ -9,12 +9,12 @@ use ccsds_cop1::{
     Farm1Output, Farm1State, Farm1Window, FduKind, OutRange,
 };
 use ccsds_core::ids::FrameSeqNum;
-use ccsds_core::security::{NoSecurity, SecurityLayout};
-use ccsds_core::{DecodeMode, ErrorKind, Plain, SecuritySlices, field};
+use ccsds_core::security::SecurityLayout;
+use ccsds_core::{ErrorKind, Plain, field};
 use ccsds_tc::{
     ClcwStatus, ControlCommand, CopInEffect, FrameData, FrameFields, FrameType,
     PhysicalChannelConfig, SegmentHeaderUse, TcSpacecraftId, TcVcId, VcConfig, VcTable,
-    check_frame, encode,
+    check_frame, check_frame_lenient, encode,
 };
 
 use crate::exercise::Tally;
@@ -68,11 +68,11 @@ fn tc_group(t: &mut Tally) {
             continue;
         };
         let octets = buf.get(..n).unwrap_or_default();
-        let Ok(frame) = check_frame(bb(octets), &table, DecodeMode::Strict) else {
+        let Ok(frame) = check_frame(bb(octets), &table) else {
             t.check(false);
             continue;
         };
-        let Ok(plain) = frame.into_view().into_plain(NoSecurity) else {
+        let Ok(plain) = frame.into_plain_unsecured() else {
             t.check(false);
             continue;
         };
@@ -162,11 +162,11 @@ fn uslp_group(t: &mut Tally) {
             continue;
         };
         let octets = buf.get(..n).unwrap_or_default();
-        let Ok(checked) = u::check_frame(bb(octets), &table, DecodeMode::Strict) else {
+        let Ok(checked) = u::check_frame(bb(octets), &table) else {
             t.check(false);
             continue;
         };
-        let Ok(plain) = checked.into_view().into_plain(NoSecurity) else {
+        let Ok(plain) = checked.into_plain_unsecured() else {
             t.check(false);
             continue;
         };
@@ -268,8 +268,8 @@ fn step_tc(
     let slice = wire
         .get(..total)
         .ok_or(ccsds_core::Error::new(ErrorKind::InternalError))?;
-    let checked = check_frame(bb(slice), &table, DecodeMode::Lenient).map_err(|r| r.error())?;
-    let plain = checked.into_view().into_plain(NoSecurity)?;
+    let checked = check_frame_lenient(bb(slice), &table).map_err(|r| r.error())?;
+    let plain = checked.into_view().into_plain_unsecured()?;
     f.step(bb(Farm1Input::from_tc(&plain, buffer_available)), out)
 }
 

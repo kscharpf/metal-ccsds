@@ -21,12 +21,11 @@
 
 use metal_ccsds::cop1::farm1::Farm1Input;
 use metal_ccsds::core::ids::VcId;
-use metal_ccsds::core::security::{NoSecurity, SecurityLayout};
-use metal_ccsds::core::{DecodeMode, Error, ErrorKind, Result, SecuritySlices};
-use metal_ccsds::link::reassembler::{MapReassemblerConfig, ReassemblerChannel, ReassemblerMap};
+use metal_ccsds::core::security::SecurityLayout;
+use metal_ccsds::core::{Error, ErrorKind, Result};
+use metal_ccsds::link::reassembler::{MapReassemblerConfig, ReassemblerMap};
 use metal_ccsds::link::receiver::{
-    DeliveryService, FrameReceiver, FrameReceiverConfig, MapSet, PlainFrame, ReceiverChannel,
-    UslpChannel, UslpVc, VcEntry,
+    CopInEffect, DeliveryService, FrameReceiver, FrameReceiverConfig, PlainFrame,
 };
 use metal_ccsds::uslp::{
     MapConfig, OcfUse, PhysicalChannelConfig, Reason, TransferFrameType, UslpMapId,
@@ -104,32 +103,23 @@ impl UpProtocol for Uslp {
     }
 
     fn receiver() -> Result<FrameReceiver<1>> {
-        let ids = ids()?;
-        let vc = VcId::<6>::try_from(up::VCID)?;
         // One MAP: the FOP-1 target of the ground node takes one (issue #719, D6).
         // COP-1 is in effect, so FARM-1 decides the sequence and the receiver counts nothing
         // (732.1 §4.3.7.2, LNK-051). No OCF is delivered: the uplink has none (APP-181).
-        let params = UslpVc::new(
-            MapSet::new(&[ids.map]),
-            metal_ccsds::link::receiver::CopInEffect::Enabled,
-            metal_ccsds::link::receiver::VcService::Served,
-        );
-        Ok(FrameReceiver::new(FrameReceiverConfig::new(
-            ReceiverChannel::Uslp(UslpChannel::new(physical()?, DeliveryService::None)?),
-            &[VcEntry::uslp(vc, params)],
+        Ok(FrameReceiver::new(FrameReceiverConfig::from_uslp_table(
+            &Self::table()?,
+            DeliveryService::None,
+            CopInEffect::Enabled,
         )?))
     }
 
     fn reassembly() -> Result<MapReassemblerConfig<2>> {
         let ids = ids()?;
-        MapReassemblerConfig::new(
-            ReassemblerChannel::Uslp,
-            &[ReassemblerMap::packets(
-                VcId::<6>::try_from(up::VCID)?,
-                ids.map.get(),
-                usize::from(up::MAX_PACKET_LENGTH),
-            )?],
-        )
+        MapReassemblerConfig::uslp(&[ReassemblerMap::packets(
+            VcId::<6>::try_from(up::VCID)?,
+            ids.map.get(),
+            usize::from(up::MAX_PACKET_LENGTH),
+        )?])
     }
 
     fn admit<'a>(
@@ -138,20 +128,16 @@ impl UpProtocol for Uslp {
         buffer_available: bool,
     ) -> core::result::Result<Admitted<'a>, Refusal> {
         let refuse = |kind| Refusal { fecf: false, kind };
-        let validated = check_frame(octets, table, DecodeMode::Strict)
+        let plain_checked = check_frame(octets, table)
             .map_err(|rejection| Refusal {
                 fecf: rejection.reason() == Reason::FecfMismatch,
                 kind: rejection.error().kind(),
             })?
-            .into_view();
-        let plain_checked = validated
-            .into_plain(NoSecurity)
+            .into_plain_unsecured()
             .map_err(|e| refuse(e.kind()))?;
         let farm = Farm1Input::from_uslp(&plain_checked, buffer_available)
             .map_err(|e| refuse(e.kind()))?;
         let full = plain_checked
-            .as_frame()
-            .as_frame()
             .full()
             .ok_or_else(|| refuse(ErrorKind::InvalidField))?;
         let map = full.header().map_id().get();

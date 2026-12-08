@@ -9,23 +9,20 @@
 use core::fmt::Debug;
 
 use metal_ccsds::aos::{
-    AosEdition, AosFrame, DataFieldContent as AosContentKind,
+    AosEdition, DataFieldContent as AosContentKind,
     PhysicalChannelConfig as AosPhysicalChannelConfig, VcConfig as AosVirtualChannelConfig,
     VcTable,
 };
 use metal_ccsds::core::ids::{MapId, SpacecraftId, VcId};
-use metal_ccsds::core::security::{NoSecurity, SecurityLayout};
-use metal_ccsds::core::{Check, DecodeMode, Error, ErrorKind, SecuritySlices};
+use metal_ccsds::core::security::SecurityLayout;
+use metal_ccsds::core::{Error, ErrorKind};
 use metal_ccsds::link::common::{Qos, ValidPvns};
 use metal_ccsds::link::extractor::PacketExtractorConfig;
-use metal_ccsds::link::protocol::{AosParams, PacketProtocolConfig, UslpParams};
-use metal_ccsds::link::receiver::{
-    AosChannel, AosContent, AosVc, DeliveryService, FrameReceiverConfig, MapSet, PlainFrame,
-    ReceiverChannel, TmChannel, TmVc, UslpChannel, UslpVc, VcEntry,
-};
+use metal_ccsds::link::protocol::UslpParams;
+use metal_ccsds::link::receiver::{CopInEffect, DeliveryService, FrameReceiverConfig, PlainFrame};
 use metal_ccsds::tm::{
-    DataFieldContent, PhysicalChannelConfig as TmPhysicalChannelConfig, TmFrame,
-    TmMasterChannelConfig, VcConfig as TmVirtualChannelConfig,
+    DataFieldContent, PhysicalChannelConfig as TmPhysicalChannelConfig, TmMasterChannelConfig,
+    VcConfig as TmVirtualChannelConfig,
 };
 use metal_ccsds::uslp;
 use refapp_scenario::generated::{SPACECRAFT_ID, aos, tm, uslp_down};
@@ -140,33 +137,12 @@ impl DownlinkProtocol for Tm {
     }
 
     fn receiver_config() -> Result<FrameReceiverConfig<VC_CAPACITY>, Error> {
-        // The receiver checks a frame's OCF Flag against its VC's configuration: the frames carry the
-        // MC_OCF, so each received VC expects the flag set (`ocf = true` of the former constructor).
-        let entry = |id: u8| -> Result<VcEntry, Error> {
-            let id = VcId::<3>::new(id).ok_or_else(invalid)?;
-            Ok(VcEntry::tm(
-                id,
-                TmVc::new(
-                    TmVirtualChannelConfig::new(id, DataFieldContent::Packets).with_ocf(),
-                    true,
-                ),
-            ))
-        };
-        let [realtime, payload, idle] = Self::vcids();
-        FrameReceiverConfig::new(
-            ReceiverChannel::Tm(TmChannel::new(
-                TmPhysicalChannelConfig::new(usize::from(tm::FRAME_LENGTH), tm::FECF)?,
-                DeliveryService::Mc,
-                DeliveryService::None,
-            )),
-            &[entry(realtime)?, entry(payload)?, entry(idle)?],
-        )
+        FrameReceiverConfig::from_tm_master(&Self::managed()?)
     }
 
     fn extractor_config() -> Result<PacketExtractorConfig, Error> {
         use metal_ccsds::link::extractor::{IdlePackets, IncompletePackets};
-        Ok(PacketExtractorConfig::new(
-            PacketProtocolConfig::Tm,
+        Ok(PacketExtractorConfig::tm(
             ValidPvns::from_versions(&[tm::PACKET_VERSION])?,
             usize::from(tm::MAX_PACKET_LENGTH),
         )?
@@ -188,10 +164,8 @@ impl DownlinkProtocol for Tm {
         managed: &TmMasterChannelConfig,
         unit: &'a [u8],
     ) -> Result<PlainFrame<'a>, Error> {
-        TmFrame::decode_with(unit, &managed.physical(), managed)?
-            .check(managed)?
-            .into_frame()
-            .into_plain(NoSecurity)
+        metal_ccsds::tm::check_frame(unit, managed)?
+            .into_unsecured()
             .map(PlainFrame::from)
     }
 }
@@ -219,25 +193,13 @@ impl DownlinkProtocol for Aos {
     }
 
     fn receiver_config() -> Result<FrameReceiverConfig<VC_CAPACITY>, Error> {
-        let entry = |id: u8| -> Result<VcEntry, Error> {
-            Ok(VcEntry::aos(
-                VcId::<6>::new(id).ok_or_else(invalid)?,
-                AosVc::new(AosContent::Packets, aos::VC_OCF),
-            ))
-        };
-        let [realtime, payload, idle] = Self::vcids();
-        FrameReceiverConfig::new(
-            ReceiverChannel::Aos(AosChannel::new(physical()?)),
-            &[entry(realtime)?, entry(payload)?, entry(idle)?],
-        )
+        FrameReceiverConfig::from_aos_table(&Self::managed()?)
     }
 
     fn extractor_config() -> Result<PacketExtractorConfig, Error> {
         use metal_ccsds::link::extractor::{IdlePackets, IncompletePackets};
-        Ok(PacketExtractorConfig::new(
-            PacketProtocolConfig::Aos(AosParams {
-                edition: AosEdition::Issue5,
-            }),
+        Ok(PacketExtractorConfig::aos(
+            AosEdition::Issue5,
             ValidPvns::from_versions(&[aos::PACKET_VERSION])?,
             usize::from(aos::MAX_PACKET_LENGTH),
         )?
@@ -256,10 +218,8 @@ impl DownlinkProtocol for Aos {
     }
 
     fn decode<'a>(managed: &VcTable<VC_CAPACITY>, unit: &'a [u8]) -> Result<PlainFrame<'a>, Error> {
-        AosFrame::decode(unit, &managed.physical(), managed)?
-            .check(managed)?
-            .into_frame()
-            .into_plain(NoSecurity)
+        metal_ccsds::aos::check_frame(unit, managed)?
+            .into_unsecured()
             .map(PlainFrame::from)
     }
 }
@@ -312,33 +272,22 @@ impl DownlinkProtocol for Uslp {
     }
 
     fn receiver_config() -> Result<FrameReceiverConfig<VC_CAPACITY>, Error> {
-        let maps = MapSet::new(&[MapId::<4>::new(uslp_down::MAP_ID).ok_or_else(invalid)?]);
         // The COP is not in effect on the downlink: the receiver counts the frames of the VC
         // (LNK-051).
-        let entry = |id: u8| -> Result<VcEntry, Error> {
-            Ok(VcEntry::uslp(
-                VcId::<6>::new(id).ok_or_else(invalid)?,
-                UslpVc::new(
-                    maps,
-                    metal_ccsds::link::receiver::CopInEffect::Disabled,
-                    metal_ccsds::link::receiver::VcService::Served,
-                ),
-            ))
-        };
-        let [realtime, payload, _] = Self::vcids();
-        FrameReceiverConfig::new(
-            ReceiverChannel::Uslp(UslpChannel::new(physical_uslp()?, DeliveryService::Mc)?),
-            &[entry(realtime)?, entry(payload)?],
+        FrameReceiverConfig::from_uslp_table(
+            &Self::managed()?,
+            DeliveryService::Mc,
+            CopInEffect::Disabled,
         )
     }
 
     fn extractor_config() -> Result<PacketExtractorConfig, Error> {
-        Ok(PacketExtractorConfig::new(
-            PacketProtocolConfig::Uslp(UslpParams::new(
+        Ok(PacketExtractorConfig::uslp(
+            UslpParams::new(
                 uslp::Upid::Packets,
                 MapId::<4>::new(uslp_down::MAP_ID).ok_or_else(invalid)?,
                 Qos::Expedited,
-            )?),
+            )?,
             ValidPvns::from_versions(&[
                 uslp_down::PACKET_VERSION,
                 uslp_down::ENCAPSULATION_PACKET_VERSION,
@@ -362,10 +311,8 @@ impl DownlinkProtocol for Uslp {
     fn decode<'a>(managed: &Self::Managed, unit: &'a [u8]) -> Result<PlainFrame<'a>, Error> {
         // The strict decode of APP-180: the FECF (732.1 §4.3.11.1.2) and the checks of
         // §4.3.11.3.4, which the Blue Book mandates only under TC coding (§4.3.11.3.1).
-        uslp::check_frame(unit, managed, DecodeMode::Strict)?
-            .into_view()
-            .into_frame()
-            .into_plain(NoSecurity)
+        uslp::check_frame(unit, managed)?
+            .into_unsecured()
             .map(PlainFrame::from)
     }
 }

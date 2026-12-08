@@ -7,14 +7,10 @@
 //! Requirements: APP-040…APP-043, APP-139.
 
 use metal_ccsds::cop1::farm1::Farm1Input;
-use metal_ccsds::core::security::{NoSecurity, SecurityLayout};
-use metal_ccsds::core::{DecodeMode, Error, ErrorKind, Result, SecuritySlices};
-use metal_ccsds::link::reassembler::{
-    MapReassemblerConfig, ReassemblerChannel, ReassemblerMap, TcReassemblerParams,
-};
-use metal_ccsds::link::receiver::{
-    FrameReceiver, FrameReceiverConfig, PlainFrame, ReceiverChannel, TcChannel, TcVc, VcEntry,
-};
+use metal_ccsds::core::security::SecurityLayout;
+use metal_ccsds::core::{Error, ErrorKind, Result};
+use metal_ccsds::link::reassembler::{MapReassemblerConfig, ReassemblerMap, TcReassemblerParams};
+use metal_ccsds::link::receiver::{FrameReceiver, FrameReceiverConfig, PlainFrame};
 use metal_ccsds::tc::{
     MapConfig, PhysicalChannelConfig, Reason, SegmentHeaderUse, TcMapId, TcSpacecraftId, TcVcId,
     VcConfig, VcTable, check_frame,
@@ -60,11 +56,8 @@ impl UpProtocol for Tc {
     }
 
     fn receiver() -> Result<FrameReceiver<1>> {
-        let bad = Error::new(ErrorKind::InvalidConfig);
-        let vc = TcVcId::new(tc::VCID).ok_or(bad)?;
-        Ok(FrameReceiver::new(FrameReceiverConfig::new(
-            ReceiverChannel::Tc(TcChannel::new(physical()?)),
-            &[VcEntry::tc(vc, TcVc::SERVED)],
+        Ok(FrameReceiver::new(FrameReceiverConfig::from_tc_table(
+            &Self::table()?,
         )?))
     }
 
@@ -77,8 +70,8 @@ impl UpProtocol for Tc {
                 .ok_or(bad)
                 .and_then(|id| ReassemblerMap::packets(vc, id.get(), max_packet))
         };
-        MapReassemblerConfig::new(
-            ReassemblerChannel::Tc(TcReassemblerParams::with_segment_header()),
+        MapReassemblerConfig::tc(
+            TcReassemblerParams::with_segment_header(),
             &[packets(tc::MAP_COMMANDS)?, packets(tc::MAP_TABLE_UPLOAD)?],
         )
     }
@@ -88,16 +81,16 @@ impl UpProtocol for Tc {
         octets: &'a [u8],
         buffer_available: bool,
     ) -> core::result::Result<Admitted<'a>, Refusal> {
-        let validated = check_frame(octets, table, DecodeMode::Strict)
+        let plain_checked = check_frame(octets, table)
             .map_err(|rejection| Refusal {
                 fecf: rejection.reason() == Reason::FecfMismatch,
                 kind: rejection.error().kind(),
             })?
-            .into_view();
-        let plain_checked = validated.into_plain(NoSecurity).map_err(|e| Refusal {
-            fecf: false,
-            kind: e.kind(),
-        })?;
+            .into_plain_unsecured()
+            .map_err(|e| Refusal {
+                fecf: false,
+                kind: e.kind(),
+            })?;
         let farm = Farm1Input::from_tc(&plain_checked, buffer_available);
         Ok(Admitted {
             plain: PlainFrame::Tc(plain_checked.into()),

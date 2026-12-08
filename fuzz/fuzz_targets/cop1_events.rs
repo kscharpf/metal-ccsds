@@ -214,7 +214,6 @@ fn check_tc_frame<'a>(
     seq: u8,
     payload: &[u8],
 ) -> ccsds_core::Plain<ccsds_core::Checked<ccsds_tc::TcFrame<'a>>> {
-    use ccsds_core::SecuritySlices;
     let total = 5 + payload.len();
     let len_minus_1 = u16::try_from(total - 1).unwrap();
     let vc_len = (u16::from(vc.get()) << 10) | len_minus_1;
@@ -231,10 +230,10 @@ fn check_tc_frame<'a>(
     )
     .unwrap();
     let table = ccsds_tc::VcTable::<1, 0>::new(pc, &[vcc], &[]).unwrap();
-    ccsds_tc::check_frame(&wire[..total], &table, ccsds_core::DecodeMode::Lenient)
+    ccsds_tc::check_frame_lenient(&wire[..total], &table)
         .unwrap()
         .into_view()
-        .into_plain(ccsds_core::security::NoSecurity)
+        .into_plain_unsecured()
         .unwrap()
 }
 

@@ -1,12 +1,45 @@
 //! A decoded frame checked against its master channel's managed parameters (132.0-B-3 §5,
 //! §4.1.2.4.3, §4.1.2.7.2.3, §4.1.2.7.3.3, §4.1.3.2.3.3, §6.6; TM-011).
 
-use ccsds_core::{Check, Error, ErrorKind, Rejection};
+use ccsds_core::{Check, Checked, Error, ErrorKind, Lenient, Rejection};
 
+use crate::anomaly::TmAnomaly;
 use crate::config::{TmMasterChannelConfig, unknown_scid};
 use crate::field;
 use crate::header::{DataFieldStatus, FshLen, PacketPointer, len_u64, mismatch};
 use crate::view::TmFrame;
+
+/// Decodes `frame` in strict mode against `channels` and checks it against the master channel's
+/// managed parameters (132.0 §5 Tables 5-1 to 5-3, §6.6; TM-011, API-016, API-030).
+///
+/// Equivalent to `TmFrame::decode_with(frame, &channels.physical(), channels)?.check(channels)`.
+///
+/// # Errors
+/// Any error from [`TmFrame::decode_with`] or [`Check::check`].
+pub fn check_frame<'a>(
+    frame: &'a [u8],
+    channels: &TmMasterChannelConfig,
+) -> ccsds_core::Result<Checked<TmFrame<'a>>> {
+    TmFrame::decode_with(frame, &channels.physical(), channels)?
+        .check(channels)
+        .map_err(Error::from)
+}
+
+/// Decodes `frame` in lenient mode against `channels` and checks it against the master channel's
+/// managed parameters (132.0 §5 Tables 5-1 to 5-3, §6.6; TM-011, API-016, API-030, API-032).
+///
+/// Equivalent to
+/// `TmFrame::decode_with_lenient(frame, &channels.physical(), channels)?.try_map(|f| f.check(channels))`.
+///
+/// # Errors
+/// Any error from [`TmFrame::decode_with_lenient`] or [`Check::check`].
+pub fn check_frame_lenient<'a>(
+    frame: &'a [u8],
+    channels: &TmMasterChannelConfig,
+) -> ccsds_core::Result<Lenient<Checked<TmFrame<'a>>, TmAnomaly>> {
+    TmFrame::decode_with_lenient(frame, &channels.physical(), channels)?
+        .try_map(|f| f.check(channels).map_err(Error::from))
+}
 
 /// Checks a [`TmFrame`] against the managed parameters of a master channel (132.0 §5 Tables 5-1
 /// to 5-3, §6.6 Table 6-1; TM-011, API-016): `frame.check(&mc)` returns it as an
@@ -135,6 +168,8 @@ mod tests {
     use std::vec;
     use std::vec::Vec;
 
+    use super::{check_frame, check_frame_lenient};
+    use crate::anomaly::TmAnomaly;
     use crate::config::{
         DataFieldContent, NoSdls, PhysicalChannelConfig, TmMasterChannelConfig, VcConfig,
     };
@@ -327,5 +362,26 @@ mod tests {
         ok[5] = 0xFE;
         let f = TmFrame::decode(&ok, &PC).unwrap();
         assert!(f.check(&mc).is_ok());
+    }
+
+    #[test]
+    fn check_frame_runs_strict_and_lenient_in_one_call() {
+        // req: TM-011, API-016, API-030, API-032
+        let mc = mc();
+        let good = frame(0, false, 0x98, 3);
+        let checked = check_frame(&good, &mc).unwrap();
+        assert_eq!(checked.vc_id(), vcid(0));
+        // Packet Order Flag = 1 on a packet VC: strict rejects, lenient flags it.
+        let mut deviant = frame(0, false, 0xB8, 3);
+        assert!(check_frame(&deviant, &mc).is_err());
+        let lenient = check_frame_lenient(&deviant, &mc).unwrap();
+        assert!(lenient.anomalies().contains(TmAnomaly::PacketOrderFlagSet));
+        assert_eq!(lenient.vc_id(), vcid(0));
+        // Channel mismatch fails in lenient mode too.
+        deviant[1] |= 0x06; // VC 3 (unconfigured)
+        assert_eq!(
+            check_frame_lenient(&deviant, &mc).unwrap_err().kind(),
+            ErrorKind::UnknownChannel
+        );
     }
 }

@@ -151,6 +151,13 @@ impl ReassemblerChannel {
     }
 }
 
+#[cfg(feature = "tc")]
+impl From<TcReassemblerParams> for ReassemblerChannel {
+    fn from(params: TcReassemblerParams) -> Self {
+        Self::Tc(params)
+    }
+}
+
 /// One MAP of a `MapReassembler` (232.0 §5.4 Table 5-4; 732.1 §5.5 Table 5-4; LNK-070, LNK-073).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct ReassemblerMap {
@@ -177,6 +184,24 @@ impl ReassemblerMap {
     /// `InvalidConfig` (`max_sdu_len`) for 0.
     pub const fn sdu(vc: VcId<6>, id: u8, max_sdu_len: usize) -> Result<Self> {
         Self::checked(vc, id, MapService::Sdu, max_sdu_len)
+    }
+
+    /// A packet MAP built from a codec [`ccsds_tc::MapConfig`] (LNK-073).
+    ///
+    /// # Errors
+    /// `InvalidConfig` (`max_sdu_len`) for 0.
+    #[cfg(feature = "tc")]
+    pub const fn tc_packets(map: &ccsds_tc::MapConfig, max_sdu_len: usize) -> Result<Self> {
+        Self::packets(map.vc_id(), map.map_id().get(), max_sdu_len)
+    }
+
+    /// A packet MAP built from a codec [`ccsds_uslp::MapConfig`] (LNK-073).
+    ///
+    /// # Errors
+    /// `InvalidConfig` (`max_sdu_len`) for 0.
+    #[cfg(feature = "uslp")]
+    pub const fn uslp_packets(map: &ccsds_uslp::MapConfig, max_sdu_len: usize) -> Result<Self> {
+        Self::packets(map.vc_id(), map.map_id().get(), max_sdu_len)
     }
 
     /// An octet-stream MAP: no SDU is assembled, so it has no maximum.
@@ -291,6 +316,24 @@ impl<const M: usize> MapReassemblerConfig<M> {
             channel,
             maps: table,
         })
+    }
+
+    /// A TC reassembler configuration (LNK-070, LNK-073).
+    ///
+    /// # Errors
+    /// As [`Self::new`].
+    #[cfg(feature = "tc")]
+    pub const fn tc(params: TcReassemblerParams, maps: &[ReassemblerMap]) -> Result<Self> {
+        Self::new(ReassemblerChannel::Tc(params), maps)
+    }
+
+    /// A USLP reassembler configuration (LNK-070, LNK-073).
+    ///
+    /// # Errors
+    /// As [`Self::new`].
+    #[cfg(feature = "uslp")]
+    pub const fn uslp(maps: &[ReassemblerMap]) -> Result<Self> {
+        Self::new(ReassemblerChannel::Uslp, maps)
     }
 
     /// The protocol-specific parameters of the VCs.

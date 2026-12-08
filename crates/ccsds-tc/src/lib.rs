@@ -31,7 +31,7 @@ pub mod view;
 pub mod writer;
 
 pub use anomaly::TcAnomaly;
-pub use checked::{Reason, check_frame};
+pub use checked::{Reason, check_frame, check_frame_lenient};
 pub use clcw::{Clcw, ClcwStatus, CopInEffect, FarmBCounter};
 pub use config::{
     MapConfig, PhysicalChannelConfig, SegmentHeaderUse, TcChannels, VcConfig, VcTable,

@@ -36,7 +36,7 @@ pub mod view;
 pub mod writer;
 
 pub use anomaly::UslpAnomaly;
-pub use checked::{Reason, check_frame};
+pub use checked::{Reason, check_frame, check_frame_lenient};
 pub use config::{
     MapConfig, OcfUse, PhysicalChannelConfig, SecurityScope, TransferFrameType, TruncatedFrameLen,
     UslpChannels, VcConfig, VcParams, VcTable,

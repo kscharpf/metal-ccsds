@@ -266,9 +266,9 @@ fn frame_group(t: &mut Tally) {
         Err(_) => t.check(false),
     }
     t.check(UslpFrame::peek_length(bb(frame), &vt) == Ok(18));
-    t.check(check_frame(bb(frame), &vt, DecodeMode::Strict).is_ok());
+    t.check(check_frame(bb(frame), &vt).is_ok());
     t.check(
-        check_frame(bb(frame), &vt, DecodeMode::Lenient)
+        ccsds_uslp::check_frame_lenient(bb(frame), &vt)
             .is_ok_and(|v| v.anomalies().is_empty() && v.len() == 18),
     );
     let mut two = [0_u8; 64];
@@ -727,11 +727,14 @@ fn encode_oid_case(case: &Case, o: &mut Out, scratch: &mut Scratch) -> Run {
 
 fn validate_case(case: &Case, o: &mut Out) -> Run {
     let t = table(case)?;
-    let validated = check_frame(bb(case.input), &t, mode(case));
+    let validated = match mode(case) {
+        DecodeMode::Strict => check_frame(bb(case.input), &t).map(|f| f.len()),
+        DecodeMode::Lenient => ccsds_uslp::check_frame_lenient(bb(case.input), &t).map(|f| f.len()),
+    };
     match validated {
-        Ok(f) => {
+        Ok(len) => {
             o.flag("accepted", true);
-            o.num("frame_len", wide(f.len()));
+            o.num("frame_len", wide(len));
         }
         Err(r) => {
             o.flag("accepted", false);

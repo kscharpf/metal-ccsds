@@ -1,7 +1,9 @@
 //! The `FrameReceiver` procedure for AOS frames (732.0 §4.3.3–§4.3.7; LNK-050…LNK-054, LNK-077;
 //! OI-70, OI-77, OI-78).
 
-use ccsds_aos::{AosFormat, AosFrame, BitstreamPointer, Bpdu, PhysicalChannelConfig};
+use ccsds_aos::{
+    AosFormat, AosFrame, BitstreamPointer, Bpdu, DataFieldContent, PhysicalChannelConfig, VcConfig,
+};
 use ccsds_core::{FrameFormat, Plain, Result};
 
 use super::{
@@ -49,6 +51,12 @@ impl AosChannel {
     }
 }
 
+impl From<PhysicalChannelConfig> for AosChannel {
+    fn from(physical: PhysicalChannelConfig) -> Self {
+        Self::new(physical)
+    }
+}
+
 /// What an AOS VC carries, and so what the receiver delivers for it (732.0 §4.1.4; LNK-050,
 /// LNK-077).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -75,6 +83,25 @@ impl AosVc {
         Self { content, ocf }
     }
 
+    /// A VC built from the codec's [`VcConfig`], which the receiver serves if `served`.
+    #[must_use]
+    pub const fn from_config(vc: &VcConfig, served: bool) -> Self {
+        let content = if served {
+            match vc.content() {
+                DataFieldContent::Mpdu => AosContent::Packets,
+                DataFieldContent::VcaSdu => AosContent::Vca,
+                DataFieldContent::Bpdu => AosContent::Bitstream,
+                DataFieldContent::IdleData => AosContent::Unserved,
+            }
+        } else {
+            AosContent::Unserved
+        };
+        Self {
+            content,
+            ocf: vc.ocf(),
+        }
+    }
+
     /// What the VC carries.
     #[must_use]
     pub const fn content(&self) -> AosContent {
@@ -85,6 +112,12 @@ impl AosVc {
     #[must_use]
     pub const fn ocf(&self) -> bool {
         self.ocf
+    }
+}
+
+impl From<VcConfig> for AosVc {
+    fn from(vc: VcConfig) -> Self {
+        Self::from_config(&vc, true)
     }
 }
 

@@ -704,7 +704,7 @@ mod tests {
     extern crate std;
     use super::{UslpFrame, framed, oid_deviation, split_full, tfdf_rejection};
     use crate::anomaly::UslpAnomaly;
-    use crate::checked::{Reason, check_frame};
+    use crate::checked::{Reason, check_frame, check_frame_lenient};
     use crate::config::tests::{fixed, mapid, plain_variable, variable};
     use crate::config::{MapConfig, PhysicalChannelConfig, VcConfig};
     use crate::field;
@@ -718,7 +718,7 @@ mod tests {
     use ccsds_core::layout::FrameLayout;
     use ccsds_core::lookup::{MapLookup, PhysicalLookup};
     use ccsds_core::ocf::Ocf;
-    use ccsds_core::{DecodeMode, Error, ErrorDetail, ErrorKind, FieldId, Lenient};
+    use ccsds_core::{Error, ErrorDetail, ErrorKind, FieldId, Lenient};
     use std::vec;
     use std::vec::Vec;
 
@@ -837,8 +837,8 @@ mod tests {
             assert!(UslpFrame::decode(&bytes, &t).is_ok(), "{octet:02X}");
             assert!(UslpFrame::decode_lenient(&bytes, &t).is_ok(), "{octet:02X}");
             for r in [
-                check_frame(&bytes, &t, DecodeMode::Strict).map(|_| ()),
-                check_frame(&bytes, &t, DecodeMode::Lenient).map(|_| ()),
+                check_frame(&bytes, &t).map(|_| ()),
+                check_frame_lenient(&bytes, &t).map(|_| ()),
             ] {
                 let r = r.unwrap_err();
                 assert_eq!(r.reason(), reason);
@@ -960,7 +960,7 @@ mod tests {
             let b = refixed(b);
             let f = UslpFrame::decode(&b, &t).unwrap();
             assert_eq!(f.len(), b.len(), "{b:02X?}");
-            let r = check_frame(&b, &t, DecodeMode::Strict).unwrap_err();
+            let r = check_frame(&b, &t).unwrap_err();
             assert_eq!(
                 (r.error().kind(), r.error().field()),
                 (ErrorKind::UnknownChannel, Some(fld)),
@@ -985,9 +985,9 @@ mod tests {
             err_of(UslpFrame::decode(&spare, &t)),
             ic(ErrorKind::ReservedValue, field::USLP_HEADER_SPARE)
         );
-        let strict = check_frame(&spare, &t, DecodeMode::Strict);
+        let strict = check_frame(&spare, &t);
         assert_eq!(strict.unwrap_err().reason(), Reason::ReservedSpare);
-        let v = check_frame(&spare, &t, DecodeMode::Lenient).unwrap();
+        let v = check_frame_lenient(&spare, &t).unwrap();
         assert!(v.anomalies().contains(UslpAnomaly::ReserveSparesSet));
         assert_eq!(v.into_view().into_frame(), f.into_view());
         let mut stream = LenientFrameStream::new(&spare, &t, 31);
@@ -1155,9 +1155,9 @@ mod tests {
             }
             assert_eq!(err_of(decode(&frame, &t, lenient)), flag);
             let r = if lenient {
-                check_frame(&frame, &t, DecodeMode::Lenient).map(drop)
+                check_frame_lenient(&frame, &t).map(drop)
             } else {
-                check_frame(&frame, &t, DecodeMode::Strict).map(drop)
+                check_frame(&frame, &t).map(drop)
             }
             .unwrap_err();
             assert_eq!(r.reason(), Reason::NonTruncatedFrameNotAllowed);
@@ -1168,7 +1168,7 @@ mod tests {
         assert_eq!((peek.kind(), peek.field()), flag);
         // The flag is checked after the channel: an unknown MAP is reason 6, an unknown VC 5.
         let map3 = with_fecf(&[0xC0, 0x15, 0x50, 0x86, 0x00, 0x0A, 0x00, 0xE5, 0xAA]);
-        let r = check_frame(&map3, &t, DecodeMode::Strict).unwrap_err();
+        let r = check_frame(&map3, &t).unwrap_err();
         assert_eq!(r.reason(), Reason::InvalidMapId);
         // The length peek of an unknown VC is not refused.
         let vc9 = [0xC0, 0x15, 0x51, 0x20, 0x00, 0x09];

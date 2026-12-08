@@ -8419,7 +8419,7 @@ uint32_t ccsds_aos_bpdu_decode(const uint8_t *field,
  * `CCSDS_ERR_OUT_OF_RANGE` (`vc_id`, `vcf_count`, `vc_frame_count_cycle`,
  * `first_header_pointer`, `bitstream_data_pointer`) for a value of `fields` outside its field:
  * a packet offset above `0xFFFD`, or a count of valid bits of 0 or above
- * `CCSDS_AOS_VALID_BITS_MAX`; then, as `AosPlan::begin` checks them,
+ * `CCSDS_AOS_VALID_BITS_MAX`; then, as `ccsds_aos::begin` checks them,
  * `CCSDS_ERR_INVALID_FIELD` (`vc_id`) for VCID 63, whose frames `ccsds_aos_encode_oid`
  * writes; `CCSDS_ERR_UNKNOWN_CHANNEL` (`spacecraft_id` or `vc_id`) for a VC not in `vcs`;
  * `CCSDS_ERR_INVALID_FIELD` (`data_field_content`) for a pointer not of the VC's data unit;
@@ -8449,8 +8449,7 @@ uint32_t ccsds_aos_encode(const ccsds_aos_table_t *table,
  * AOS-016, CMN-020…022, API-020).
  *
  * The frame goes into the start of `out`, its data field filled with the next octets of the OID
- * generator `oid`, as `ccsds_aos::encode_oid` does with the
- * Fibonacci form, and `encode_oid_galois` with the Galois form, which gives the same octets.
+ * generator `oid`, as `ccsds_aos::encode_oid` does.
  *
  * The frame has no OCF or SDLS fields. `fields->vcid` is `CCSDS_AOS_OID_VCID` and
  * `fields->pointer` `CCSDS_AOS_POINTER_NONE`. `content` gives the Insert Zone (AOS-015),
@@ -10880,8 +10879,7 @@ uint32_t ccsds_tm_encode(const ccsds_tm_table_t *table,
  * API-020).
  *
  * The frame goes into the start of `out`, its data field filled with the next octets of the OID
- * generator `oid`, as `ccsds_tm::encode_oid` does with the Fibonacci form, and
- * `encode_oid_galois` with the Galois form, which gives the same octets.
+ * generator `oid`, as `ccsds_tm::encode_oid` does.
  *
  * The First Header Pointer is `0x7FE`. `content` gives the Secondary Header Data Field and the
  * OCF (132.0 §4.1.4.6.3 note 1); its other buffers must be empty, since the library fills the
