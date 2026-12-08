@@ -58,7 +58,7 @@ pub struct ccsds_tc_table_t {
 
 impl Storage for ccsds_tc_table_t {
     type State = Table;
-    const MAGIC: u32 = 0x414C_5443; // "ALTC"
+    const MAGIC: u32 = 0x4343_5443; // "CCTC"
 }
 
 /// Length of the TC Transfer Frame Primary Header in octets (232.0 §4.1.2).

@@ -65,7 +65,7 @@ pub struct ccsds_tm_table_t {
 
 impl Storage for ccsds_tm_table_t {
     type State = TmMasterChannelConfig;
-    const MAGIC: u32 = 0x414C_544D; // "ALTM"
+    const MAGIC: u32 = 0x4343_544D; // "CCTM"
 }
 
 /// Length of the TM Transfer Frame Primary Header in octets (132.0 §4.1.2.1).

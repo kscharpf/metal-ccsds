@@ -127,7 +127,7 @@ pub struct ccsds_map_reassembler_t {
 
 impl Storage for ccsds_map_reassembler_t {
     type State = MapReassemblerState;
-    const MAGIC: u32 = 0x414C_4D52; // "ALMR"
+    const MAGIC: u32 = 0x4343_4D52; // "CCMR"
 }
 
 /// One MAP of a `MapReassembler` (232.0 §5.4 Table 5-4; 732.1 §5.5 Table 5-4; LNK-070,

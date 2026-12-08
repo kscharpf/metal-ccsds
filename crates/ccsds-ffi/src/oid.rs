@@ -49,7 +49,7 @@ pub struct ccsds_oid_generator_t {
 
 impl Storage for ccsds_oid_generator_t {
     type State = GeneratorState;
-    const MAGIC: u32 = 0x414C_4F47; // "ALOG"
+    const MAGIC: u32 = 0x4343_4F47; // "CCOG"
 }
 
 /// Places an OID generator of the form `form` (`CCSDS_OID_FIBONACCI` or `CCSDS_OID_GALOIS`) in

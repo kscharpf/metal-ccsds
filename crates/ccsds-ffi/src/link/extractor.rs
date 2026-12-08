@@ -118,7 +118,7 @@ pub struct ccsds_packet_extractor_t {
 
 impl Storage for ccsds_packet_extractor_t {
     type State = PacketExtractorState;
-    const MAGIC: u32 = 0x414C_5045; // "ALPE"
+    const MAGIC: u32 = 0x4343_5045; // "CCPE"
 }
 
 /// The managed parameters of a `PacketExtractor` (132.0 §5.4 Table 5-4; 732.0 §5.5 Table 5-4;

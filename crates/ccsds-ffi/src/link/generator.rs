@@ -97,7 +97,7 @@ pub struct ccsds_packet_generator_t {
 
 impl Storage for ccsds_packet_generator_t {
     type State = PacketGeneratorState;
-    const MAGIC: u32 = 0x414C_5047; // "ALPG"
+    const MAGIC: u32 = 0x4343_5047; // "CCPG"
 }
 
 /// The managed parameters of a `PacketGenerator` (132.0 §5.4 Table 5-4; 732.0 §5.5 Table 5-4;

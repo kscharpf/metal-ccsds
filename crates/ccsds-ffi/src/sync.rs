@@ -119,7 +119,7 @@ pub struct ccsds_sync_search_t {
 
 impl Storage for ccsds_sync_search_t {
     type State = Engine;
-    const MAGIC: u32 = 0x414C_5353; // "ALSS"
+    const MAGIC: u32 = 0x4343_5353; // "CCSS"
 }
 
 /// The configuration of the SYNC functions: the frame protocol, the frame length, and the

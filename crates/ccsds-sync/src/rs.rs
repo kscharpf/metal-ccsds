@@ -586,19 +586,31 @@ fn rs_decode_cw_conv(cap: RsCapability, q: usize, cw: &mut [u8; RS_CODEWORD_LEN]
 /// - `LengthMismatch` if `info.len() != config.info_len()`.
 /// - `BufferTooSmall { needed }` if `out.len() < config.codeblock_len()`, leaving `out` untouched
 ///   (API-022).
-pub fn rs_encode(config: RsConfig, info: &[u8], out: &mut [u8]) -> Result<usize> {
+pub fn rs_encode(
+    config: RsConfig,
+    info: &[u8],
+    out: &mut (impl ccsds_core::OutputBuffer + ?Sized),
+) -> Result<usize> {
+    rs_encode_inner(config, info, out.as_target())
+}
+
+fn rs_encode_inner<B: ccsds_core::OutputBuffer + ?Sized>(
+    config: RsConfig,
+    info: &[u8],
+    out: &mut B,
+) -> Result<usize> {
     let expected_info = config.info_len();
     if info.len() != expected_info {
         return Err(Error::new(ErrorKind::LengthMismatch));
     }
     let needed = config.codeblock_len();
-    if out.len() < needed {
+    let Some(dst) = out.init_range(0, needed) else {
         return Err(Error::buffer_too_small(needed));
-    }
+    };
 
     // Copy information octets directly (systematic code, already in wire dual basis).
-    for (dst, &src) in out.iter_mut().zip(info.iter()) {
-        *dst = src;
+    for (slot, &src) in dst.iter_mut().zip(info.iter()) {
+        *slot = src;
     }
 
     let depth = config.interleave().get();
@@ -622,7 +634,7 @@ pub fn rs_encode(config: RsConfig, info: &[u8], out: &mut [u8]) -> Result<usize>
 
         // Parity symbols in LFSR are stored low-degree first (`parity_conv[0]` is x^0,
         // `parity_conv[n_par - 1]` is x^(2E-1)); transmit highest degree first.
-        for (slot, &p_conv) in out
+        for (slot, &p_conv) in dst
             .iter_mut()
             .skip(expected_info.saturating_add(m))
             .step_by(depth)
@@ -647,15 +659,27 @@ pub fn rs_encode(config: RsConfig, info: &[u8], out: &mut [u8]) -> Result<usize>
 ///   (API-022).
 /// - `Malformed` if any interleaved codeword has uncorrectable errors or an error located in the
 ///   virtual fill region `[0, q)`.
-pub fn rs_decode(config: RsConfig, codeblock: &[u8], out: &mut [u8]) -> Result<RsDecoded> {
+pub fn rs_decode(
+    config: RsConfig,
+    codeblock: &[u8],
+    out: &mut (impl ccsds_core::OutputBuffer + ?Sized),
+) -> Result<RsDecoded> {
+    rs_decode_inner(config, codeblock, out.as_target())
+}
+
+fn rs_decode_inner<B: ccsds_core::OutputBuffer + ?Sized>(
+    config: RsConfig,
+    codeblock: &[u8],
+    out: &mut B,
+) -> Result<RsDecoded> {
     let expected_cb = config.codeblock_len();
     if codeblock.len() != expected_cb {
         return Err(Error::new(ErrorKind::LengthMismatch));
     }
     let info_len = config.info_len();
-    if out.len() < info_len {
+    let Some(dst) = out.init_range(0, info_len) else {
         return Err(Error::buffer_too_small(info_len));
-    }
+    };
 
     let depth = config.interleave().get();
     let cap = config.capability();
@@ -676,7 +700,7 @@ pub fn rs_decode(config: RsConfig, codeblock: &[u8], out: &mut [u8]) -> Result<R
         let corrected = rs_decode_cw_conv(cap, q, &mut cw)?;
         total_corrected = total_corrected.saturating_add(corrected);
 
-        for (slot, &sym_conv) in out
+        for (slot, &sym_conv) in dst
             .iter_mut()
             .skip(m)
             .step_by(depth)

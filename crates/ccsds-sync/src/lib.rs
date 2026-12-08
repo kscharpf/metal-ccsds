@@ -16,7 +16,8 @@
 //! it holds no lock and does not check the spacing of the units.
 //!
 //! **Status:** TM sync implemented (M5 WP-3; C ABI `ccsds_sync_*` of `ccsds-ffi`, M5 WP-4);
-//! TC BCH/CLTU/randomizer implemented (Phase 3, #786).
+//! TC BCH/CLTU/randomizer and TM Reed-Solomon/convolutional channel coding implemented
+//! (Phase 3, #786).
 #![no_std]
 #![forbid(unsafe_code)]
 #![cfg_attr(coverage_nightly, feature(coverage_attribute))]

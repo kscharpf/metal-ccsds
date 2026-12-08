@@ -144,12 +144,6 @@ fn set_bit(octets: &mut [u8], i: usize, value: bool) {
 /// The `BitstreamGenerator` of one VC (LNK-021).
 ///
 /// `Q` is the capacity of the bit queue in octets (GEN-011).
-///
-/// A caller builds the engine in place in its own storage, without an engine on the stack, from
-/// [`new_head`](Self::new_head) and all-zero buffers, the empty state (CABI-040, GEN-012).
-/// [`HEAD_OFFSET`](Self::HEAD_OFFSET) and [`BUFFERS_OFFSET`](Self::BUFFERS_OFFSET) are the offsets
-/// of the two fields.
-
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct BitstreamGenerator<const Q: usize> {
     head: BitstreamGeneratorHead,

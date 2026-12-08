@@ -75,9 +75,21 @@ impl ConvolutionalEncoder {
     /// # Errors
     /// - `BufferTooSmall { needed }` if `out.len() < needed`, leaving `out` and encoder state
     ///   untouched (API-022).
-    pub fn encode_octets(&mut self, input: &[u8], out: &mut [u8]) -> Result<usize> {
+    pub fn encode_octets(
+        &mut self,
+        input: &[u8],
+        out: &mut (impl ccsds_core::OutputBuffer + ?Sized),
+    ) -> Result<usize> {
+        self.encode_octets_inner(input, out.as_target())
+    }
+
+    fn encode_octets_inner<B: ccsds_core::OutputBuffer + ?Sized>(
+        &mut self,
+        input: &[u8],
+        out: &mut B,
+    ) -> Result<usize> {
         let needed = input.len().saturating_mul(2);
-        let Some(dst) = out.get_mut(..needed) else {
+        let Some(dst) = out.init_range(0, needed) else {
             return Err(Error::buffer_too_small(needed));
         };
         for (&byte, pair_dst) in input.iter().zip(dst.as_chunks_mut::<2>().0.iter_mut()) {
@@ -93,7 +105,7 @@ impl ConvolutionalEncoder {
     /// # Errors
     /// Returns `BufferTooSmall { needed: 2 }` if `out.len() < 2`, leaving `out` and state
     /// untouched.
-    pub fn flush(&mut self, out: &mut [u8]) -> Result<usize> {
+    pub fn flush(&mut self, out: &mut (impl ccsds_core::OutputBuffer + ?Sized)) -> Result<usize> {
         self.encode_octets(&[0u8], out)
     }
 }
@@ -108,9 +120,11 @@ impl Default for ConvolutionalEncoder {
 /// symbol octets to `out` (131.0-B-6 §4.3; SYNC-033).
 ///
 /// # Errors
-/// - `OutOfRange` if `2 * input.len()` overflows `usize`.
 /// - `BufferTooSmall { needed }` if `out.len() < needed`, leaving `out` untouched (API-022).
-pub fn conv_encode(input: &[u8], out: &mut [u8]) -> Result<usize> {
+pub fn conv_encode(
+    input: &[u8],
+    out: &mut (impl ccsds_core::OutputBuffer + ?Sized),
+) -> Result<usize> {
     let mut enc = ConvolutionalEncoder::new();
     enc.encode_octets(input, out)
 }
@@ -123,9 +137,19 @@ pub fn conv_encode(input: &[u8], out: &mut [u8]) -> Result<usize> {
 ///
 /// # Errors
 /// - `BufferTooSmall { needed }` if `out.len() < needed`, leaving `out` untouched (API-022).
-pub fn conv_encode_terminated(input: &[u8], out: &mut [u8]) -> Result<usize> {
+pub fn conv_encode_terminated(
+    input: &[u8],
+    out: &mut (impl ccsds_core::OutputBuffer + ?Sized),
+) -> Result<usize> {
+    conv_encode_terminated_inner(input, out.as_target())
+}
+
+fn conv_encode_terminated_inner<B: ccsds_core::OutputBuffer + ?Sized>(
+    input: &[u8],
+    out: &mut B,
+) -> Result<usize> {
     let needed = input.len().saturating_add(1).saturating_mul(2);
-    let Some(dst) = out.get_mut(..needed) else {
+    let Some(dst) = out.init_range(0, needed) else {
         return Err(Error::buffer_too_small(needed));
     };
     let mut enc = ConvolutionalEncoder::new();
@@ -205,7 +229,17 @@ fn push_out_bit(
 /// - `LengthMismatch` if `symbols.len()` is odd.
 /// - `BufferTooSmall { needed }` if `out.len() < (symbols.len() / 2) - 1`, leaving `out`
 ///   untouched (API-022).
-pub fn conv_decode_terminated(symbols: &[u8], out: &mut [u8]) -> Result<usize> {
+pub fn conv_decode_terminated(
+    symbols: &[u8],
+    out: &mut (impl ccsds_core::OutputBuffer + ?Sized),
+) -> Result<usize> {
+    conv_decode_terminated_inner(symbols, out.as_target())
+}
+
+fn conv_decode_terminated_inner<B: ccsds_core::OutputBuffer + ?Sized>(
+    symbols: &[u8],
+    out: &mut B,
+) -> Result<usize> {
     if symbols.len() < 2 {
         return Err(Error::incomplete(2));
     }
@@ -214,7 +248,7 @@ pub fn conv_decode_terminated(symbols: &[u8], out: &mut [u8]) -> Result<usize> {
     }
     let total_octets = symbols.len() / 2;
     let info_len = total_octets.saturating_sub(1);
-    let Some(dst) = out.get_mut(..info_len) else {
+    let Some(dst) = out.init_range(0, info_len) else {
         return Err(Error::buffer_too_small(info_len));
     };
     let mut out_iter = dst.iter_mut();

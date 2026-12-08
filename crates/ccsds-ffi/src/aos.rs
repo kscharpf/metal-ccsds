@@ -69,7 +69,7 @@ pub struct ccsds_aos_table_t {
 
 impl Storage for ccsds_aos_table_t {
     type State = Master;
-    const MAGIC: u32 = 0x414C_414F; // "ALAO"
+    const MAGIC: u32 = 0x4343_414F; // "CCAO"
 }
 
 /// Length of the AOS Transfer Frame Primary Header without the FHEC, in octets (732.0

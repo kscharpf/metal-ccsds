@@ -18,7 +18,7 @@
 //! | `tc` | `metal_ccsds::tc` (`ccsds-tc`): TC Transfer Frames, CLCW | 232.0 | TC-001…TC-031 |
 //! | `aos` | `metal_ccsds::aos` (`ccsds-aos`): AOS Transfer Frames | 732.0 | AOS-001…AOS-020 |
 //! | `uslp` | `metal_ccsds::uslp` (`ccsds-uslp`): USLP Transfer Frames, truncated frames, delimiting, validation | 732.1 | USLP-001…USLP-017 |
-//! | `sync` | `metal_ccsds::sync` (`ccsds-sync`): ASM attach, pseudo-randomizer, ASM search engine | 131.0 §9, §10 | SYNC-001…SYNC-020 |
+//! | `sync` | `metal_ccsds::sync` (`ccsds-sync`): TM ASM/CADU/randomizer/search, TC BCH/CLTU/randomizer, TM RS & convolutional coding | 131.0 §4.3, §5, §9, §10; 231.0 §3, §5, §6 | SYNC-001…SYNC-035 |
 //! | `sdls` | `metal_ccsds::sdls` (`ccsds-sdls`): SDLS Security Header/Trailer, SA table, AAD masking, `ApplySecurity`/`ProcessSecurity`, pluggable AEAD | 355.0-B-2 | API-070…API-075 |
 //! | `link` | `metal_ccsds::link` (`ccsds-link`): sending and receiving engines | `docs/04-engines.md` | LNK-001…LNK-082 |
 //! | `cop1` | `metal_ccsds::cop1` (`ccsds-cop1`): FOP-1 and FARM-1 | 232.1 | COP-001…COP-041 |
@@ -70,8 +70,8 @@ pub use ccsds_sdls as sdls;
 /// time secondary header (133.0 §4.1.4.2.2, SPP-008) also needs feature `spp-time`.
 #[cfg(feature = "spp")]
 pub use ccsds_spp as spp;
-/// TM synchronization: ASM, CADU, pseudo-randomizer (131.0 §9, §10; SYNC-001…SYNC-020).
-/// Feature `sync`.
+/// TM and TC synchronization and channel coding: ASM/CADU/randomizer/search, TC BCH/CLTU,
+/// and TM Reed-Solomon/convolutional coding (131.0, 231.0; SYNC-001…SYNC-035). Feature `sync`.
 #[cfg(feature = "sync")]
 pub use ccsds_sync as sync;
 /// TC Space Data Link Protocol frames and the CLCW (232.0; TC-001…TC-031). Feature `tc`.

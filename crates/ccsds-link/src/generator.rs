@@ -282,12 +282,6 @@ impl GeneratorStatus {
 /// `D` is the capacity of the data field in octets and `Q` the capacity of the packet queue in
 /// octets (LNK-015, GEN-011); a configuration that needs more is refused with
 /// `CapacityExceeded`.
-///
-/// A caller builds the engine in place in its own storage, without an engine on the stack, from
-/// [`new_head`](Self::new_head) and all-zero buffers, the empty state (CABI-040, GEN-012).
-/// [`HEAD_OFFSET`](Self::HEAD_OFFSET) and [`BUFFERS_OFFSET`](Self::BUFFERS_OFFSET) are the offsets
-/// of the two fields.
-
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PacketGenerator<const D: usize, const Q: usize> {
     head: PacketGeneratorHead,

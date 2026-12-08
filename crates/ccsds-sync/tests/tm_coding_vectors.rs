@@ -52,7 +52,7 @@ fn run_rs_encode(case: &CodecCase) -> Outcome {
         |v| usize::try_from(v.as_u64().unwrap()).unwrap(),
     );
     let mut out = vec![0xEE_u8; out_len];
-    match rs_encode(cfg, &info, &mut out) {
+    match rs_encode(cfg, &info, out.as_mut_slice()) {
         Ok(n) => {
             let Some(written) = out.get(..n) else {
                 panic!("rs_encode length {n} exceeds buffer {}", out.len());
@@ -85,7 +85,7 @@ fn run_rs_decode(case: &CodecCase) -> Outcome {
         |v| usize::try_from(v.as_u64().unwrap()).unwrap(),
     );
     let mut out = vec![0xEE_u8; out_len];
-    match rs_decode(cfg, &cb, &mut out) {
+    match rs_decode(cfg, &cb, out.as_mut_slice()) {
         Ok(d) => {
             let Some(decoded) = out.get(..d.info_len()) else {
                 panic!(
@@ -134,9 +134,9 @@ fn run_conv_encode(case: &CodecCase, terminated: bool) -> Outcome {
         });
     let mut out = vec![0xEE_u8; out_len];
     let res = if terminated {
-        conv_encode_terminated(&data, &mut out)
+        conv_encode_terminated(&data, out.as_mut_slice())
     } else {
-        conv_encode(&data, &mut out)
+        conv_encode(&data, out.as_mut_slice())
     };
     match res {
         Ok(n) => {
@@ -170,7 +170,7 @@ fn run_conv_decode_terminated(case: &CodecCase) -> Outcome {
             usize::try_from(v.as_u64().unwrap()).unwrap()
         });
     let mut out = vec![0xEE_u8; out_len];
-    match conv_decode_terminated(&syms, &mut out) {
+    match conv_decode_terminated(&syms, out.as_mut_slice()) {
         Ok(n) => {
             let Some(decoded) = out.get(..n) else {
                 panic!(

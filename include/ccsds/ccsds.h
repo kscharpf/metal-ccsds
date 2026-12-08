@@ -15,7 +15,7 @@
 /**
  * ABI minor version (CABI-060).
  */
-#define CCSDS_ABI_VERSION_MINOR 19
+#define CCSDS_ABI_VERSION_MINOR 20
 
 /**
  * ABI patch version (CABI-060).

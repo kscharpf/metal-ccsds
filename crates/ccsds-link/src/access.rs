@@ -264,12 +264,6 @@ impl AccessStatus {
 /// `Q` is the capacity of the SDU queue in octets, two octets of length for each SDU included
 /// (GEN-011); a configuration whose longest SDU does not fit is refused with
 /// `CapacityExceeded`.
-///
-/// A caller builds the engine in place in its own storage, without an engine on the stack, from
-/// [`new_head`](Self::new_head) and all-zero buffers, the empty state (CABI-040, GEN-012).
-/// [`HEAD_OFFSET`](Self::HEAD_OFFSET) and [`BUFFERS_OFFSET`](Self::BUFFERS_OFFSET) are the offsets
-/// of the two fields.
-
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct AccessGenerator<const Q: usize> {
     head: AccessGeneratorHead,

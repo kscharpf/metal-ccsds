@@ -114,7 +114,7 @@ pub struct ccsds_farm1_t {
 
 impl Storage for ccsds_farm1_t {
     type State = Farm1Handle;
-    const MAGIC: u32 = 0x414C_4631; // "ALF1"
+    const MAGIC: u32 = 0x4343_4631; // "CCF1"
 }
 
 /// The managed parameters of one FARM-1, its TC channel, and its start (232.0 §4.4.9, §5;

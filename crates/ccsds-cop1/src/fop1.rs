@@ -936,16 +936,9 @@ struct Core<const Q: usize, M> {
 ///   Frame Length of the target;
 /// - `N`, the most actions one input returns, at least [`fop1_max_actions(Q)`](fop1_max_actions) (COP-006).
 ///
-/// The engine owns its octets: the [`Fop1Head`], everything small, and the [`Fop1Store`], the
-/// master copies and the `Wait_Queue` FDU, the only large part of the state. [`step`](Self::step)
-/// stages the transition on a small draft without copying the store and commits in place once
-/// every check succeeds (API-058, RS-022).
-///
-/// The layout is `repr(C)`, the head and then the store, and [`HEAD_OFFSET`](Self::HEAD_OFFSET)
-/// and [`BUFFERS_OFFSET`](Self::BUFFERS_OFFSET) are the offsets of the two: a caller that places an
-/// engine in its own memory without building the store by value (a C caller, CABI-040) writes
-/// a [`Fop1Head`] at the first and leaves the zeroed store at the second. This crate does the
-/// placement with no `unsafe` (GEN-071); the caller's `unsafe` is its own.
+/// The engine owns its frame store and `Wait_Queue` FDU. [`step`](Self::step) stages the
+/// transition on a small draft without copying the store and commits in place once every check
+/// succeeds (API-058, RS-022).
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[repr(C)]
 pub struct Fop1<const Q: usize, const F: usize, const N: usize, P: Fop1Format = TcFormat> {

@@ -187,7 +187,7 @@ pub struct ccsds_frame_receiver_t {
 
 impl Storage for ccsds_frame_receiver_t {
     type State = FrameReceiverState;
-    const MAGIC: u32 = 0x414C_4652; // "ALFR"
+    const MAGIC: u32 = 0x4343_4652; // "CCFR"
 }
 
 /// One virtual channel of a `FrameReceiver` (132.0 §5 Table 5-2; 232.0 §5; 732.0 §5 Table 5-2;
