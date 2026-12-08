@@ -32,20 +32,15 @@ mod util;
 
 pub use anomaly::TimeAnomaly;
 pub use ascii::{
-    AsciiFormat, AsciiOptions, AsciiSubset, AsciiTime, Fraction, MAX_ASCII_LEN, MAX_FRACTION_DIGITS,
+    AsciiFormat, AsciiSubset, AsciiTime, Fraction, MAX_ASCII_LEN, MAX_FRACTION_DIGITS,
 };
 pub use calendar::{CalendarDate, Day, Hour, Minute, Month, Second, Year};
 pub use ccs::{Ccs, CcsFormat, CcsValue, CcsVariation};
-pub use cds::{
-    Cds, CdsDayLen, CdsEpoch, CdsFormat, CdsSubMs, CdsValue, Micros, MsOfDay, Picos, SubMillis,
-};
-pub use code::{
-    Agency, AgencyFormat, Decoded, TimeCode, TimeFormat, decode_implicit, decode_implicit_lenient,
-    decode_with_pfield, decode_with_pfield_lenient,
-};
+pub use cds::{Cds, CdsDayLen, CdsFormat, CdsSubMs, CdsValue, Micros, MsOfDay, Picos, SubMillis};
+pub use code::{Agency, AgencyFormat, Decoded, TimeCode, TimeFormat};
 pub use convert::UtcInstant;
-pub use cuc::{Cuc, CucEpoch, CucFormat, CucValue};
-pub use pfield::{PField, PFieldTail, ReservedPField, TimeCodeId};
+pub use cuc::{Cuc, CucFormat, CucValue};
+pub use pfield::{Epoch, PField, PFieldTail, ReservedPField, TimeCodeId};
 
 /// Compiles and runs the examples in `README.md` as doctests; not part of the API.
 #[cfg(doctest)]

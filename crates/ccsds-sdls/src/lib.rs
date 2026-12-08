@@ -25,12 +25,12 @@ pub mod provider;
 pub mod types;
 
 pub use aad::{MAX_AAD_LEN, build_aad};
-pub use engine::{SaConfig, SdlsEngine};
+pub use engine::{SaConfig, SdlsEngine, ServiceConfig};
 pub use header::{HeaderFormat, SecurityHeaderView, encode_header};
 #[cfg(any(test, feature = "test-hooks"))]
 pub use provider::NoOpProvider;
 pub use provider::{AeadProvider, FreshNonce};
 pub use types::{
-    AntiReplayWindow, IvLen, KeyId, MacLen, PlLen, SequenceNumber, ServiceType, SnLen, Spi,
+    AntiReplayWindow, IvLen, KeyId, MacLen, SequenceNumber, ServiceType, SnLen, Spi,
     VerificationStatus,
 };

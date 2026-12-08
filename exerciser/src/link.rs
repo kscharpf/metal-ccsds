@@ -375,7 +375,7 @@ fn plain_aos(octets: &[u8]) -> Result<PlainFrame<'_>, Error> {
 
 /// Calls `check`, which rejects a frame of a channel the lookup does not hold.
 fn t_check(frame: &ccsds_aos::AosFrame<'_>) -> bool {
-    bb(frame.clone()).check(&NoAosVcs).is_err()
+    Check::check(bb(frame.clone()), &[][..]).is_err()
 }
 
 /// A lookup that holds no TC channel.

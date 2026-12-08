@@ -744,6 +744,11 @@ fn build_vc(channel: &MuxChannel, vc: &ccsds_channel_mux_vc_t) -> Result<VcConfi
 }
 
 /// The mux configuration of `c`.
+#[expect(
+    clippy::inline_always,
+    reason = "eliminates duplicate ChannelMuxConfig<V> stack frame on riscv32imac/riscv64gc (VER-011)"
+)]
+#[inline(always)]
 fn mx_config(c: &ccsds_channel_mux_config_t) -> Result<ChannelMuxConfig<V>> {
     let proto = parse::<ccsds_link_protocol>(c.protocol)?;
     if matches!(proto, ccsds_link_protocol::CCSDS_LINK_PROTOCOL_TC) {
@@ -929,6 +934,7 @@ fn mx_action(output: &MuxOutput) -> ccsds_channel_mux_action_t {
 }
 
 /// One step of `engine` (API-057, CABI-040): the actions in their C form.
+#[inline(never)]
 fn mx_run(
     engine: &mut ChannelMuxState,
     input: &ccsds_channel_mux_input_t,
@@ -955,20 +961,16 @@ fn mx_run(
             result.count = fill_actions(&list, &mut result.items, mx_action);
         }
         ccsds_channel_mux_input::CCSDS_CHANNEL_MUX_INPUT_RECONFIGURE => {
-            let octets = engine.reconfigure(mx_config(&input.config)?)?;
-            if octets > 0
-                && let Some(slot) = result.items.first_mut()
-            {
-                result.count = 1;
-                *slot = ccsds_channel_mux_action_t {
-                    kind: CCSDS_CHANNEL_MUX_ACTION_DISCARDED,
-                    octets,
-                    ..ccsds_channel_mux_action_t::default()
-                };
-            }
+            return Err(Error::new(ErrorKind::InternalError));
         }
     }
     Ok(result)
+}
+
+#[inline(never)]
+fn mx_reconfigure(engine: &mut ChannelMuxState, cfg: &ccsds_channel_mux_config_t) -> Result<usize> {
+    let config = mx_config(cfg)?;
+    engine.reconfigure(config)
 }
 
 /// Places a `ChannelMux` with no field offered in `storage` (LNK-030, LNK-036; CABI-031,
@@ -1033,6 +1035,22 @@ impl handle::Step for ccsds_channel_mux_t {
         area: &mut crate::abi::UninitBuf<'_>,
         actions: Out<'_, ccsds_channel_mux_actions_t>,
     ) -> Result<()> {
+        if input.kind == CCSDS_CHANNEL_MUX_INPUT_RECONFIGURE {
+            let octets = mx_reconfigure(state, &input.config)?;
+            let mut result = ccsds_channel_mux_actions_t::default();
+            if octets > 0
+                && let Some(slot) = result.items.first_mut()
+            {
+                result.count = 1;
+                *slot = ccsds_channel_mux_action_t {
+                    kind: CCSDS_CHANNEL_MUX_ACTION_DISCARDED,
+                    octets,
+                    ..ccsds_channel_mux_action_t::default()
+                };
+            }
+            actions.set(result);
+            return Ok(());
+        }
         actions.set(mx_run(state, input, data, area)?);
         Ok(())
     }

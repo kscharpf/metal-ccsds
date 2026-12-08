@@ -36,11 +36,15 @@ fuzz_target!(|data: &[u8]| {
             } else {
                 (&[][..], field)
             };
-            let packet = SppConfig::DEFAULT
-                .packet(s.header().fields(), sec, user)
-                .unwrap();
             let mut out = [0_u8; 70_000];
-            let n = encode(&packet, &mut out).unwrap();
+            let n = encode(
+                &SppConfig::DEFAULT,
+                s.header().fields(),
+                sec,
+                user,
+                &mut out,
+            )
+            .unwrap();
             assert_eq!(&out[..n], &data[..s.len()]);
         }
     }

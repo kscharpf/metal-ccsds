@@ -242,9 +242,8 @@ impl<P: DownlinkProtocol> FrameDownlink<P> {
                 }
                 ReceiverOutput::FrameDiscarded { reason, .. } => discarded(reason, out),
                 // The other actions are for services this channel does not configure (no FSH,
-                // no Insert Zone, no frame loss signal) or for other protocols.
-                ReceiverOutput::LossFlag
-                | ReceiverOutput::FshSdu { .. }
+                // no Insert Zone) or for other protocols.
+                ReceiverOutput::FshSdu { .. }
                 | ReceiverOutput::InsertSdu { .. }
                 | ReceiverOutput::TcFrame { .. }
                 | ReceiverOutput::ProtocolControl { .. } => {}

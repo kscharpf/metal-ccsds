@@ -414,7 +414,6 @@ pub(crate) mod tests {
     use crate::field;
     use crate::header::FrameCountCycle;
     use crate::mpdu::PacketPointer;
-    use ccsds_core::Check;
     use ccsds_core::crc::write_fecf;
     use ccsds_core::ocf::Ocf;
     use ccsds_core::security::SecurityLayout;
@@ -660,6 +659,12 @@ pub(crate) mod tests {
             AosFrame::decode(&oid_ok, &phy, &t)
                 .unwrap()
                 .check(&t)
+                .is_ok()
+        );
+        // `Check::check` via the slice lookup also accepts the configured channel.
+        let slice = [Some(t.vcs().next().copied().unwrap())];
+        assert!(
+            ccsds_core::Check::check(AosFrame::decode(&good, &phy, &t).unwrap(), &slice[..])
                 .is_ok()
         );
     }

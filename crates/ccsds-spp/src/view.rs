@@ -145,7 +145,7 @@ impl<'a> SpacePacket<'a> {
     }
 
     /// Splits the data field as [`split`](Self::split) does, decoding a time code in lenient mode:
-    /// the deviations of `ccsds_time::decode_with_pfield_lenient` are accepted and reported
+    /// the deviations of `ccsds_time::TimeCode::decode_with_pfield_lenient` are accepted and reported
     /// (SPP-008, TIME-002, TIME-005, API-032).
     ///
     /// # Errors

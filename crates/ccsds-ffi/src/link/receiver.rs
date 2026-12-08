@@ -728,10 +728,6 @@ fn caller_reason(value: u32) -> Result<CallerDiscardReason> {
     }
 }
 
-#[expect(
-    clippy::too_many_lines,
-    reason = "one arm for each of the ten actions of the receiver"
-)]
 fn rx_action(output: &ReceiverOutput) -> ccsds_frame_receiver_action_t {
     let none = ccsds_frame_receiver_action_t::default();
     match output {
@@ -761,10 +757,6 @@ fn rx_action(output: &ReceiverOutput) -> ccsds_frame_receiver_action_t {
             vc_id: vc.unwrap_or(0),
             map_present: u8::from(map.is_some()),
             map_id: map.map_or(0, MapId::get),
-            ..none
-        },
-        ReceiverOutput::LossFlag => ccsds_frame_receiver_action_t {
-            kind: CCSDS_FRAME_RECEIVER_ACTION_LOSS_FLAG,
             ..none
         },
         ReceiverOutput::DataField {
@@ -866,7 +858,15 @@ fn rx_run(
         }
         ccsds_frame_receiver_input::CCSDS_FRAME_RECEIVER_INPUT_FRAME_LOSS => {
             engine.frame_loss();
-            ReceiverActions::one(ReceiverOutput::LossFlag)
+            let mut result = ccsds_frame_receiver_actions_t::default();
+            if let Some(slot) = result.items.first_mut() {
+                *slot = ccsds_frame_receiver_action_t {
+                    kind: CCSDS_FRAME_RECEIVER_ACTION_LOSS_FLAG,
+                    ..ccsds_frame_receiver_action_t::default()
+                };
+                result.count = 1;
+            }
+            return Ok(result);
         }
         ccsds_frame_receiver_input::CCSDS_FRAME_RECEIVER_INPUT_RECONFIGURE => {
             // For AOS, the edition of the new configuration is read before its other members.

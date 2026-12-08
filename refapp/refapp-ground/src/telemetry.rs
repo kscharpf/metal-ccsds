@@ -11,7 +11,7 @@ use metal_ccsds::spp::{
     PacketType, ReassemblerState, SecondaryHeaderLayout, SequenceFlags, SequenceTracker,
     SpacePacket, SpacePacketHeader, Status, TimeHeaderLayout, Tracked,
 };
-use metal_ccsds::time::{CucEpoch, CucFormat, TimeCode, TimeFormat};
+use metal_ccsds::time::{CucFormat, Epoch, TimeCode, TimeFormat};
 use refapp_scenario::generated::{apid, time};
 use refapp_scenario::{Crc16, Output};
 
@@ -170,7 +170,7 @@ fn reject(out: &mut dyn Output, kind: ErrorKind) {
 /// The CUC format of every time stamp of the scenario (§5).
 const fn cuc_format() -> Result<CucFormat, Error> {
     CucFormat::new(
-        CucEpoch::Tai1958,
+        Epoch::Ccsds1958,
         time::CUC_COARSE_OCTETS,
         time::CUC_FINE_OCTETS,
     )

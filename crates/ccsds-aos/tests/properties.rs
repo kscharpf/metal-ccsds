@@ -11,10 +11,10 @@ use ccsds_aos::{
     AosFrame, AosFrameContent, AosFrameFields, CorrectedSymbols, DataUnit, PduHeader, begin,
     begin_oid, encode,
 };
+use ccsds_core::ErrorKind;
 use ccsds_core::lookup::ChannelLookup;
 use ccsds_core::oid::OidGenerator;
 use ccsds_core::security::{FrameCtx, PreFilledSecurity};
-use ccsds_core::{Check, ErrorKind};
 use ccsds_testkit::strategies::aos::{
     AosTable, aos_frame, aos_frame_decoder_input, vc_frame_count, vc_table,
 };

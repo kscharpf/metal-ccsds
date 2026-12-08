@@ -3,33 +3,35 @@
 
 use ccsds_core::{Error, Result};
 
-use crate::config::{DataUnit, EppConfig};
+use crate::config::EppConfig;
 use crate::field;
 use crate::header::{EncapsulationFields, EncapsulationHeader, HeaderSize, invalid, len_u64};
 
-/// Encodes a checked data unit as one packet into the start of `out`; returns the total length
-/// (EPP-008, EPP-010, API-020, API-021).
-///
-/// The managed parameters were applied when the [`DataUnit`] was built (133.1 §4.2.1.1.2).
+/// Encodes a packet into the start of `out`, checking `fields` and `data` against `config`;
+/// returns the total length (133.1 §4.2.1.1.2; EPP-008, EPP-010, API-020, API-021).
 ///
 /// # Errors
-/// The header size policy errors of [`EppConfig::header`], and `BufferTooSmall` (`needed` = total
-/// length) if `out` is too short. On any error `out` is unchanged (API-022).
+/// The managed-parameter and header-size policy errors of [`EppConfig::header`], and
+/// `BufferTooSmall` (`needed` = total length) if `out` is too short. On any error `out` is
+/// unchanged (API-022).
 pub fn encode(
-    unit: &DataUnit<'_>,
+    config: &EppConfig,
+    fields: EncapsulationFields,
     size: HeaderSize,
+    data: &[u8],
     out: &mut (impl ccsds_core::OutputBuffer + ?Sized),
 ) -> Result<usize> {
-    encode_inner(unit, size, out.as_target())
+    encode_inner(config, fields, size, data, out.as_target())
 }
 
 fn encode_inner<B: ccsds_core::OutputBuffer + ?Sized>(
-    unit: &DataUnit<'_>,
+    config: &EppConfig,
+    fields: EncapsulationFields,
     size: HeaderSize,
+    data: &[u8],
     out: &mut B,
 ) -> Result<usize> {
-    let data = unit.data();
-    let header = EncapsulationHeader::for_data(unit.fields(), size, unit.data_len().get())?;
+    let header = config.header(fields, size, data.len())?;
     let total = header.header_len().octets().saturating_add(data.len());
     let dst = out
         .init_range(0, total)
@@ -222,8 +224,7 @@ mod tests {
     fn too_small_buffers_are_untouched() {
         // req: API-022, GEN-014
         let mut out = [0x55_u8; 4];
-        let unit = ANY.data_unit(MISSION, &[1, 2, 3]).unwrap();
-        let e = encode(&unit, HeaderSize::Auto, &mut out).unwrap_err();
+        let e = encode(&ANY, MISSION, HeaderSize::Auto, &[1, 2, 3], &mut out).unwrap_err();
         assert_eq!(
             (e.kind(), e.detail()),
             (ErrorKind::BufferTooSmall, ErrorDetail::Needed(5))
@@ -326,8 +327,10 @@ mod tests {
             Ok(3),
             "a buffer of exactly the packet length suffices"
         );
-        let unit = ANY.data_unit(MISSION, &[7]).unwrap();
-        assert_eq!(encode(&unit, HeaderSize::Auto, &mut exact), Ok(3));
+        assert_eq!(
+            encode(&ANY, MISSION, HeaderSize::Auto, &[7], &mut exact),
+            Ok(3)
+        );
         let mut out = [0_u8; 6];
         assert_eq!(idle(6, 0xA5, &mut out), Ok(6));
         assert_eq!(out, [0xE1, 0x06, 0xA5, 0xA5, 0xA5, 0xA5]);

@@ -285,7 +285,7 @@ pub(crate) mod tests {
 
     use metal_ccsds::core::ids::Apid;
     use metal_ccsds::spp::{SecondaryHeaderLayout, SequenceFlags, SpacePacket, TimeHeaderLayout};
-    use metal_ccsds::time::{CucEpoch, CucFormat, TimeCode, TimeFormat};
+    use metal_ccsds::time::{CucFormat, Epoch, TimeCode, TimeFormat};
     use refapp_scenario::generated::apid;
     use refapp_scenario::{Delivered, Instant, Node, Output, StepInput};
 
@@ -371,7 +371,7 @@ pub(crate) mod tests {
     }
 
     fn layout(explicit: bool) -> SecondaryHeaderLayout {
-        let f = CucFormat::new(CucEpoch::Tai1958, 4, 2).unwrap();
+        let f = CucFormat::new(Epoch::Ccsds1958, 4, 2).unwrap();
         SecondaryHeaderLayout::Time(TimeHeaderLayout::new(TimeFormat::Cuc(f), explicit, 0).unwrap())
     }
 

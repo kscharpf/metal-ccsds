@@ -81,9 +81,11 @@ pub(crate) enum Unit<'a> {
     /// Flags `10`, rule `110`, or rule `010` with a pointer: the last portion.
     Last(&'a [u8]),
     /// Rule `011`: octets of a stream.
+    #[cfg(feature = "uslp")]
     Stream(&'a [u8]),
     /// A TFDF of only idle data (UPID "Only Idle Data"), which carries nothing (732.1
     /// §4.3.2.2.5 note 1).
+    #[cfg(feature = "uslp")]
     Idle,
 }
 
@@ -766,7 +768,10 @@ fn check_packets(unit: Unit<'_>, gap: bool, buf: &[u8], max_sdu_len: usize) -> R
                 single_packet(buf, data)?;
             }
         }
+        #[cfg(feature = "uslp")]
         Unit::Last(_) | Unit::First(_) | Unit::Continuing(_) | Unit::Stream(_) | Unit::Idle => {}
+        #[cfg(not(feature = "uslp"))]
+        Unit::Last(_) | Unit::First(_) | Unit::Continuing(_) => {}
     }
     Ok(())
 }

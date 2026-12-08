@@ -248,7 +248,6 @@ fn output(o: &ReceiverOutput, area: &[u8]) -> Vec<Value> {
             let m = with(m, "map", map.map(|v| json!(v.get())));
             json!({"frame_discarded": m})
         }
-        ReceiverOutput::LossFlag => json!({"notify": {"kind": "LossFlag"}}),
         ReceiverOutput::DataField {
             vc,
             data,
@@ -385,7 +384,7 @@ fn run_scenario(scenario: &ccsds_testkit::ResolvedScenario<'_>) -> Option<String
             }
             "frame_loss" => {
                 engine.frame_loss();
-                output(&ReceiverOutput::LossFlag, &area)
+                vec![json!({"notify": {"kind": "LossFlag"}})]
             }
             "reconfigure" => {
                 engine.reconfigure(config).unwrap();

@@ -11,10 +11,7 @@ use core::num::NonZeroUsize;
 use ccsds_core::{AnomalySet, Lenient};
 use ccsds_core::{DecodeMode, Error, ErrorDetail, ErrorKind, Result};
 #[cfg(feature = "time")]
-use ccsds_time::{
-    Decoded, PField, TimeAnomaly, TimeFormat, decode_implicit, decode_implicit_lenient,
-    decode_with_pfield, decode_with_pfield_lenient,
-};
+use ccsds_time::{Decoded, PField, TimeAnomaly, TimeCode, TimeFormat};
 
 use crate::field;
 use crate::header::{invalid, len_u64};
@@ -107,8 +104,8 @@ impl TimeHeaderLayout {
         if !self.pfield {
             return mode
                 .dispatch(
-                    || decode_implicit(data, &self.format),
-                    || decode_implicit_lenient(data, &self.format),
+                    || TimeCode::decode_implicit(data, &self.format),
+                    || TimeCode::decode_implicit_lenient(data, &self.format),
                 )
                 .map_err(short);
         }
@@ -124,8 +121,8 @@ impl TimeHeaderLayout {
             );
         }
         mode.dispatch(
-            || decode_with_pfield(data),
-            || decode_with_pfield_lenient(data),
+            || TimeCode::decode_with_pfield(data),
+            || TimeCode::decode_with_pfield_lenient(data),
         )
         .map_err(short)
     }
@@ -325,12 +322,12 @@ mod tests {
         use crate::secondary::TimeHeaderLayout;
         use ccsds_core::{ErrorDetail, ErrorKind};
         use ccsds_time::{
-            CcsFormat, CcsVariation, CdsDayLen, CdsEpoch, CdsFormat, CdsSubMs, CucEpoch, CucFormat,
-            TimeAnomaly, TimeCode, TimeFormat,
+            CcsFormat, CcsVariation, CdsDayLen, CdsFormat, CdsSubMs, CucFormat, Epoch, TimeAnomaly,
+            TimeCode, TimeFormat,
         };
 
         fn cuc(coarse: u8, fine: u8) -> TimeFormat {
-            TimeFormat::Cuc(CucFormat::new(CucEpoch::Tai1958, coarse, fine).unwrap())
+            TimeFormat::Cuc(CucFormat::new(Epoch::Ccsds1958, coarse, fine).unwrap())
         }
 
         fn layout(format: TimeFormat, pfield: bool, anc: usize) -> SecondaryHeaderLayout {
@@ -345,7 +342,7 @@ mod tests {
                 (l.format(), l.has_pfield(), l.ancillary_len()),
                 (cuc(4, 2), true, 3)
             );
-            let cds = CdsFormat::new(CdsEpoch::Ccsds1958, CdsDayLen::Bits16, CdsSubMs::None);
+            let cds = CdsFormat::new(Epoch::Ccsds1958, CdsDayLen::Bits16, CdsSubMs::None);
             assert!(
                 !TimeHeaderLayout::new(TimeFormat::Cds(cds), false, 0)
                     .unwrap()

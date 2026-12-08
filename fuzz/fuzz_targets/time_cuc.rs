@@ -5,17 +5,15 @@
 
 // req: TIME-010, TIME-011, TIME-012, TIME-013, API-020, VER-022
 
-use ccsds_time::{
-    Cuc, CucEpoch, CucFormat, CucValue, TimeCode, TimeFormat, decode_implicit, decode_with_pfield,
-};
+use ccsds_time::{Cuc, CucFormat, CucValue, Epoch, TimeCode, TimeFormat};
 use libfuzzer_sys::arbitrary::{Result, Unstructured};
 use libfuzzer_sys::fuzz_target;
 
 fn run(u: &mut Unstructured<'_>) -> Result<()> {
     let epoch = if u.arbitrary()? {
-        CucEpoch::Tai1958
+        Epoch::Ccsds1958
     } else {
-        CucEpoch::Agency
+        Epoch::Agency
     };
     let Ok(mut format) = CucFormat::new(epoch, u.int_in_range(0..=8)?, u.int_in_range(0..=11)?)
     else {
@@ -66,9 +64,12 @@ fn run(u: &mut Unstructured<'_>) -> Result<()> {
     let code = TimeCode::Cuc(Cuc::new(format, CucValue::new(coarse, fine & mask)).unwrap());
     let mut out = [0_u8; 32];
     let n = code.encode(true, &mut out).unwrap();
-    assert_eq!(decode_with_pfield(&out[..n]).unwrap().code(), code);
+    assert_eq!(
+        TimeCode::decode_with_pfield(&out[..n]).unwrap().code(),
+        code
+    );
     let m = code.encode(false, &mut out).unwrap();
-    let implicit = decode_implicit(&out[..m], &TimeFormat::Cuc(format)).unwrap();
+    let implicit = TimeCode::decode_implicit(&out[..m], &TimeFormat::Cuc(format)).unwrap();
     assert_eq!(implicit.code(), code);
     Ok(())
 }

@@ -253,10 +253,6 @@ pub enum ReceiverOutput {
         /// The MAP of the frame (USLP).
         map: Option<MapId<4>>,
     },
-    /// The coding sublayer lost frames: the Frame Loss signal the caller supplied applies to the
-    /// physical channel and to every VC of the receiver ([`FrameReceiver::vcs`]; LNK-053,
-    /// OI-68).
-    LossFlag,
     /// The data field of a frame for a VC, for its extractor, reassembler, or user (LNK-050,
     /// LNK-060, LNK-077). The octets are in the output area.
     DataField {
@@ -1344,8 +1340,8 @@ impl<const V: usize> FrameReceiver<V> {
         &self.kernel.status
     }
 
-    /// The configured VCs, in the order of the configuration: the VCs a `LossFlag` applies to
-    /// (LNK-053).
+    /// The configured VCs, in the order of the configuration: the VCs a [`Self::frame_loss`]
+    /// signal applies to (LNK-053).
     pub fn vcs(&self) -> impl Iterator<Item = u8> {
         self.config.vcs().map(VcEntry::vc)
     }

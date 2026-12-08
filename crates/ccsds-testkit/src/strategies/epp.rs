@@ -7,7 +7,7 @@
 use ccsds_core::ids::PacketVersion;
 use ccsds_epp::config::MAX_DATA_LEN;
 use ccsds_epp::{
-    DataUnit, EncapsulationFields, Epi, EpiExtension, EpiSet, EppConfig, ExtendedEpiSet, HeaderLen,
+    EncapsulationFields, Epi, EpiExtension, EpiSet, EppConfig, ExtendedEpiSet, HeaderLen,
     HeaderSize, UserDefined, encode, idle,
 };
 use proptest::prelude::*;
@@ -118,7 +118,7 @@ pub fn epp_config_bounds() -> impl Strategy<Value = (u32, u32)> {
     (bound(), bound())
 }
 
-/// An Encapsulation Packet built by `EppConfig::data_unit` and `encode`, with the parts it was
+/// An Encapsulation Packet built by `encode`, with the parts it was
 /// built from (133.1 §4.1; EPP-002, EPP-008, API-020, API-021).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct EncodedEncapsulationPacket {
@@ -134,19 +134,6 @@ pub struct EncodedEncapsulationPacket {
     pub octets: Vec<u8>,
 }
 
-impl EncodedEncapsulationPacket {
-    /// The checked data unit, as `encode` takes it (EPP-010, RS-020).
-    ///
-    /// # Panics
-    /// Never for a packet from these strategies, whose data unit was checked when it was built.
-    #[must_use]
-    pub fn data_unit(&self) -> DataUnit<'_> {
-        self.config
-            .data_unit(self.fields, &self.data)
-            .expect("checked when built")
-    }
-}
-
 /// A packet with `fields` and `0..max_data` data octets (133.1 §4.1.2; EPP-005, EPP-008).
 ///
 /// The header size comes from [`header_size`] and the managed parameters are [`accept_all`].
@@ -160,9 +147,8 @@ pub fn encapsulation_packet_with(
         "an encodable packet",
         |(fields, size, data)| {
             let config = accept_all();
-            let unit = config.data_unit(fields, &data).ok()?;
             let mut out = vec![0_u8; data.len() + 8];
-            let n = encode(&unit, size, out.as_mut_slice()).ok()?;
+            let n = encode(&config, fields, size, &data, out.as_mut_slice()).ok()?;
             out.truncate(n);
             Some(EncodedEncapsulationPacket {
                 config,
@@ -335,7 +321,6 @@ mod tests {
             let d = EncapsulationPacket::decode(&p.octets).unwrap();
             prop_assert_eq!(d.epi(), p.fields.epi());
             prop_assert_eq!(d.data(), p.data.as_slice());
-            prop_assert_eq!(p.data_unit().data(), p.data.as_slice());
             prop_assert!(EncapsulationPacket::decode(&idle).unwrap().is_idle());
         }
 

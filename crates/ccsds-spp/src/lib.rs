@@ -35,7 +35,7 @@ pub mod view;
 pub mod writer;
 
 pub use anomaly::SppAnomaly;
-pub use config::{PacketData, SppConfig};
+pub use config::SppConfig;
 pub use header::{
     MAX_PACKET_LEN, MIN_PACKET_LEN, PRIMARY_HEADER_LEN, PacketFields, PacketType, SequenceFlags,
     SpacePacketHeader,

@@ -16,11 +16,11 @@
 //! - **Security Header (all four protocols, §4.2.2.6.2 h):** SPI, SN, and Pad Length = `0xFF`;
 //!   Initialization Vector = `0x00`.
 
-use core::ops::Range;
-
 use ccsds_core::error::{Error, ErrorKind, Result};
 use ccsds_core::field;
 use ccsds_core::security::{FrameCtx, Protocol, SecuredFields};
+
+use crate::header::HeaderFormat;
 
 /// Maximum AAD length in octets (Transfer Frame Primary Header + optional FSH/Insert Zone +
 /// Security Header, ≤ 256 octets; 355.0-B-2 §4.2.2.6.2, GEN-010).
@@ -62,23 +62,27 @@ const USLP_VCID_LO_MAP_MASK: u8 = 0xFE;
 /// Builds the masked Additional Authenticated Data (AAD) for `frame` into `out` and returns its
 /// length (355.0-B-2 §4.2.2.6.2, §4.2.3.2.2.3 a.2; API-070, API-073).
 ///
-/// `iv_range_in_header` is the byte range of the IV within the Security Header (e.g. `2..14` for
-/// the 96-bit AES-GCM baseline); those octets are masked to `0x00` per §4.2.2.6.2 h.
+/// `header_format` specifies the Security Header layout; its IV octets are masked to `0x00` per
+/// §4.2.2.6.2 h.
 ///
 /// # Errors
-/// `BufferTooSmall` if the prefix exceeds [`MAX_AAD_LEN`]; `InvalidField` if `fields` is
-/// inconsistent with the protocol's minimum primary header length or `frame.len()`.
+/// `BufferTooSmall` if the prefix exceeds [`MAX_AAD_LEN`] or `out.len()`; `InvalidField` if
+/// `fields` is inconsistent with the protocol's minimum primary header length, `header_format`,
+/// or `frame.len()`.
 pub fn build_aad(
     ctx: &FrameCtx,
     frame: &[u8],
     fields: &SecuredFields,
-    iv_range_in_header: Range<usize>,
-    out: &mut [u8; MAX_AAD_LEN],
+    header_format: HeaderFormat,
+    out: &mut [u8],
 ) -> Result<usize> {
     let hdr_start = fields.header().start;
     let aad_len = fields.data().start;
+    if aad_len > MAX_AAD_LEN {
+        return Err(Error::buffer_too_small(aad_len));
+    }
     let Some(dst) = out.get_mut(..aad_len) else {
-        return Err(Error::new(ErrorKind::BufferTooSmall));
+        return Err(Error::buffer_too_small(aad_len));
     };
     let Some(prefix) = frame.get(..aad_len) else {
         return Err(Error::new(ErrorKind::InvalidField).with_field(field::SECURED_FIELDS));
@@ -127,7 +131,7 @@ pub fn build_aad(
     for (d, &s) in sh_dst.iter_mut().zip(sh_src.iter()) {
         *d = s;
     }
-    if let Some(iv_dst) = sh_dst.get_mut(iv_range_in_header) {
+    if let Some(iv_dst) = sh_dst.get_mut(header_format.iv_range()) {
         iv_dst.fill(0);
     } else {
         return Err(Error::new(ErrorKind::InvalidField).with_field(field::SECURITY_HEADER_LEN));

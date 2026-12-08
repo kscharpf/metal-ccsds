@@ -8,7 +8,7 @@ use ccsds_core::ids::{MapId, SpacecraftId, VcId};
 use ccsds_core::security::{FrameCtx, SecuredFields};
 use ccsds_sdls::header::decode_spi;
 use ccsds_sdls::{
-    HeaderFormat, IvLen, MAX_AAD_LEN, PlLen, SecurityHeaderView, SnLen, build_aad, encode_header,
+    HeaderFormat, IvLen, MAX_AAD_LEN, SecurityHeaderView, SnLen, build_aad, encode_header,
 };
 use libfuzzer_sys::arbitrary::Unstructured;
 use libfuzzer_sys::fuzz_target;
@@ -21,9 +21,6 @@ fuzz_target!(|data: &[u8]| {
     let Ok(sn_raw) = u.int_in_range(0_u8..=8) else {
         return;
     };
-    let Ok(pl_raw) = u.int_in_range(0_u8..=2) else {
-        return;
-    };
     let Ok(proto) = u.int_in_range(0_u8..=3) else {
         return;
     };
@@ -34,20 +31,12 @@ fuzz_target!(|data: &[u8]| {
 
     let _ = decode_spi(rest);
 
-    if let (Ok(iv), Ok(sn), Ok(pl)) = (IvLen::new(iv_raw), SnLen::new(sn_raw), PlLen::new(pl_raw)) {
-        let fmt = HeaderFormat::new(iv, sn, pl);
+    if let (Ok(iv), Ok(sn)) = (IvLen::new(iv_raw), SnLen::new(sn_raw)) {
+        let fmt = HeaderFormat::new(iv, sn);
         if let Ok(view) = SecurityHeaderView::decode(rest, fmt) {
             let mut reencoded = vec![0_u8; fmt.total_len()];
-            encode_header(
-                &mut reencoded,
-                fmt,
-                view.spi(),
-                view.iv(),
-                view.sn(),
-                view.pad_len(),
-            )
-            .unwrap();
-            assert_eq!(reencoded.as_slice(), rest);
+            let n = encode_header(fmt, view.spi(), view.iv(), view.sn(), &mut reencoded).unwrap();
+            assert_eq!(&reencoded[..n], rest);
         }
 
         let ctx = match proto {
@@ -72,7 +61,7 @@ fuzz_target!(|data: &[u8]| {
         };
         let fields = SecuredFields::adjacent(hdr_start, fmt.total_len(), 0, 0);
         let mut aad = [0_u8; MAX_AAD_LEN];
-        if let Ok(n) = build_aad(&ctx, rest, &fields, fmt.iv_range(), &mut aad) {
+        if let Ok(n) = build_aad(&ctx, rest, &fields, fmt, &mut aad) {
             assert_eq!(n, fields.data().start);
         }
     }
