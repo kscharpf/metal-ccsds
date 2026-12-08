@@ -7,12 +7,11 @@
 )]
 
 use ccsds_cop1::{
-    FARM1_MAX_ACTIONS, Farm1, Farm1Config, Farm1Frame, Farm1Input, Farm1Output, Farm1State,
-    Farm1Window, FduKind,
+    FARM1_MAX_ACTIONS, Farm1, Farm1Config, Farm1Input, Farm1Output, Farm1State, Farm1Window,
+    FduKind,
 };
 use ccsds_core::ids::FrameSeqNum;
 use ccsds_core::security::SecurityLayout;
-use ccsds_core::time::Instant;
 use ccsds_core::{DecodeMode, ErrorKind};
 use ccsds_tc::{
     ClcwStatus, ControlCommand, FrameType, PhysicalChannelConfig, SegmentHeaderUse, TcSpacecraftId,
@@ -28,8 +27,6 @@ const REGRESSIONS: &str = concat!(
     env!("CARGO_MANIFEST_DIR"),
     "/proptest-regressions/farm1_properties.txt"
 );
-
-const NOW: Instant = Instant::from_micros(0);
 
 /// A window of Table 7-2: retransmission allowed, or not allowed with any PW.
 fn window() -> impl Strategy<Value = Farm1Window> {
@@ -240,7 +237,7 @@ proptest! {
         for op in &ops {
             let mut out = [0u8; 16];
             let before = f;
-            let result = with_input(op, |inp| f.step(inp, NOW, &mut out));
+            let result = with_input(op, |inp| f.step(inp, &mut out));
             // The only error with an area of 16 octets is the "not applicable" cell S2 E1.
             let na = matches!(op, Op::Ad(n, true, _) if *n == before.v_r())
                 && before.state() == Farm1State::Wait;
@@ -255,7 +252,7 @@ proptest! {
             prop_assert!(actions.len() <= FARM1_MAX_ACTIONS);
             // The pure function: the same state and input give the same result.
             let mut again = [0u8; 16];
-            prop_assert_eq!(with_input(op, |inp| before.step(inp, NOW, &mut again)).unwrap(), (after, actions));
+            prop_assert_eq!(with_input(op, |inp| before.step(inp, &mut again)).unwrap(), (after, actions));
             prop_assert_eq!(out, again);
 
             // State and flags (232.1 §6.1.2 to §6.1.5, Table 6-1).
@@ -330,11 +327,11 @@ proptest! {
         // 232.1 §6.1.8.3 on N(S) read in the circular sequence space around V(R).
         let ahead = (i32::from(n_s.get()) - i32::from(v_r.get())).rem_euclid(256);
         let (pw, nw) = (i32::from(w.positive()), i32::from(w.negative()));
-        let (g, a) = f.step(ad(true), NOW, &mut out).unwrap();
+        let (g, a) = f.step(ad(true), &mut out).unwrap();
         if ahead == 0 {
             prop_assert_eq!(g.v_r(), v_r.next());
             prop_assert_eq!(a.len(), 1);
-            let (h, _) = f.step(ad(false), NOW, &mut out).unwrap();
+            let (h, _) = f.step(ad(false), &mut out).unwrap();
             prop_assert_eq!((h.state(), h.wait_flag(), h.retransmit_flag()), (Farm1State::Wait, true, true));
         } else if ahead < pw {
             // N(S) <= V(R) + PW - 1
@@ -356,11 +353,11 @@ proptest! {
         let mut out = [0u8; 4096];
         let other = TcVcId::new((vc.get() + 1) % 64).unwrap();
         let farm = |vc_id| Farm1::new(Farm1Config { vc_id, ..config(w) }, FrameSeqNum::new(0));
-        let err = farm(other).step(input, NOW, &mut out).unwrap_err();
+        let err = farm(other).step(input, &mut out).unwrap_err();
         prop_assert_eq!(err.kind(), ErrorKind::UnknownChannel);
         prop_assert!(out.iter().all(|b| *b == 0));
         // Its own channel's FARM-1 does not refuse it for the channel.
-        let own = farm(vc).step(input, NOW, &mut out);
+        let own = farm(vc).step(input, &mut out);
         prop_assert!(own.map_or_else(|e| e.kind() != ErrorKind::UnknownChannel, |_| true));
     }
 
@@ -369,7 +366,10 @@ proptest! {
         // req: COP-031, COP-002, VER-023
         let mut buf = f.octets.clone();
         let frame = plain_checked_tc(&f, &mut buf);
-        let mapped = Farm1Frame::from_tc(&frame);
+        let Farm1Input::Frame(mapped) = Farm1Input::from_tc(&frame, true) else {
+            prop_assert!(false, "expected Frame input");
+            return Ok(());
+        };
         prop_assert_eq!(mapped.kind(), frame.frame_type());
         match frame.frame_type() {
             FrameType::Ad => {

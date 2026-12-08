@@ -20,9 +20,9 @@ use core::num::NonZeroU8;
 #[cfg(feature = "uslp")]
 use metal_ccsds::cop1::UslpFdu;
 use metal_ccsds::cop1::{
-    Alert, AlertReason, Directive, DirectiveNotification, Fop1, Fop1Config, Fop1Event, Fop1Format,
-    Fop1Head, Fop1Input, Fop1Output, Fop1State as EngineState, Fop1Store, Fop1Target, FrameKind,
-    SuspendState, TimeoutType, TransferNotification, fop1_max_actions,
+    Alert, AlertReason, Directive, Fop1, Fop1Config, Fop1Event, Fop1Format, Fop1Head, Fop1Input,
+    Fop1Output, Fop1State as EngineState, Fop1Store, Fop1Target, FrameKind, Notification,
+    SuspendState, TimeoutType, fop1_max_actions,
 };
 use metal_ccsds::core::ids::FrameSeqNum;
 #[cfg(feature = "uslp")]
@@ -562,23 +562,13 @@ const fn engine_frame_kind(k: ccsds_fop1_frame) -> FrameKind {
     }
 }
 
-/// The C constant of a transfer notification status.
-const fn transfer_status(s: TransferNotification) -> u32 {
+/// The C constant of a transfer or directive notification status.
+const fn notice_status(s: Notification) -> u32 {
     match s {
-        TransferNotification::Accept => CCSDS_FOP1_NOTICE_ACCEPT,
-        TransferNotification::Reject => CCSDS_FOP1_NOTICE_REJECT,
-        TransferNotification::PositiveConfirm => CCSDS_FOP1_NOTICE_POSITIVE_CONFIRM,
-        TransferNotification::NegativeConfirm => CCSDS_FOP1_NOTICE_NEGATIVE_CONFIRM,
-    }
-}
-
-/// The C constant of a directive notification status.
-const fn directive_status(s: DirectiveNotification) -> u32 {
-    match s {
-        DirectiveNotification::Accept => CCSDS_FOP1_NOTICE_ACCEPT,
-        DirectiveNotification::Reject => CCSDS_FOP1_NOTICE_REJECT,
-        DirectiveNotification::PositiveConfirm => CCSDS_FOP1_NOTICE_POSITIVE_CONFIRM,
-        DirectiveNotification::NegativeConfirm => CCSDS_FOP1_NOTICE_NEGATIVE_CONFIRM,
+        Notification::Accept => CCSDS_FOP1_NOTICE_ACCEPT,
+        Notification::Reject => CCSDS_FOP1_NOTICE_REJECT,
+        Notification::PositiveConfirm => CCSDS_FOP1_NOTICE_POSITIVE_CONFIRM,
+        Notification::NegativeConfirm => CCSDS_FOP1_NOTICE_NEGATIVE_CONFIRM,
     }
 }
 
@@ -625,13 +615,13 @@ fn action(output: &Fop1Output) -> ccsds_fop1_action_t {
         Fop1Output::Transfer(n) => ccsds_fop1_action_t {
             kind: CCSDS_FOP1_ACTION_TRANSFER_NOTIFY,
             handle: n.handle,
-            status: transfer_status(n.status),
+            status: notice_status(n.status),
             ..none
         },
         Fop1Output::Directive(n) => ccsds_fop1_action_t {
             kind: CCSDS_FOP1_ACTION_DIRECTIVE_NOTIFY,
             handle: n.handle,
-            status: directive_status(n.status),
+            status: notice_status(n.status),
             ..none
         },
         Fop1Output::Alert(Alert {

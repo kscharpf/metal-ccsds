@@ -9,7 +9,7 @@
 //! - Section 5.2: FOP-1 Action primitives.
 //! - Review record in `docs/verification/reviews/cop1-tables.md` §3 (COP-003, VER-041).
 
-use crate::notify::{AlertReason, DirectiveNotification, TransferNotification};
+use crate::notify::{AlertReason, Notification};
 
 /// The number of FOP-1 protocol states (S1..S6) defined in CCSDS 232.1-B-2 Table 5-1 (COP-001).
 pub const STATE_COUNT: usize = 6;
@@ -319,9 +319,9 @@ pub enum Fop1Action {
     /// Generate an Alert notification and transition to S6 (CCSDS 232.1-B-2 §5.2.15, Table 4-4, Table 5-1).
     Alert(AlertReason),
     /// Transfer service notification (CCSDS 232.1-B-2 §4.4, Table 4-5).
-    TransferNotify(TransferNotification),
+    TransferNotify(Notification),
     /// Directive service notification (CCSDS 232.1-B-2 §4.2, Table 4-2).
-    DirectiveNotify(DirectiveNotification),
+    DirectiveNotify(Notification),
 }
 
 /// A cell in the FOP-1 state transition table (CCSDS 232.1-B-2 Table 5-1, COP-001, COP-003, COP-005, RS-021).
@@ -456,78 +456,78 @@ pub const CELL_E101: Fop1Cell = Fop1Cell {
 
 /// Reject directive and remain in State S1 (`Active`) (232.1 Table 5-1; COP-001).
 pub const DIRECTIVE_REJECT_S1: Fop1Cell = Fop1Cell {
-    actions: &[Fop1Action::DirectiveNotify(DirectiveNotification::Reject)],
+    actions: &[Fop1Action::DirectiveNotify(Notification::Reject)],
     next_state: Some(Fop1State::Active),
 };
 
 /// Reject directive and remain in State S2 (`RetransmitWithoutWait`) (232.1 Table 5-1; COP-001).
 pub const DIRECTIVE_REJECT_S2: Fop1Cell = Fop1Cell {
-    actions: &[Fop1Action::DirectiveNotify(DirectiveNotification::Reject)],
+    actions: &[Fop1Action::DirectiveNotify(Notification::Reject)],
     next_state: Some(Fop1State::RetransmitWithoutWait),
 };
 
 /// Reject directive and remain in State S3 (`RetransmitWithWait`) (232.1 Table 5-1; COP-001).
 pub const DIRECTIVE_REJECT_S3: Fop1Cell = Fop1Cell {
-    actions: &[Fop1Action::DirectiveNotify(DirectiveNotification::Reject)],
+    actions: &[Fop1Action::DirectiveNotify(Notification::Reject)],
     next_state: Some(Fop1State::RetransmitWithWait),
 };
 
 /// Reject directive and remain in State S4 (`InitializingWithoutBcFrame`) (232.1 Table 5-1;
 /// COP-001).
 pub const DIRECTIVE_REJECT_S4: Fop1Cell = Fop1Cell {
-    actions: &[Fop1Action::DirectiveNotify(DirectiveNotification::Reject)],
+    actions: &[Fop1Action::DirectiveNotify(Notification::Reject)],
     next_state: Some(Fop1State::InitializingWithoutBcFrame),
 };
 
 /// Reject directive and remain in State S5 (`InitializingWithBcFrame`) (232.1 Table 5-1; COP-001).
 pub const DIRECTIVE_REJECT_S5: Fop1Cell = Fop1Cell {
-    actions: &[Fop1Action::DirectiveNotify(DirectiveNotification::Reject)],
+    actions: &[Fop1Action::DirectiveNotify(Notification::Reject)],
     next_state: Some(Fop1State::InitializingWithBcFrame),
 };
 
 /// Reject directive and remain in State S6 (`Initial`) (232.1 Table 5-1; COP-001).
 pub const DIRECTIVE_REJECT_S6: Fop1Cell = Fop1Cell {
-    actions: &[Fop1Action::DirectiveNotify(DirectiveNotification::Reject)],
+    actions: &[Fop1Action::DirectiveNotify(Notification::Reject)],
     next_state: Some(Fop1State::Initial),
 };
 
 /// Reject transfer request and remain in State S1 (`Active`) (232.1 Table 5-1; COP-001).
 pub const TRANSFER_REJECT_S1: Fop1Cell = Fop1Cell {
-    actions: &[Fop1Action::TransferNotify(TransferNotification::Reject)],
+    actions: &[Fop1Action::TransferNotify(Notification::Reject)],
     next_state: Some(Fop1State::Active),
 };
 
 /// Reject transfer request and remain in State S2 (`RetransmitWithoutWait`) (232.1 Table 5-1;
 /// COP-001).
 pub const TRANSFER_REJECT_S2: Fop1Cell = Fop1Cell {
-    actions: &[Fop1Action::TransferNotify(TransferNotification::Reject)],
+    actions: &[Fop1Action::TransferNotify(Notification::Reject)],
     next_state: Some(Fop1State::RetransmitWithoutWait),
 };
 
 /// Reject transfer request and remain in State S3 (`RetransmitWithWait`) (232.1 Table 5-1;
 /// COP-001).
 pub const TRANSFER_REJECT_S3: Fop1Cell = Fop1Cell {
-    actions: &[Fop1Action::TransferNotify(TransferNotification::Reject)],
+    actions: &[Fop1Action::TransferNotify(Notification::Reject)],
     next_state: Some(Fop1State::RetransmitWithWait),
 };
 
 /// Reject transfer request and remain in State S4 (`InitializingWithoutBcFrame`) (232.1 Table 5-1;
 /// COP-001).
 pub const TRANSFER_REJECT_S4: Fop1Cell = Fop1Cell {
-    actions: &[Fop1Action::TransferNotify(TransferNotification::Reject)],
+    actions: &[Fop1Action::TransferNotify(Notification::Reject)],
     next_state: Some(Fop1State::InitializingWithoutBcFrame),
 };
 
 /// Reject transfer request and remain in State S5 (`InitializingWithBcFrame`) (232.1 Table 5-1;
 /// COP-001).
 pub const TRANSFER_REJECT_S5: Fop1Cell = Fop1Cell {
-    actions: &[Fop1Action::TransferNotify(TransferNotification::Reject)],
+    actions: &[Fop1Action::TransferNotify(Notification::Reject)],
     next_state: Some(Fop1State::InitializingWithBcFrame),
 };
 
 /// Reject transfer request and remain in State S6 (`Initial`) (232.1 Table 5-1; COP-001).
 pub const TRANSFER_REJECT_S6: Fop1Cell = Fop1Cell {
-    actions: &[Fop1Action::TransferNotify(TransferNotification::Reject)],
+    actions: &[Fop1Action::TransferNotify(Notification::Reject)],
     next_state: Some(Fop1State::Initial),
 };
 
@@ -653,7 +653,7 @@ pub const FOP1_TABLE: [[Fop1Cell; EVENT_COUNT]; STATE_COUNT] = fop1_table!(
         E20 => TRANSFER_REJECT_S1,
         E21 => Fop1Cell {
             actions: &[
-                Fop1Action::TransferNotify(TransferNotification::Accept),
+                Fop1Action::TransferNotify(Notification::Accept),
                 Fop1Action::TransmitBd,
             ],
             next_state: Some(Fop1State::Active),
@@ -667,9 +667,9 @@ pub const FOP1_TABLE: [[Fop1Cell; EVENT_COUNT]; STATE_COUNT] = fop1_table!(
         E28 => DIRECTIVE_REJECT_S1,
         E29 => Fop1Cell {
             actions: &[
-                Fop1Action::DirectiveNotify(DirectiveNotification::Accept),
+                Fop1Action::DirectiveNotify(Notification::Accept),
                 Fop1Action::Alert(AlertReason::Term),
-                Fop1Action::DirectiveNotify(DirectiveNotification::PositiveConfirm),
+                Fop1Action::DirectiveNotify(Notification::PositiveConfirm),
             ],
             next_state: Some(Fop1State::Initial),
         },
@@ -681,33 +681,33 @@ pub const FOP1_TABLE: [[Fop1Cell; EVENT_COUNT]; STATE_COUNT] = fop1_table!(
         E35 => DIRECTIVE_REJECT_S1,
         E36 => Fop1Cell {
             actions: &[
-                Fop1Action::DirectiveNotify(DirectiveNotification::Accept),
+                Fop1Action::DirectiveNotify(Notification::Accept),
                 Fop1Action::SetSlidingWindowWidth,
-                Fop1Action::DirectiveNotify(DirectiveNotification::PositiveConfirm),
+                Fop1Action::DirectiveNotify(Notification::PositiveConfirm),
             ],
             next_state: Some(Fop1State::Active),
         },
         E37 => Fop1Cell {
             actions: &[
-                Fop1Action::DirectiveNotify(DirectiveNotification::Accept),
+                Fop1Action::DirectiveNotify(Notification::Accept),
                 Fop1Action::SetT1Initial,
-                Fop1Action::DirectiveNotify(DirectiveNotification::PositiveConfirm),
+                Fop1Action::DirectiveNotify(Notification::PositiveConfirm),
             ],
             next_state: Some(Fop1State::Active),
         },
         E38 => Fop1Cell {
             actions: &[
-                Fop1Action::DirectiveNotify(DirectiveNotification::Accept),
+                Fop1Action::DirectiveNotify(Notification::Accept),
                 Fop1Action::SetTransmissionLimit,
-                Fop1Action::DirectiveNotify(DirectiveNotification::PositiveConfirm),
+                Fop1Action::DirectiveNotify(Notification::PositiveConfirm),
             ],
             next_state: Some(Fop1State::Active),
         },
         E39 => Fop1Cell {
             actions: &[
-                Fop1Action::DirectiveNotify(DirectiveNotification::Accept),
+                Fop1Action::DirectiveNotify(Notification::Accept),
                 Fop1Action::SetTimeoutType,
-                Fop1Action::DirectiveNotify(DirectiveNotification::PositiveConfirm),
+                Fop1Action::DirectiveNotify(Notification::PositiveConfirm),
             ],
             next_state: Some(Fop1State::Active),
         },
@@ -728,7 +728,7 @@ pub const FOP1_TABLE: [[Fop1Cell; EVENT_COUNT]; STATE_COUNT] = fop1_table!(
         E45 => Fop1Cell {
             actions: &[
                 Fop1Action::SetOutFlagReady(FrameKind::Bd),
-                Fop1Action::TransferNotify(TransferNotification::Accept),
+                Fop1Action::TransferNotify(Notification::Accept),
             ],
             next_state: Some(Fop1State::Active),
         },
@@ -773,7 +773,7 @@ pub const FOP1_TABLE: [[Fop1Cell; EVENT_COUNT]; STATE_COUNT] = fop1_table!(
         E20 => TRANSFER_REJECT_S2,
         E21 => Fop1Cell {
             actions: &[
-                Fop1Action::TransferNotify(TransferNotification::Accept),
+                Fop1Action::TransferNotify(Notification::Accept),
                 Fop1Action::TransmitBd,
             ],
             next_state: Some(Fop1State::RetransmitWithoutWait),
@@ -787,9 +787,9 @@ pub const FOP1_TABLE: [[Fop1Cell; EVENT_COUNT]; STATE_COUNT] = fop1_table!(
         E28 => DIRECTIVE_REJECT_S2,
         E29 => Fop1Cell {
             actions: &[
-                Fop1Action::DirectiveNotify(DirectiveNotification::Accept),
+                Fop1Action::DirectiveNotify(Notification::Accept),
                 Fop1Action::Alert(AlertReason::Term),
-                Fop1Action::DirectiveNotify(DirectiveNotification::PositiveConfirm),
+                Fop1Action::DirectiveNotify(Notification::PositiveConfirm),
             ],
             next_state: Some(Fop1State::Initial),
         },
@@ -801,33 +801,33 @@ pub const FOP1_TABLE: [[Fop1Cell; EVENT_COUNT]; STATE_COUNT] = fop1_table!(
         E35 => DIRECTIVE_REJECT_S2,
         E36 => Fop1Cell {
             actions: &[
-                Fop1Action::DirectiveNotify(DirectiveNotification::Accept),
+                Fop1Action::DirectiveNotify(Notification::Accept),
                 Fop1Action::SetSlidingWindowWidth,
-                Fop1Action::DirectiveNotify(DirectiveNotification::PositiveConfirm),
+                Fop1Action::DirectiveNotify(Notification::PositiveConfirm),
             ],
             next_state: Some(Fop1State::RetransmitWithoutWait),
         },
         E37 => Fop1Cell {
             actions: &[
-                Fop1Action::DirectiveNotify(DirectiveNotification::Accept),
+                Fop1Action::DirectiveNotify(Notification::Accept),
                 Fop1Action::SetT1Initial,
-                Fop1Action::DirectiveNotify(DirectiveNotification::PositiveConfirm),
+                Fop1Action::DirectiveNotify(Notification::PositiveConfirm),
             ],
             next_state: Some(Fop1State::RetransmitWithoutWait),
         },
         E38 => Fop1Cell {
             actions: &[
-                Fop1Action::DirectiveNotify(DirectiveNotification::Accept),
+                Fop1Action::DirectiveNotify(Notification::Accept),
                 Fop1Action::SetTransmissionLimit,
-                Fop1Action::DirectiveNotify(DirectiveNotification::PositiveConfirm),
+                Fop1Action::DirectiveNotify(Notification::PositiveConfirm),
             ],
             next_state: Some(Fop1State::RetransmitWithoutWait),
         },
         E39 => Fop1Cell {
             actions: &[
-                Fop1Action::DirectiveNotify(DirectiveNotification::Accept),
+                Fop1Action::DirectiveNotify(Notification::Accept),
                 Fop1Action::SetTimeoutType,
-                Fop1Action::DirectiveNotify(DirectiveNotification::PositiveConfirm),
+                Fop1Action::DirectiveNotify(Notification::PositiveConfirm),
             ],
             next_state: Some(Fop1State::RetransmitWithoutWait),
         },
@@ -848,7 +848,7 @@ pub const FOP1_TABLE: [[Fop1Cell; EVENT_COUNT]; STATE_COUNT] = fop1_table!(
         E45 => Fop1Cell {
             actions: &[
                 Fop1Action::SetOutFlagReady(FrameKind::Bd),
-                Fop1Action::TransferNotify(TransferNotification::Accept),
+                Fop1Action::TransferNotify(Notification::Accept),
             ],
             next_state: Some(Fop1State::RetransmitWithoutWait),
         },
@@ -890,7 +890,7 @@ pub const FOP1_TABLE: [[Fop1Cell; EVENT_COUNT]; STATE_COUNT] = fop1_table!(
         E20 => TRANSFER_REJECT_S3,
         E21 => Fop1Cell {
             actions: &[
-                Fop1Action::TransferNotify(TransferNotification::Accept),
+                Fop1Action::TransferNotify(Notification::Accept),
                 Fop1Action::TransmitBd,
             ],
             next_state: Some(Fop1State::RetransmitWithWait),
@@ -904,9 +904,9 @@ pub const FOP1_TABLE: [[Fop1Cell; EVENT_COUNT]; STATE_COUNT] = fop1_table!(
         E28 => DIRECTIVE_REJECT_S3,
         E29 => Fop1Cell {
             actions: &[
-                Fop1Action::DirectiveNotify(DirectiveNotification::Accept),
+                Fop1Action::DirectiveNotify(Notification::Accept),
                 Fop1Action::Alert(AlertReason::Term),
-                Fop1Action::DirectiveNotify(DirectiveNotification::PositiveConfirm),
+                Fop1Action::DirectiveNotify(Notification::PositiveConfirm),
             ],
             next_state: Some(Fop1State::Initial),
         },
@@ -918,33 +918,33 @@ pub const FOP1_TABLE: [[Fop1Cell; EVENT_COUNT]; STATE_COUNT] = fop1_table!(
         E35 => DIRECTIVE_REJECT_S3,
         E36 => Fop1Cell {
             actions: &[
-                Fop1Action::DirectiveNotify(DirectiveNotification::Accept),
+                Fop1Action::DirectiveNotify(Notification::Accept),
                 Fop1Action::SetSlidingWindowWidth,
-                Fop1Action::DirectiveNotify(DirectiveNotification::PositiveConfirm),
+                Fop1Action::DirectiveNotify(Notification::PositiveConfirm),
             ],
             next_state: Some(Fop1State::RetransmitWithWait),
         },
         E37 => Fop1Cell {
             actions: &[
-                Fop1Action::DirectiveNotify(DirectiveNotification::Accept),
+                Fop1Action::DirectiveNotify(Notification::Accept),
                 Fop1Action::SetT1Initial,
-                Fop1Action::DirectiveNotify(DirectiveNotification::PositiveConfirm),
+                Fop1Action::DirectiveNotify(Notification::PositiveConfirm),
             ],
             next_state: Some(Fop1State::RetransmitWithWait),
         },
         E38 => Fop1Cell {
             actions: &[
-                Fop1Action::DirectiveNotify(DirectiveNotification::Accept),
+                Fop1Action::DirectiveNotify(Notification::Accept),
                 Fop1Action::SetTransmissionLimit,
-                Fop1Action::DirectiveNotify(DirectiveNotification::PositiveConfirm),
+                Fop1Action::DirectiveNotify(Notification::PositiveConfirm),
             ],
             next_state: Some(Fop1State::RetransmitWithWait),
         },
         E39 => Fop1Cell {
             actions: &[
-                Fop1Action::DirectiveNotify(DirectiveNotification::Accept),
+                Fop1Action::DirectiveNotify(Notification::Accept),
                 Fop1Action::SetTimeoutType,
-                Fop1Action::DirectiveNotify(DirectiveNotification::PositiveConfirm),
+                Fop1Action::DirectiveNotify(Notification::PositiveConfirm),
             ],
             next_state: Some(Fop1State::RetransmitWithWait),
         },
@@ -962,7 +962,7 @@ pub const FOP1_TABLE: [[Fop1Cell; EVENT_COUNT]; STATE_COUNT] = fop1_table!(
         E45 => Fop1Cell {
             actions: &[
                 Fop1Action::SetOutFlagReady(FrameKind::Bd),
-                Fop1Action::TransferNotify(TransferNotification::Accept),
+                Fop1Action::TransferNotify(Notification::Accept),
             ],
             next_state: Some(Fop1State::RetransmitWithWait),
         },
@@ -975,7 +975,7 @@ pub const FOP1_TABLE: [[Fop1Cell; EVENT_COUNT]; STATE_COUNT] = fop1_table!(
     S4 => fop1_row!(
         E1 => Fop1Cell {
             actions: &[
-                Fop1Action::DirectiveNotify(DirectiveNotification::PositiveConfirm),
+                Fop1Action::DirectiveNotify(Notification::PositiveConfirm),
                 Fop1Action::CancelTimer,
             ],
             next_state: Some(Fop1State::Active),
@@ -1007,7 +1007,7 @@ pub const FOP1_TABLE: [[Fop1Cell; EVENT_COUNT]; STATE_COUNT] = fop1_table!(
         E20 => TRANSFER_REJECT_S4,
         E21 => Fop1Cell {
             actions: &[
-                Fop1Action::TransferNotify(TransferNotification::Accept),
+                Fop1Action::TransferNotify(Notification::Accept),
                 Fop1Action::TransmitBd,
             ],
             next_state: Some(Fop1State::InitializingWithoutBcFrame),
@@ -1021,9 +1021,9 @@ pub const FOP1_TABLE: [[Fop1Cell; EVENT_COUNT]; STATE_COUNT] = fop1_table!(
         E28 => DIRECTIVE_REJECT_S4,
         E29 => Fop1Cell {
             actions: &[
-                Fop1Action::DirectiveNotify(DirectiveNotification::Accept),
+                Fop1Action::DirectiveNotify(Notification::Accept),
                 Fop1Action::Alert(AlertReason::Term),
-                Fop1Action::DirectiveNotify(DirectiveNotification::PositiveConfirm),
+                Fop1Action::DirectiveNotify(Notification::PositiveConfirm),
             ],
             next_state: Some(Fop1State::Initial),
         },
@@ -1035,33 +1035,33 @@ pub const FOP1_TABLE: [[Fop1Cell; EVENT_COUNT]; STATE_COUNT] = fop1_table!(
         E35 => DIRECTIVE_REJECT_S4,
         E36 => Fop1Cell {
             actions: &[
-                Fop1Action::DirectiveNotify(DirectiveNotification::Accept),
+                Fop1Action::DirectiveNotify(Notification::Accept),
                 Fop1Action::SetSlidingWindowWidth,
-                Fop1Action::DirectiveNotify(DirectiveNotification::PositiveConfirm),
+                Fop1Action::DirectiveNotify(Notification::PositiveConfirm),
             ],
             next_state: Some(Fop1State::InitializingWithoutBcFrame),
         },
         E37 => Fop1Cell {
             actions: &[
-                Fop1Action::DirectiveNotify(DirectiveNotification::Accept),
+                Fop1Action::DirectiveNotify(Notification::Accept),
                 Fop1Action::SetT1Initial,
-                Fop1Action::DirectiveNotify(DirectiveNotification::PositiveConfirm),
+                Fop1Action::DirectiveNotify(Notification::PositiveConfirm),
             ],
             next_state: Some(Fop1State::InitializingWithoutBcFrame),
         },
         E38 => Fop1Cell {
             actions: &[
-                Fop1Action::DirectiveNotify(DirectiveNotification::Accept),
+                Fop1Action::DirectiveNotify(Notification::Accept),
                 Fop1Action::SetTransmissionLimit,
-                Fop1Action::DirectiveNotify(DirectiveNotification::PositiveConfirm),
+                Fop1Action::DirectiveNotify(Notification::PositiveConfirm),
             ],
             next_state: Some(Fop1State::InitializingWithoutBcFrame),
         },
         E39 => Fop1Cell {
             actions: &[
-                Fop1Action::DirectiveNotify(DirectiveNotification::Accept),
+                Fop1Action::DirectiveNotify(Notification::Accept),
                 Fop1Action::SetTimeoutType,
-                Fop1Action::DirectiveNotify(DirectiveNotification::PositiveConfirm),
+                Fop1Action::DirectiveNotify(Notification::PositiveConfirm),
             ],
             next_state: Some(Fop1State::InitializingWithoutBcFrame),
         },
@@ -1079,7 +1079,7 @@ pub const FOP1_TABLE: [[Fop1Cell; EVENT_COUNT]; STATE_COUNT] = fop1_table!(
         E45 => Fop1Cell {
             actions: &[
                 Fop1Action::SetOutFlagReady(FrameKind::Bd),
-                Fop1Action::TransferNotify(TransferNotification::Accept),
+                Fop1Action::TransferNotify(Notification::Accept),
             ],
             next_state: Some(Fop1State::InitializingWithoutBcFrame),
         },
@@ -1098,7 +1098,7 @@ pub const FOP1_TABLE: [[Fop1Cell; EVENT_COUNT]; STATE_COUNT] = fop1_table!(
     S5 => fop1_row!(
         E1 => Fop1Cell {
             actions: &[
-                Fop1Action::DirectiveNotify(DirectiveNotification::PositiveConfirm),
+                Fop1Action::DirectiveNotify(Notification::PositiveConfirm),
                 Fop1Action::ReleaseBcCopy,
                 Fop1Action::CancelTimer,
             ],
@@ -1140,7 +1140,7 @@ pub const FOP1_TABLE: [[Fop1Cell; EVENT_COUNT]; STATE_COUNT] = fop1_table!(
         E20 => TRANSFER_REJECT_S5,
         E21 => Fop1Cell {
             actions: &[
-                Fop1Action::TransferNotify(TransferNotification::Accept),
+                Fop1Action::TransferNotify(Notification::Accept),
                 Fop1Action::TransmitBd,
             ],
             next_state: Some(Fop1State::InitializingWithBcFrame),
@@ -1154,9 +1154,9 @@ pub const FOP1_TABLE: [[Fop1Cell; EVENT_COUNT]; STATE_COUNT] = fop1_table!(
         E28 => DIRECTIVE_REJECT_S5,
         E29 => Fop1Cell {
             actions: &[
-                Fop1Action::DirectiveNotify(DirectiveNotification::Accept),
+                Fop1Action::DirectiveNotify(Notification::Accept),
                 Fop1Action::Alert(AlertReason::Term),
-                Fop1Action::DirectiveNotify(DirectiveNotification::PositiveConfirm),
+                Fop1Action::DirectiveNotify(Notification::PositiveConfirm),
             ],
             next_state: Some(Fop1State::Initial),
         },
@@ -1168,33 +1168,33 @@ pub const FOP1_TABLE: [[Fop1Cell; EVENT_COUNT]; STATE_COUNT] = fop1_table!(
         E35 => DIRECTIVE_REJECT_S5,
         E36 => Fop1Cell {
             actions: &[
-                Fop1Action::DirectiveNotify(DirectiveNotification::Accept),
+                Fop1Action::DirectiveNotify(Notification::Accept),
                 Fop1Action::SetSlidingWindowWidth,
-                Fop1Action::DirectiveNotify(DirectiveNotification::PositiveConfirm),
+                Fop1Action::DirectiveNotify(Notification::PositiveConfirm),
             ],
             next_state: Some(Fop1State::InitializingWithBcFrame),
         },
         E37 => Fop1Cell {
             actions: &[
-                Fop1Action::DirectiveNotify(DirectiveNotification::Accept),
+                Fop1Action::DirectiveNotify(Notification::Accept),
                 Fop1Action::SetT1Initial,
-                Fop1Action::DirectiveNotify(DirectiveNotification::PositiveConfirm),
+                Fop1Action::DirectiveNotify(Notification::PositiveConfirm),
             ],
             next_state: Some(Fop1State::InitializingWithBcFrame),
         },
         E38 => Fop1Cell {
             actions: &[
-                Fop1Action::DirectiveNotify(DirectiveNotification::Accept),
+                Fop1Action::DirectiveNotify(Notification::Accept),
                 Fop1Action::SetTransmissionLimit,
-                Fop1Action::DirectiveNotify(DirectiveNotification::PositiveConfirm),
+                Fop1Action::DirectiveNotify(Notification::PositiveConfirm),
             ],
             next_state: Some(Fop1State::InitializingWithBcFrame),
         },
         E39 => Fop1Cell {
             actions: &[
-                Fop1Action::DirectiveNotify(DirectiveNotification::Accept),
+                Fop1Action::DirectiveNotify(Notification::Accept),
                 Fop1Action::SetTimeoutType,
-                Fop1Action::DirectiveNotify(DirectiveNotification::PositiveConfirm),
+                Fop1Action::DirectiveNotify(Notification::PositiveConfirm),
             ],
             next_state: Some(Fop1State::InitializingWithBcFrame),
         },
@@ -1215,7 +1215,7 @@ pub const FOP1_TABLE: [[Fop1Cell; EVENT_COUNT]; STATE_COUNT] = fop1_table!(
         E45 => Fop1Cell {
             actions: &[
                 Fop1Action::SetOutFlagReady(FrameKind::Bd),
-                Fop1Action::TransferNotify(TransferNotification::Accept),
+                Fop1Action::TransferNotify(Notification::Accept),
             ],
             next_state: Some(Fop1State::InitializingWithBcFrame),
         },
@@ -1254,7 +1254,7 @@ pub const FOP1_TABLE: [[Fop1Cell; EVENT_COUNT]; STATE_COUNT] = fop1_table!(
         E20 => TRANSFER_REJECT_S6,
         E21 => Fop1Cell {
             actions: &[
-                Fop1Action::TransferNotify(TransferNotification::Accept),
+                Fop1Action::TransferNotify(Notification::Accept),
                 Fop1Action::TransmitBd,
             ],
             next_state: Some(Fop1State::Initial),
@@ -1262,15 +1262,15 @@ pub const FOP1_TABLE: [[Fop1Cell; EVENT_COUNT]; STATE_COUNT] = fop1_table!(
         E22 => TRANSFER_REJECT_S6,
         E23 => Fop1Cell {
             actions: &[
-                Fop1Action::DirectiveNotify(DirectiveNotification::Accept),
+                Fop1Action::DirectiveNotify(Notification::Accept),
                 Fop1Action::Initialize,
-                Fop1Action::DirectiveNotify(DirectiveNotification::PositiveConfirm),
+                Fop1Action::DirectiveNotify(Notification::PositiveConfirm),
             ],
             next_state: Some(Fop1State::Active),
         },
         E24 => Fop1Cell {
             actions: &[
-                Fop1Action::DirectiveNotify(DirectiveNotification::Accept),
+                Fop1Action::DirectiveNotify(Notification::Accept),
                 Fop1Action::Initialize,
                 Fop1Action::StartTimer,
             ],
@@ -1278,7 +1278,7 @@ pub const FOP1_TABLE: [[Fop1Cell; EVENT_COUNT]; STATE_COUNT] = fop1_table!(
         },
         E25 => Fop1Cell {
             actions: &[
-                Fop1Action::DirectiveNotify(DirectiveNotification::Accept),
+                Fop1Action::DirectiveNotify(Notification::Accept),
                 Fop1Action::Initialize,
                 Fop1Action::TransmitBc(BcCommand::Unlock),
             ],
@@ -1287,7 +1287,7 @@ pub const FOP1_TABLE: [[Fop1Cell; EVENT_COUNT]; STATE_COUNT] = fop1_table!(
         E26 => DIRECTIVE_REJECT_S6,
         E27 => Fop1Cell {
             actions: &[
-                Fop1Action::DirectiveNotify(DirectiveNotification::Accept),
+                Fop1Action::DirectiveNotify(Notification::Accept),
                 Fop1Action::Initialize,
                 Fop1Action::SetVsFromVr,
                 Fop1Action::TransmitBc(BcCommand::SetVr),
@@ -1297,41 +1297,41 @@ pub const FOP1_TABLE: [[Fop1Cell; EVENT_COUNT]; STATE_COUNT] = fop1_table!(
         E28 => DIRECTIVE_REJECT_S6,
         E29 => Fop1Cell {
             actions: &[
-                Fop1Action::DirectiveNotify(DirectiveNotification::Accept),
-                Fop1Action::DirectiveNotify(DirectiveNotification::PositiveConfirm),
+                Fop1Action::DirectiveNotify(Notification::Accept),
+                Fop1Action::DirectiveNotify(Notification::PositiveConfirm),
             ],
             next_state: Some(Fop1State::Initial),
         },
         E30 => DIRECTIVE_REJECT_S6,
         E31 => Fop1Cell {
             actions: &[
-                Fop1Action::DirectiveNotify(DirectiveNotification::Accept),
+                Fop1Action::DirectiveNotify(Notification::Accept),
                 Fop1Action::Resume,
-                Fop1Action::DirectiveNotify(DirectiveNotification::PositiveConfirm),
+                Fop1Action::DirectiveNotify(Notification::PositiveConfirm),
             ],
             next_state: Some(Fop1State::Active),
         },
         E32 => Fop1Cell {
             actions: &[
-                Fop1Action::DirectiveNotify(DirectiveNotification::Accept),
+                Fop1Action::DirectiveNotify(Notification::Accept),
                 Fop1Action::Resume,
-                Fop1Action::DirectiveNotify(DirectiveNotification::PositiveConfirm),
+                Fop1Action::DirectiveNotify(Notification::PositiveConfirm),
             ],
             next_state: Some(Fop1State::RetransmitWithoutWait),
         },
         E33 => Fop1Cell {
             actions: &[
-                Fop1Action::DirectiveNotify(DirectiveNotification::Accept),
+                Fop1Action::DirectiveNotify(Notification::Accept),
                 Fop1Action::Resume,
-                Fop1Action::DirectiveNotify(DirectiveNotification::PositiveConfirm),
+                Fop1Action::DirectiveNotify(Notification::PositiveConfirm),
             ],
             next_state: Some(Fop1State::RetransmitWithWait),
         },
         E34 => Fop1Cell {
             actions: &[
-                Fop1Action::DirectiveNotify(DirectiveNotification::Accept),
+                Fop1Action::DirectiveNotify(Notification::Accept),
                 Fop1Action::Resume,
-                Fop1Action::DirectiveNotify(DirectiveNotification::PositiveConfirm),
+                Fop1Action::DirectiveNotify(Notification::PositiveConfirm),
             ],
             next_state: Some(Fop1State::InitializingWithoutBcFrame),
         },
@@ -1341,33 +1341,33 @@ pub const FOP1_TABLE: [[Fop1Cell; EVENT_COUNT]; STATE_COUNT] = fop1_table!(
         },
         E36 => Fop1Cell {
             actions: &[
-                Fop1Action::DirectiveNotify(DirectiveNotification::Accept),
+                Fop1Action::DirectiveNotify(Notification::Accept),
                 Fop1Action::SetSlidingWindowWidth,
-                Fop1Action::DirectiveNotify(DirectiveNotification::PositiveConfirm),
+                Fop1Action::DirectiveNotify(Notification::PositiveConfirm),
             ],
             next_state: Some(Fop1State::Initial),
         },
         E37 => Fop1Cell {
             actions: &[
-                Fop1Action::DirectiveNotify(DirectiveNotification::Accept),
+                Fop1Action::DirectiveNotify(Notification::Accept),
                 Fop1Action::SetT1Initial,
-                Fop1Action::DirectiveNotify(DirectiveNotification::PositiveConfirm),
+                Fop1Action::DirectiveNotify(Notification::PositiveConfirm),
             ],
             next_state: Some(Fop1State::Initial),
         },
         E38 => Fop1Cell {
             actions: &[
-                Fop1Action::DirectiveNotify(DirectiveNotification::Accept),
+                Fop1Action::DirectiveNotify(Notification::Accept),
                 Fop1Action::SetTransmissionLimit,
-                Fop1Action::DirectiveNotify(DirectiveNotification::PositiveConfirm),
+                Fop1Action::DirectiveNotify(Notification::PositiveConfirm),
             ],
             next_state: Some(Fop1State::Initial),
         },
         E39 => Fop1Cell {
             actions: &[
-                Fop1Action::DirectiveNotify(DirectiveNotification::Accept),
+                Fop1Action::DirectiveNotify(Notification::Accept),
                 Fop1Action::SetTimeoutType,
-                Fop1Action::DirectiveNotify(DirectiveNotification::PositiveConfirm),
+                Fop1Action::DirectiveNotify(Notification::PositiveConfirm),
             ],
             next_state: Some(Fop1State::Initial),
         },
@@ -1385,7 +1385,7 @@ pub const FOP1_TABLE: [[Fop1Cell; EVENT_COUNT]; STATE_COUNT] = fop1_table!(
         E45 => Fop1Cell {
             actions: &[
                 Fop1Action::SetOutFlagReady(FrameKind::Bd),
-                Fop1Action::TransferNotify(TransferNotification::Accept),
+                Fop1Action::TransferNotify(Notification::Accept),
             ],
             next_state: Some(Fop1State::Initial),
         },

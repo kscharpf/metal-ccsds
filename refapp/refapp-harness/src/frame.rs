@@ -580,7 +580,7 @@ fn decode_uslp_up(scenario: &Scenario, octets: &[u8]) -> Result<DecodedFrame, St
 }
 
 /// The extractor of a downlink VC (the sizes of the ground node: §4.1).
-type Extractor = PacketExtractor<ASSEMBLY, FIELD>;
+type Extractor = PacketExtractor<ASSEMBLY>;
 /// The assembly buffer of an extractor: the Maximum Packet Length (§4.1).
 const ASSEMBLY: usize = 512;
 /// The longest data field an extractor takes (§4.1).

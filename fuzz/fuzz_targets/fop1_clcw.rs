@@ -11,9 +11,10 @@
 
 // req: COP-010, COP-012, COP-041, API-058, GEN-020, VER-022
 
+use ccsds_cop1::fop1_table::FOP1_TABLE;
 use ccsds_cop1::{
-    Directive, FOP1_TABLE, Fop1, Fop1Config, Fop1Input, Fop1Output, Fop1State, Fop1Target,
-    FrameKind, TimeoutType, fop1_max_actions,
+    Directive, Fop1, Fop1Config, Fop1Input, Fop1Output, Fop1State, Fop1Target, FrameKind,
+    TimeoutType, fop1_max_actions,
 };
 use ccsds_core::ErrorKind;
 use ccsds_core::ids::FrameSeqNum;

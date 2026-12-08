@@ -117,6 +117,20 @@ impl<const BITS: u32> MapId<BITS> {
     }
 }
 
+/// Lossless widening from a 10-bit SCID (TM, TC, AOS Issue 5) to a 16-bit SCID (USLP; API-002).
+impl From<SpacecraftId<10>> for SpacecraftId<16> {
+    fn from(id: SpacecraftId<10>) -> Self {
+        Self(id.0)
+    }
+}
+
+/// Lossless widening from a 3-bit VCID (TM) to a 6-bit VCID (TC, AOS, USLP; API-002).
+impl From<VcId<3>> for VcId<6> {
+    fn from(id: VcId<3>) -> Self {
+        Self(id.0)
+    }
+}
+
 /// Application Process Identifier, 0–2047 (133.0 §4.1.3.3.4).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct Apid(u16);
@@ -421,6 +435,21 @@ mod tests {
         assert_eq!(u8::from(VcId::<6>::try_from(5).unwrap()), 5);
         assert_eq!(MapId::<4>::new(3).map(MapId::get), Some(3));
         assert_eq!(u8::from(MapId::<4>::try_from(3).unwrap()), 3);
+    }
+
+    #[test]
+    fn widening_conversions_preserve_value() {
+        // req: API-001, API-002, RS-010
+        for raw in [0_u16, 1, 42, SpacecraftId::<10>::MAX] {
+            let narrow = SpacecraftId::<10>::new(raw).unwrap();
+            let wide: SpacecraftId<16> = narrow.into();
+            assert_eq!(wide.get(), raw);
+        }
+        for raw in 0..=VcId::<3>::MAX {
+            let narrow = VcId::<3>::new(raw).unwrap();
+            let wide: VcId<6> = narrow.into();
+            assert_eq!(wide.get(), raw);
+        }
     }
 
     #[test]

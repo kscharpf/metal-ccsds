@@ -26,7 +26,7 @@ fn engines_are_nameable_through_the_facade() {
         core::any::type_name::<TmChannel>(),
         core::any::type_name::<TcChannel>(),
         core::any::type_name::<PacketGenerator<24, 64>>(),
-        core::any::type_name::<PacketExtractor<24, 64>>(),
+        core::any::type_name::<PacketExtractor<24>>(),
     ];
     assert!(names.iter().all(|name| !name.is_empty()));
 }

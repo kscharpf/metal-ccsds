@@ -24,7 +24,7 @@ use metal_ccsds::core::ids::{MapId, SpacecraftId, VcId};
 use metal_ccsds::core::{Error, ErrorKind, Result};
 use metal_ccsds::link::common::Qos;
 use metal_ccsds::link::mux::{
-    ChannelMux, ChannelMuxConfig, MuxChannel, MuxInput, MuxOfferMeta, MuxVcParams, Scope,
+    ChannelMux, ChannelMuxConfig, ChannelScope, MuxChannel, MuxInput, MuxOfferMeta, MuxVcParams,
     UslpChannel, UslpOffer, UslpVc, VcConfig,
 };
 use metal_ccsds::link::policy::MuxPolicy;
@@ -140,7 +140,7 @@ impl DownProtocol for Uslp {
     fn set_ocf(mux: &mut Mux, ocf: [u8; 4]) -> Result<()> {
         none(mux.step(
             MuxInput::SetOcf {
-                scope: Scope::Mc,
+                scope: ChannelScope::MasterChannel,
                 ocf,
             },
             &mut [],

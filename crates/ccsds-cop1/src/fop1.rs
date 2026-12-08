@@ -85,7 +85,8 @@ use crate::fop1_table::{
     EVENT_COUNT, FOP1_TABLE, Fop1Action, Fop1Cell, Fop1Event, Fop1State, FrameKind, STATE_COUNT,
     SuspendState,
 };
-use crate::notify::{Alert, Directive, DirectiveNotify, TimeoutType, TransferNotify};
+pub use crate::notify::Handle;
+use crate::notify::{Alert, Directive, Notify, TimeoutType};
 use ccsds_core::engine::{Actions, OutRange};
 use ccsds_core::integrity::{StateDigest, StateHasher, StateIntegrity};
 
@@ -101,10 +102,6 @@ pub use protocol::{Fop1Format, TcChannel};
 #[cfg(feature = "uslp")]
 pub use protocol::{UslpChannel, UslpFdu};
 use protocol::{max_fdu_len, tc_map_bit};
-
-/// The handle of a transfer request or a directive, chosen by the caller and returned in its
-/// notifications (232.1 §4.2, §4.4; API-054).
-pub type Handle = u32;
 
 /// The most actions one token of `action` can return with a `Sent_Queue` of `q` frames (COP-006).
 const fn weight(action: Fop1Action, q: usize) -> usize {
@@ -887,9 +884,9 @@ pub enum Fop1Output {
     /// Retransmission (232.1 §5.2.7 a).
     Abort,
     /// A response to a Request to Transfer FDU (232.1 §4.4).
-    Transfer(TransferNotify<Handle>),
+    Transfer(Notify),
     /// A response to a directive (232.1 §4.2).
-    Directive(DirectiveNotify<Handle>),
+    Directive(Notify),
     /// An Alert notification (232.1 §4.3, §5.2.15 e; COP-004).
     Alert(Alert),
     /// The Suspend notification (232.1 §4.3, §5.2.16).
@@ -970,6 +967,7 @@ pub struct Fop1<const Q: usize, const F: usize, const N: usize, P: Fop1Format = 
 /// that a caller that places an engine in its own memory can build the head apart from the store
 /// ([`Fop1::HEAD_OFFSET`]). The capacities `Q`, `F`, and `N` are those of the [`Fop1`] it is for;
 /// the head of one capacity is not the head of another.
+#[doc(hidden)]
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Fop1Head<const Q: usize, const F: usize, const N: usize, P: Fop1Format = TcFormat> {
     target: Fop1Target<P>,
@@ -986,6 +984,7 @@ pub struct Fop1Head<const Q: usize, const F: usize, const N: usize, P: Fop1Forma
 /// ([`Fop1::BUFFERS_OFFSET`]); a Rust caller builds the [`Fop1`] in a `static` through the
 /// `const fn` [`Fop1::new`]. A [`Fop1`] owns its store from [`Fop1::new`] on, and the store
 /// starts zeroed; no function that decides or commits an input takes one (RS-021).
+#[doc(hidden)]
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Fop1Store<const Q: usize, const F: usize> {
     /// The master copies of the `Sent_Queue`, by position in the queue; a position without an
@@ -1506,6 +1505,7 @@ impl<const Q: usize, const F: usize, const N: usize, P: Fop1Format> Fop1<Q, F, N
     /// # Errors
     /// As [`decide`](Self::decide), and `InvalidState` when `input` lacks what the cell of
     /// `event` needs: its directive, its handle, or a Set V(R) directive for E27.
+    #[doc(hidden)]
     pub fn decide_event<'e, 'a>(
         &'e mut self,
         event: Fop1Event,
@@ -1754,10 +1754,7 @@ mod tests {
     };
     use crate::fop1_table::{EVENT_COUNT, FOP1_TABLE, Fop1Action, STATE_COUNT};
     use crate::fop1_table::{Fop1Event, Fop1State, FrameKind, SuspendState};
-    use crate::notify::{
-        Alert, AlertReason, Directive, DirectiveNotification, DirectiveNotify, TimeoutType,
-        TransferNotification, TransferNotify,
-    };
+    use crate::notify::{Alert, AlertReason, Directive, Notification, Notify, TimeoutType};
     use ccsds_core::ids::FrameSeqNum;
     use ccsds_core::time::{Duration, Instant};
     use ccsds_core::{ErrorDetail, ErrorKind, field};
@@ -2766,9 +2763,9 @@ mod tests {
         // req: COP-014, COP-015, API-055
         let f = fresh();
         let reject = |h| {
-            vec![Fop1Output::Directive(DirectiveNotify {
+            vec![Fop1Output::Directive(Notify {
                 handle: h,
-                status: DirectiveNotification::Reject,
+                status: Notification::Reject,
             })]
         };
         for d in [
@@ -2929,9 +2926,9 @@ mod tests {
         );
         assert_eq!(
             go(&s, setvs, 102).1,
-            vec![Fop1Output::Directive(DirectiveNotify {
+            vec![Fop1Output::Directive(Notify {
                 handle: 3,
-                status: DirectiveNotification::Reject
+                status: Notification::Reject
             })]
         );
         // An LLIF Alert in S6, Resume, then a Lockout CLCW: its Alert is returned.
@@ -2945,9 +2942,9 @@ mod tests {
         );
         assert_eq!(
             out.first(),
-            Some(&Fop1Output::Transfer(TransferNotify {
+            Some(&Fop1Output::Transfer(Notify {
                 handle: 2,
-                status: TransferNotification::NegativeConfirm
+                status: Notification::NegativeConfirm
             }))
         );
         let (r, _) = go(&l, directive(4, Directive::ResumeAd), 104);

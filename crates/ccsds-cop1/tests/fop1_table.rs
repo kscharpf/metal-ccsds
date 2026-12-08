@@ -3,10 +3,11 @@
 //! Verifies all 300 cells (S1–S6 × E1–E46/E101–E104) of Table 5-1 against CCSDS 232.1-B-2
 //! and `docs/verification/reviews/cop1-tables.md` §3 (COP-001, COP-003, COP-004, RS-021).
 
-use ccsds_cop1::{
-    AlertReason, BcCommand, DirectiveNotification, FOP1_EVENT_COUNT, FOP1_STATE_COUNT, FOP1_TABLE,
-    Fop1Action, Fop1Cell, Fop1Event, Fop1State, FrameKind, SuspendState, TransferNotification,
+use ccsds_cop1::fop1_table::{
+    BcCommand, EVENT_COUNT as FOP1_EVENT_COUNT, FOP1_TABLE, Fop1Action, Fop1Cell,
+    STATE_COUNT as FOP1_STATE_COUNT,
 };
+use ccsds_cop1::{AlertReason, Fop1Event, Fop1State, FrameKind, Notification, SuspendState};
 
 #[expect(
     clippy::as_conversions,
@@ -453,7 +454,7 @@ fn test_fop1_active_cells() {
     assert_eq!(
         cell(s, Fop1Event::E20),
         Fop1Cell {
-            actions: &[Fop1Action::TransferNotify(TransferNotification::Reject)],
+            actions: &[Fop1Action::TransferNotify(Notification::Reject)],
             next_state: Some(Fop1State::Active),
         }
     );
@@ -463,7 +464,7 @@ fn test_fop1_active_cells() {
         cell(s, Fop1Event::E21),
         Fop1Cell {
             actions: &[
-                Fop1Action::TransferNotify(TransferNotification::Accept),
+                Fop1Action::TransferNotify(Notification::Accept),
                 Fop1Action::TransmitBd
             ],
             next_state: Some(Fop1State::Active),
@@ -474,7 +475,7 @@ fn test_fop1_active_cells() {
     assert_eq!(
         cell(s, Fop1Event::E22),
         Fop1Cell {
-            actions: &[Fop1Action::TransferNotify(TransferNotification::Reject)],
+            actions: &[Fop1Action::TransferNotify(Notification::Reject)],
             next_state: Some(Fop1State::Active),
         }
     );
@@ -483,7 +484,7 @@ fn test_fop1_active_cells() {
     assert_eq!(
         cell(s, Fop1Event::E23),
         Fop1Cell {
-            actions: &[Fop1Action::DirectiveNotify(DirectiveNotification::Reject)],
+            actions: &[Fop1Action::DirectiveNotify(Notification::Reject)],
             next_state: Some(Fop1State::Active),
         }
     );
@@ -492,7 +493,7 @@ fn test_fop1_active_cells() {
     assert_eq!(
         cell(s, Fop1Event::E24),
         Fop1Cell {
-            actions: &[Fop1Action::DirectiveNotify(DirectiveNotification::Reject)],
+            actions: &[Fop1Action::DirectiveNotify(Notification::Reject)],
             next_state: Some(Fop1State::Active),
         }
     );
@@ -501,7 +502,7 @@ fn test_fop1_active_cells() {
     assert_eq!(
         cell(s, Fop1Event::E25),
         Fop1Cell {
-            actions: &[Fop1Action::DirectiveNotify(DirectiveNotification::Reject)],
+            actions: &[Fop1Action::DirectiveNotify(Notification::Reject)],
             next_state: Some(Fop1State::Active),
         }
     );
@@ -510,7 +511,7 @@ fn test_fop1_active_cells() {
     assert_eq!(
         cell(s, Fop1Event::E26),
         Fop1Cell {
-            actions: &[Fop1Action::DirectiveNotify(DirectiveNotification::Reject)],
+            actions: &[Fop1Action::DirectiveNotify(Notification::Reject)],
             next_state: Some(Fop1State::Active),
         }
     );
@@ -519,7 +520,7 @@ fn test_fop1_active_cells() {
     assert_eq!(
         cell(s, Fop1Event::E27),
         Fop1Cell {
-            actions: &[Fop1Action::DirectiveNotify(DirectiveNotification::Reject)],
+            actions: &[Fop1Action::DirectiveNotify(Notification::Reject)],
             next_state: Some(Fop1State::Active),
         }
     );
@@ -528,7 +529,7 @@ fn test_fop1_active_cells() {
     assert_eq!(
         cell(s, Fop1Event::E28),
         Fop1Cell {
-            actions: &[Fop1Action::DirectiveNotify(DirectiveNotification::Reject)],
+            actions: &[Fop1Action::DirectiveNotify(Notification::Reject)],
             next_state: Some(Fop1State::Active),
         }
     );
@@ -538,9 +539,9 @@ fn test_fop1_active_cells() {
         cell(s, Fop1Event::E29),
         Fop1Cell {
             actions: &[
-                Fop1Action::DirectiveNotify(DirectiveNotification::Accept),
+                Fop1Action::DirectiveNotify(Notification::Accept),
                 Fop1Action::Alert(AlertReason::Term),
-                Fop1Action::DirectiveNotify(DirectiveNotification::PositiveConfirm)
+                Fop1Action::DirectiveNotify(Notification::PositiveConfirm)
             ],
             next_state: Some(Fop1State::Initial),
         }
@@ -550,7 +551,7 @@ fn test_fop1_active_cells() {
     assert_eq!(
         cell(s, Fop1Event::E30),
         Fop1Cell {
-            actions: &[Fop1Action::DirectiveNotify(DirectiveNotification::Reject)],
+            actions: &[Fop1Action::DirectiveNotify(Notification::Reject)],
             next_state: Some(Fop1State::Active),
         }
     );
@@ -595,7 +596,7 @@ fn test_fop1_active_cells() {
     assert_eq!(
         cell(s, Fop1Event::E35),
         Fop1Cell {
-            actions: &[Fop1Action::DirectiveNotify(DirectiveNotification::Reject)],
+            actions: &[Fop1Action::DirectiveNotify(Notification::Reject)],
             next_state: Some(Fop1State::Active),
         }
     );
@@ -605,9 +606,9 @@ fn test_fop1_active_cells() {
         cell(s, Fop1Event::E36),
         Fop1Cell {
             actions: &[
-                Fop1Action::DirectiveNotify(DirectiveNotification::Accept),
+                Fop1Action::DirectiveNotify(Notification::Accept),
                 Fop1Action::SetSlidingWindowWidth,
-                Fop1Action::DirectiveNotify(DirectiveNotification::PositiveConfirm)
+                Fop1Action::DirectiveNotify(Notification::PositiveConfirm)
             ],
             next_state: Some(Fop1State::Active),
         }
@@ -618,9 +619,9 @@ fn test_fop1_active_cells() {
         cell(s, Fop1Event::E37),
         Fop1Cell {
             actions: &[
-                Fop1Action::DirectiveNotify(DirectiveNotification::Accept),
+                Fop1Action::DirectiveNotify(Notification::Accept),
                 Fop1Action::SetT1Initial,
-                Fop1Action::DirectiveNotify(DirectiveNotification::PositiveConfirm)
+                Fop1Action::DirectiveNotify(Notification::PositiveConfirm)
             ],
             next_state: Some(Fop1State::Active),
         }
@@ -631,9 +632,9 @@ fn test_fop1_active_cells() {
         cell(s, Fop1Event::E38),
         Fop1Cell {
             actions: &[
-                Fop1Action::DirectiveNotify(DirectiveNotification::Accept),
+                Fop1Action::DirectiveNotify(Notification::Accept),
                 Fop1Action::SetTransmissionLimit,
-                Fop1Action::DirectiveNotify(DirectiveNotification::PositiveConfirm)
+                Fop1Action::DirectiveNotify(Notification::PositiveConfirm)
             ],
             next_state: Some(Fop1State::Active),
         }
@@ -644,9 +645,9 @@ fn test_fop1_active_cells() {
         cell(s, Fop1Event::E39),
         Fop1Cell {
             actions: &[
-                Fop1Action::DirectiveNotify(DirectiveNotification::Accept),
+                Fop1Action::DirectiveNotify(Notification::Accept),
                 Fop1Action::SetTimeoutType,
-                Fop1Action::DirectiveNotify(DirectiveNotification::PositiveConfirm)
+                Fop1Action::DirectiveNotify(Notification::PositiveConfirm)
             ],
             next_state: Some(Fop1State::Active),
         }
@@ -656,7 +657,7 @@ fn test_fop1_active_cells() {
     assert_eq!(
         cell(s, Fop1Event::E40),
         Fop1Cell {
-            actions: &[Fop1Action::DirectiveNotify(DirectiveNotification::Reject)],
+            actions: &[Fop1Action::DirectiveNotify(Notification::Reject)],
             next_state: Some(Fop1State::Active),
         }
     );
@@ -706,7 +707,7 @@ fn test_fop1_active_cells() {
         Fop1Cell {
             actions: &[
                 Fop1Action::SetOutFlagReady(FrameKind::Bd),
-                Fop1Action::TransferNotify(TransferNotification::Accept)
+                Fop1Action::TransferNotify(Notification::Accept)
             ],
             next_state: Some(Fop1State::Active),
         }
@@ -957,7 +958,7 @@ fn test_fop1_retransmit_without_wait_cells() {
     assert_eq!(
         cell(s, Fop1Event::E20),
         Fop1Cell {
-            actions: &[Fop1Action::TransferNotify(TransferNotification::Reject)],
+            actions: &[Fop1Action::TransferNotify(Notification::Reject)],
             next_state: Some(Fop1State::RetransmitWithoutWait),
         }
     );
@@ -967,7 +968,7 @@ fn test_fop1_retransmit_without_wait_cells() {
         cell(s, Fop1Event::E21),
         Fop1Cell {
             actions: &[
-                Fop1Action::TransferNotify(TransferNotification::Accept),
+                Fop1Action::TransferNotify(Notification::Accept),
                 Fop1Action::TransmitBd
             ],
             next_state: Some(Fop1State::RetransmitWithoutWait),
@@ -978,7 +979,7 @@ fn test_fop1_retransmit_without_wait_cells() {
     assert_eq!(
         cell(s, Fop1Event::E22),
         Fop1Cell {
-            actions: &[Fop1Action::TransferNotify(TransferNotification::Reject)],
+            actions: &[Fop1Action::TransferNotify(Notification::Reject)],
             next_state: Some(Fop1State::RetransmitWithoutWait),
         }
     );
@@ -987,7 +988,7 @@ fn test_fop1_retransmit_without_wait_cells() {
     assert_eq!(
         cell(s, Fop1Event::E23),
         Fop1Cell {
-            actions: &[Fop1Action::DirectiveNotify(DirectiveNotification::Reject)],
+            actions: &[Fop1Action::DirectiveNotify(Notification::Reject)],
             next_state: Some(Fop1State::RetransmitWithoutWait),
         }
     );
@@ -996,7 +997,7 @@ fn test_fop1_retransmit_without_wait_cells() {
     assert_eq!(
         cell(s, Fop1Event::E24),
         Fop1Cell {
-            actions: &[Fop1Action::DirectiveNotify(DirectiveNotification::Reject)],
+            actions: &[Fop1Action::DirectiveNotify(Notification::Reject)],
             next_state: Some(Fop1State::RetransmitWithoutWait),
         }
     );
@@ -1005,7 +1006,7 @@ fn test_fop1_retransmit_without_wait_cells() {
     assert_eq!(
         cell(s, Fop1Event::E25),
         Fop1Cell {
-            actions: &[Fop1Action::DirectiveNotify(DirectiveNotification::Reject)],
+            actions: &[Fop1Action::DirectiveNotify(Notification::Reject)],
             next_state: Some(Fop1State::RetransmitWithoutWait),
         }
     );
@@ -1014,7 +1015,7 @@ fn test_fop1_retransmit_without_wait_cells() {
     assert_eq!(
         cell(s, Fop1Event::E26),
         Fop1Cell {
-            actions: &[Fop1Action::DirectiveNotify(DirectiveNotification::Reject)],
+            actions: &[Fop1Action::DirectiveNotify(Notification::Reject)],
             next_state: Some(Fop1State::RetransmitWithoutWait),
         }
     );
@@ -1023,7 +1024,7 @@ fn test_fop1_retransmit_without_wait_cells() {
     assert_eq!(
         cell(s, Fop1Event::E27),
         Fop1Cell {
-            actions: &[Fop1Action::DirectiveNotify(DirectiveNotification::Reject)],
+            actions: &[Fop1Action::DirectiveNotify(Notification::Reject)],
             next_state: Some(Fop1State::RetransmitWithoutWait),
         }
     );
@@ -1032,7 +1033,7 @@ fn test_fop1_retransmit_without_wait_cells() {
     assert_eq!(
         cell(s, Fop1Event::E28),
         Fop1Cell {
-            actions: &[Fop1Action::DirectiveNotify(DirectiveNotification::Reject)],
+            actions: &[Fop1Action::DirectiveNotify(Notification::Reject)],
             next_state: Some(Fop1State::RetransmitWithoutWait),
         }
     );
@@ -1042,9 +1043,9 @@ fn test_fop1_retransmit_without_wait_cells() {
         cell(s, Fop1Event::E29),
         Fop1Cell {
             actions: &[
-                Fop1Action::DirectiveNotify(DirectiveNotification::Accept),
+                Fop1Action::DirectiveNotify(Notification::Accept),
                 Fop1Action::Alert(AlertReason::Term),
-                Fop1Action::DirectiveNotify(DirectiveNotification::PositiveConfirm)
+                Fop1Action::DirectiveNotify(Notification::PositiveConfirm)
             ],
             next_state: Some(Fop1State::Initial),
         }
@@ -1054,7 +1055,7 @@ fn test_fop1_retransmit_without_wait_cells() {
     assert_eq!(
         cell(s, Fop1Event::E30),
         Fop1Cell {
-            actions: &[Fop1Action::DirectiveNotify(DirectiveNotification::Reject)],
+            actions: &[Fop1Action::DirectiveNotify(Notification::Reject)],
             next_state: Some(Fop1State::RetransmitWithoutWait),
         }
     );
@@ -1099,7 +1100,7 @@ fn test_fop1_retransmit_without_wait_cells() {
     assert_eq!(
         cell(s, Fop1Event::E35),
         Fop1Cell {
-            actions: &[Fop1Action::DirectiveNotify(DirectiveNotification::Reject)],
+            actions: &[Fop1Action::DirectiveNotify(Notification::Reject)],
             next_state: Some(Fop1State::RetransmitWithoutWait),
         }
     );
@@ -1109,9 +1110,9 @@ fn test_fop1_retransmit_without_wait_cells() {
         cell(s, Fop1Event::E36),
         Fop1Cell {
             actions: &[
-                Fop1Action::DirectiveNotify(DirectiveNotification::Accept),
+                Fop1Action::DirectiveNotify(Notification::Accept),
                 Fop1Action::SetSlidingWindowWidth,
-                Fop1Action::DirectiveNotify(DirectiveNotification::PositiveConfirm)
+                Fop1Action::DirectiveNotify(Notification::PositiveConfirm)
             ],
             next_state: Some(Fop1State::RetransmitWithoutWait),
         }
@@ -1122,9 +1123,9 @@ fn test_fop1_retransmit_without_wait_cells() {
         cell(s, Fop1Event::E37),
         Fop1Cell {
             actions: &[
-                Fop1Action::DirectiveNotify(DirectiveNotification::Accept),
+                Fop1Action::DirectiveNotify(Notification::Accept),
                 Fop1Action::SetT1Initial,
-                Fop1Action::DirectiveNotify(DirectiveNotification::PositiveConfirm)
+                Fop1Action::DirectiveNotify(Notification::PositiveConfirm)
             ],
             next_state: Some(Fop1State::RetransmitWithoutWait),
         }
@@ -1135,9 +1136,9 @@ fn test_fop1_retransmit_without_wait_cells() {
         cell(s, Fop1Event::E38),
         Fop1Cell {
             actions: &[
-                Fop1Action::DirectiveNotify(DirectiveNotification::Accept),
+                Fop1Action::DirectiveNotify(Notification::Accept),
                 Fop1Action::SetTransmissionLimit,
-                Fop1Action::DirectiveNotify(DirectiveNotification::PositiveConfirm)
+                Fop1Action::DirectiveNotify(Notification::PositiveConfirm)
             ],
             next_state: Some(Fop1State::RetransmitWithoutWait),
         }
@@ -1148,9 +1149,9 @@ fn test_fop1_retransmit_without_wait_cells() {
         cell(s, Fop1Event::E39),
         Fop1Cell {
             actions: &[
-                Fop1Action::DirectiveNotify(DirectiveNotification::Accept),
+                Fop1Action::DirectiveNotify(Notification::Accept),
                 Fop1Action::SetTimeoutType,
-                Fop1Action::DirectiveNotify(DirectiveNotification::PositiveConfirm)
+                Fop1Action::DirectiveNotify(Notification::PositiveConfirm)
             ],
             next_state: Some(Fop1State::RetransmitWithoutWait),
         }
@@ -1160,7 +1161,7 @@ fn test_fop1_retransmit_without_wait_cells() {
     assert_eq!(
         cell(s, Fop1Event::E40),
         Fop1Cell {
-            actions: &[Fop1Action::DirectiveNotify(DirectiveNotification::Reject)],
+            actions: &[Fop1Action::DirectiveNotify(Notification::Reject)],
             next_state: Some(Fop1State::RetransmitWithoutWait),
         }
     );
@@ -1210,7 +1211,7 @@ fn test_fop1_retransmit_without_wait_cells() {
         Fop1Cell {
             actions: &[
                 Fop1Action::SetOutFlagReady(FrameKind::Bd),
-                Fop1Action::TransferNotify(TransferNotification::Accept)
+                Fop1Action::TransferNotify(Notification::Accept)
             ],
             next_state: Some(Fop1State::RetransmitWithoutWait),
         }
@@ -1461,7 +1462,7 @@ fn test_fop1_retransmit_with_wait_cells() {
     assert_eq!(
         cell(s, Fop1Event::E20),
         Fop1Cell {
-            actions: &[Fop1Action::TransferNotify(TransferNotification::Reject)],
+            actions: &[Fop1Action::TransferNotify(Notification::Reject)],
             next_state: Some(Fop1State::RetransmitWithWait),
         }
     );
@@ -1471,7 +1472,7 @@ fn test_fop1_retransmit_with_wait_cells() {
         cell(s, Fop1Event::E21),
         Fop1Cell {
             actions: &[
-                Fop1Action::TransferNotify(TransferNotification::Accept),
+                Fop1Action::TransferNotify(Notification::Accept),
                 Fop1Action::TransmitBd
             ],
             next_state: Some(Fop1State::RetransmitWithWait),
@@ -1482,7 +1483,7 @@ fn test_fop1_retransmit_with_wait_cells() {
     assert_eq!(
         cell(s, Fop1Event::E22),
         Fop1Cell {
-            actions: &[Fop1Action::TransferNotify(TransferNotification::Reject)],
+            actions: &[Fop1Action::TransferNotify(Notification::Reject)],
             next_state: Some(Fop1State::RetransmitWithWait),
         }
     );
@@ -1491,7 +1492,7 @@ fn test_fop1_retransmit_with_wait_cells() {
     assert_eq!(
         cell(s, Fop1Event::E23),
         Fop1Cell {
-            actions: &[Fop1Action::DirectiveNotify(DirectiveNotification::Reject)],
+            actions: &[Fop1Action::DirectiveNotify(Notification::Reject)],
             next_state: Some(Fop1State::RetransmitWithWait),
         }
     );
@@ -1500,7 +1501,7 @@ fn test_fop1_retransmit_with_wait_cells() {
     assert_eq!(
         cell(s, Fop1Event::E24),
         Fop1Cell {
-            actions: &[Fop1Action::DirectiveNotify(DirectiveNotification::Reject)],
+            actions: &[Fop1Action::DirectiveNotify(Notification::Reject)],
             next_state: Some(Fop1State::RetransmitWithWait),
         }
     );
@@ -1509,7 +1510,7 @@ fn test_fop1_retransmit_with_wait_cells() {
     assert_eq!(
         cell(s, Fop1Event::E25),
         Fop1Cell {
-            actions: &[Fop1Action::DirectiveNotify(DirectiveNotification::Reject)],
+            actions: &[Fop1Action::DirectiveNotify(Notification::Reject)],
             next_state: Some(Fop1State::RetransmitWithWait),
         }
     );
@@ -1518,7 +1519,7 @@ fn test_fop1_retransmit_with_wait_cells() {
     assert_eq!(
         cell(s, Fop1Event::E26),
         Fop1Cell {
-            actions: &[Fop1Action::DirectiveNotify(DirectiveNotification::Reject)],
+            actions: &[Fop1Action::DirectiveNotify(Notification::Reject)],
             next_state: Some(Fop1State::RetransmitWithWait),
         }
     );
@@ -1527,7 +1528,7 @@ fn test_fop1_retransmit_with_wait_cells() {
     assert_eq!(
         cell(s, Fop1Event::E27),
         Fop1Cell {
-            actions: &[Fop1Action::DirectiveNotify(DirectiveNotification::Reject)],
+            actions: &[Fop1Action::DirectiveNotify(Notification::Reject)],
             next_state: Some(Fop1State::RetransmitWithWait),
         }
     );
@@ -1536,7 +1537,7 @@ fn test_fop1_retransmit_with_wait_cells() {
     assert_eq!(
         cell(s, Fop1Event::E28),
         Fop1Cell {
-            actions: &[Fop1Action::DirectiveNotify(DirectiveNotification::Reject)],
+            actions: &[Fop1Action::DirectiveNotify(Notification::Reject)],
             next_state: Some(Fop1State::RetransmitWithWait),
         }
     );
@@ -1546,9 +1547,9 @@ fn test_fop1_retransmit_with_wait_cells() {
         cell(s, Fop1Event::E29),
         Fop1Cell {
             actions: &[
-                Fop1Action::DirectiveNotify(DirectiveNotification::Accept),
+                Fop1Action::DirectiveNotify(Notification::Accept),
                 Fop1Action::Alert(AlertReason::Term),
-                Fop1Action::DirectiveNotify(DirectiveNotification::PositiveConfirm)
+                Fop1Action::DirectiveNotify(Notification::PositiveConfirm)
             ],
             next_state: Some(Fop1State::Initial),
         }
@@ -1558,7 +1559,7 @@ fn test_fop1_retransmit_with_wait_cells() {
     assert_eq!(
         cell(s, Fop1Event::E30),
         Fop1Cell {
-            actions: &[Fop1Action::DirectiveNotify(DirectiveNotification::Reject)],
+            actions: &[Fop1Action::DirectiveNotify(Notification::Reject)],
             next_state: Some(Fop1State::RetransmitWithWait),
         }
     );
@@ -1603,7 +1604,7 @@ fn test_fop1_retransmit_with_wait_cells() {
     assert_eq!(
         cell(s, Fop1Event::E35),
         Fop1Cell {
-            actions: &[Fop1Action::DirectiveNotify(DirectiveNotification::Reject)],
+            actions: &[Fop1Action::DirectiveNotify(Notification::Reject)],
             next_state: Some(Fop1State::RetransmitWithWait),
         }
     );
@@ -1613,9 +1614,9 @@ fn test_fop1_retransmit_with_wait_cells() {
         cell(s, Fop1Event::E36),
         Fop1Cell {
             actions: &[
-                Fop1Action::DirectiveNotify(DirectiveNotification::Accept),
+                Fop1Action::DirectiveNotify(Notification::Accept),
                 Fop1Action::SetSlidingWindowWidth,
-                Fop1Action::DirectiveNotify(DirectiveNotification::PositiveConfirm)
+                Fop1Action::DirectiveNotify(Notification::PositiveConfirm)
             ],
             next_state: Some(Fop1State::RetransmitWithWait),
         }
@@ -1626,9 +1627,9 @@ fn test_fop1_retransmit_with_wait_cells() {
         cell(s, Fop1Event::E37),
         Fop1Cell {
             actions: &[
-                Fop1Action::DirectiveNotify(DirectiveNotification::Accept),
+                Fop1Action::DirectiveNotify(Notification::Accept),
                 Fop1Action::SetT1Initial,
-                Fop1Action::DirectiveNotify(DirectiveNotification::PositiveConfirm)
+                Fop1Action::DirectiveNotify(Notification::PositiveConfirm)
             ],
             next_state: Some(Fop1State::RetransmitWithWait),
         }
@@ -1639,9 +1640,9 @@ fn test_fop1_retransmit_with_wait_cells() {
         cell(s, Fop1Event::E38),
         Fop1Cell {
             actions: &[
-                Fop1Action::DirectiveNotify(DirectiveNotification::Accept),
+                Fop1Action::DirectiveNotify(Notification::Accept),
                 Fop1Action::SetTransmissionLimit,
-                Fop1Action::DirectiveNotify(DirectiveNotification::PositiveConfirm)
+                Fop1Action::DirectiveNotify(Notification::PositiveConfirm)
             ],
             next_state: Some(Fop1State::RetransmitWithWait),
         }
@@ -1652,9 +1653,9 @@ fn test_fop1_retransmit_with_wait_cells() {
         cell(s, Fop1Event::E39),
         Fop1Cell {
             actions: &[
-                Fop1Action::DirectiveNotify(DirectiveNotification::Accept),
+                Fop1Action::DirectiveNotify(Notification::Accept),
                 Fop1Action::SetTimeoutType,
-                Fop1Action::DirectiveNotify(DirectiveNotification::PositiveConfirm)
+                Fop1Action::DirectiveNotify(Notification::PositiveConfirm)
             ],
             next_state: Some(Fop1State::RetransmitWithWait),
         }
@@ -1664,7 +1665,7 @@ fn test_fop1_retransmit_with_wait_cells() {
     assert_eq!(
         cell(s, Fop1Event::E40),
         Fop1Cell {
-            actions: &[Fop1Action::DirectiveNotify(DirectiveNotification::Reject)],
+            actions: &[Fop1Action::DirectiveNotify(Notification::Reject)],
             next_state: Some(Fop1State::RetransmitWithWait),
         }
     );
@@ -1711,7 +1712,7 @@ fn test_fop1_retransmit_with_wait_cells() {
         Fop1Cell {
             actions: &[
                 Fop1Action::SetOutFlagReady(FrameKind::Bd),
-                Fop1Action::TransferNotify(TransferNotification::Accept)
+                Fop1Action::TransferNotify(Notification::Accept)
             ],
             next_state: Some(Fop1State::RetransmitWithWait),
         }
@@ -1781,7 +1782,7 @@ fn test_fop1_initializing_without_bc_frame_cells() {
         cell(s, Fop1Event::E1),
         Fop1Cell {
             actions: &[
-                Fop1Action::DirectiveNotify(DirectiveNotification::PositiveConfirm),
+                Fop1Action::DirectiveNotify(Notification::PositiveConfirm),
                 Fop1Action::CancelTimer
             ],
             next_state: Some(Fop1State::Active),
@@ -1948,7 +1949,7 @@ fn test_fop1_initializing_without_bc_frame_cells() {
     assert_eq!(
         cell(s, Fop1Event::E19),
         Fop1Cell {
-            actions: &[Fop1Action::TransferNotify(TransferNotification::Reject)],
+            actions: &[Fop1Action::TransferNotify(Notification::Reject)],
             next_state: Some(Fop1State::InitializingWithoutBcFrame),
         }
     );
@@ -1957,7 +1958,7 @@ fn test_fop1_initializing_without_bc_frame_cells() {
     assert_eq!(
         cell(s, Fop1Event::E20),
         Fop1Cell {
-            actions: &[Fop1Action::TransferNotify(TransferNotification::Reject)],
+            actions: &[Fop1Action::TransferNotify(Notification::Reject)],
             next_state: Some(Fop1State::InitializingWithoutBcFrame),
         }
     );
@@ -1967,7 +1968,7 @@ fn test_fop1_initializing_without_bc_frame_cells() {
         cell(s, Fop1Event::E21),
         Fop1Cell {
             actions: &[
-                Fop1Action::TransferNotify(TransferNotification::Accept),
+                Fop1Action::TransferNotify(Notification::Accept),
                 Fop1Action::TransmitBd
             ],
             next_state: Some(Fop1State::InitializingWithoutBcFrame),
@@ -1978,7 +1979,7 @@ fn test_fop1_initializing_without_bc_frame_cells() {
     assert_eq!(
         cell(s, Fop1Event::E22),
         Fop1Cell {
-            actions: &[Fop1Action::TransferNotify(TransferNotification::Reject)],
+            actions: &[Fop1Action::TransferNotify(Notification::Reject)],
             next_state: Some(Fop1State::InitializingWithoutBcFrame),
         }
     );
@@ -1987,7 +1988,7 @@ fn test_fop1_initializing_without_bc_frame_cells() {
     assert_eq!(
         cell(s, Fop1Event::E23),
         Fop1Cell {
-            actions: &[Fop1Action::DirectiveNotify(DirectiveNotification::Reject)],
+            actions: &[Fop1Action::DirectiveNotify(Notification::Reject)],
             next_state: Some(Fop1State::InitializingWithoutBcFrame),
         }
     );
@@ -1996,7 +1997,7 @@ fn test_fop1_initializing_without_bc_frame_cells() {
     assert_eq!(
         cell(s, Fop1Event::E24),
         Fop1Cell {
-            actions: &[Fop1Action::DirectiveNotify(DirectiveNotification::Reject)],
+            actions: &[Fop1Action::DirectiveNotify(Notification::Reject)],
             next_state: Some(Fop1State::InitializingWithoutBcFrame),
         }
     );
@@ -2005,7 +2006,7 @@ fn test_fop1_initializing_without_bc_frame_cells() {
     assert_eq!(
         cell(s, Fop1Event::E25),
         Fop1Cell {
-            actions: &[Fop1Action::DirectiveNotify(DirectiveNotification::Reject)],
+            actions: &[Fop1Action::DirectiveNotify(Notification::Reject)],
             next_state: Some(Fop1State::InitializingWithoutBcFrame),
         }
     );
@@ -2014,7 +2015,7 @@ fn test_fop1_initializing_without_bc_frame_cells() {
     assert_eq!(
         cell(s, Fop1Event::E26),
         Fop1Cell {
-            actions: &[Fop1Action::DirectiveNotify(DirectiveNotification::Reject)],
+            actions: &[Fop1Action::DirectiveNotify(Notification::Reject)],
             next_state: Some(Fop1State::InitializingWithoutBcFrame),
         }
     );
@@ -2023,7 +2024,7 @@ fn test_fop1_initializing_without_bc_frame_cells() {
     assert_eq!(
         cell(s, Fop1Event::E27),
         Fop1Cell {
-            actions: &[Fop1Action::DirectiveNotify(DirectiveNotification::Reject)],
+            actions: &[Fop1Action::DirectiveNotify(Notification::Reject)],
             next_state: Some(Fop1State::InitializingWithoutBcFrame),
         }
     );
@@ -2032,7 +2033,7 @@ fn test_fop1_initializing_without_bc_frame_cells() {
     assert_eq!(
         cell(s, Fop1Event::E28),
         Fop1Cell {
-            actions: &[Fop1Action::DirectiveNotify(DirectiveNotification::Reject)],
+            actions: &[Fop1Action::DirectiveNotify(Notification::Reject)],
             next_state: Some(Fop1State::InitializingWithoutBcFrame),
         }
     );
@@ -2042,9 +2043,9 @@ fn test_fop1_initializing_without_bc_frame_cells() {
         cell(s, Fop1Event::E29),
         Fop1Cell {
             actions: &[
-                Fop1Action::DirectiveNotify(DirectiveNotification::Accept),
+                Fop1Action::DirectiveNotify(Notification::Accept),
                 Fop1Action::Alert(AlertReason::Term),
-                Fop1Action::DirectiveNotify(DirectiveNotification::PositiveConfirm)
+                Fop1Action::DirectiveNotify(Notification::PositiveConfirm)
             ],
             next_state: Some(Fop1State::Initial),
         }
@@ -2054,7 +2055,7 @@ fn test_fop1_initializing_without_bc_frame_cells() {
     assert_eq!(
         cell(s, Fop1Event::E30),
         Fop1Cell {
-            actions: &[Fop1Action::DirectiveNotify(DirectiveNotification::Reject)],
+            actions: &[Fop1Action::DirectiveNotify(Notification::Reject)],
             next_state: Some(Fop1State::InitializingWithoutBcFrame),
         }
     );
@@ -2099,7 +2100,7 @@ fn test_fop1_initializing_without_bc_frame_cells() {
     assert_eq!(
         cell(s, Fop1Event::E35),
         Fop1Cell {
-            actions: &[Fop1Action::DirectiveNotify(DirectiveNotification::Reject)],
+            actions: &[Fop1Action::DirectiveNotify(Notification::Reject)],
             next_state: Some(Fop1State::InitializingWithoutBcFrame),
         }
     );
@@ -2109,9 +2110,9 @@ fn test_fop1_initializing_without_bc_frame_cells() {
         cell(s, Fop1Event::E36),
         Fop1Cell {
             actions: &[
-                Fop1Action::DirectiveNotify(DirectiveNotification::Accept),
+                Fop1Action::DirectiveNotify(Notification::Accept),
                 Fop1Action::SetSlidingWindowWidth,
-                Fop1Action::DirectiveNotify(DirectiveNotification::PositiveConfirm)
+                Fop1Action::DirectiveNotify(Notification::PositiveConfirm)
             ],
             next_state: Some(Fop1State::InitializingWithoutBcFrame),
         }
@@ -2122,9 +2123,9 @@ fn test_fop1_initializing_without_bc_frame_cells() {
         cell(s, Fop1Event::E37),
         Fop1Cell {
             actions: &[
-                Fop1Action::DirectiveNotify(DirectiveNotification::Accept),
+                Fop1Action::DirectiveNotify(Notification::Accept),
                 Fop1Action::SetT1Initial,
-                Fop1Action::DirectiveNotify(DirectiveNotification::PositiveConfirm)
+                Fop1Action::DirectiveNotify(Notification::PositiveConfirm)
             ],
             next_state: Some(Fop1State::InitializingWithoutBcFrame),
         }
@@ -2135,9 +2136,9 @@ fn test_fop1_initializing_without_bc_frame_cells() {
         cell(s, Fop1Event::E38),
         Fop1Cell {
             actions: &[
-                Fop1Action::DirectiveNotify(DirectiveNotification::Accept),
+                Fop1Action::DirectiveNotify(Notification::Accept),
                 Fop1Action::SetTransmissionLimit,
-                Fop1Action::DirectiveNotify(DirectiveNotification::PositiveConfirm)
+                Fop1Action::DirectiveNotify(Notification::PositiveConfirm)
             ],
             next_state: Some(Fop1State::InitializingWithoutBcFrame),
         }
@@ -2148,9 +2149,9 @@ fn test_fop1_initializing_without_bc_frame_cells() {
         cell(s, Fop1Event::E39),
         Fop1Cell {
             actions: &[
-                Fop1Action::DirectiveNotify(DirectiveNotification::Accept),
+                Fop1Action::DirectiveNotify(Notification::Accept),
                 Fop1Action::SetTimeoutType,
-                Fop1Action::DirectiveNotify(DirectiveNotification::PositiveConfirm)
+                Fop1Action::DirectiveNotify(Notification::PositiveConfirm)
             ],
             next_state: Some(Fop1State::InitializingWithoutBcFrame),
         }
@@ -2160,7 +2161,7 @@ fn test_fop1_initializing_without_bc_frame_cells() {
     assert_eq!(
         cell(s, Fop1Event::E40),
         Fop1Cell {
-            actions: &[Fop1Action::DirectiveNotify(DirectiveNotification::Reject)],
+            actions: &[Fop1Action::DirectiveNotify(Notification::Reject)],
             next_state: Some(Fop1State::InitializingWithoutBcFrame),
         }
     );
@@ -2207,7 +2208,7 @@ fn test_fop1_initializing_without_bc_frame_cells() {
         Fop1Cell {
             actions: &[
                 Fop1Action::SetOutFlagReady(FrameKind::Bd),
-                Fop1Action::TransferNotify(TransferNotification::Accept)
+                Fop1Action::TransferNotify(Notification::Accept)
             ],
             next_state: Some(Fop1State::InitializingWithoutBcFrame),
         }
@@ -2277,7 +2278,7 @@ fn test_fop1_initializing_with_bc_frame_cells() {
         cell(s, Fop1Event::E1),
         Fop1Cell {
             actions: &[
-                Fop1Action::DirectiveNotify(DirectiveNotification::PositiveConfirm),
+                Fop1Action::DirectiveNotify(Notification::PositiveConfirm),
                 Fop1Action::ReleaseBcCopy,
                 Fop1Action::CancelTimer
             ],
@@ -2445,7 +2446,7 @@ fn test_fop1_initializing_with_bc_frame_cells() {
     assert_eq!(
         cell(s, Fop1Event::E19),
         Fop1Cell {
-            actions: &[Fop1Action::TransferNotify(TransferNotification::Reject)],
+            actions: &[Fop1Action::TransferNotify(Notification::Reject)],
             next_state: Some(Fop1State::InitializingWithBcFrame),
         }
     );
@@ -2454,7 +2455,7 @@ fn test_fop1_initializing_with_bc_frame_cells() {
     assert_eq!(
         cell(s, Fop1Event::E20),
         Fop1Cell {
-            actions: &[Fop1Action::TransferNotify(TransferNotification::Reject)],
+            actions: &[Fop1Action::TransferNotify(Notification::Reject)],
             next_state: Some(Fop1State::InitializingWithBcFrame),
         }
     );
@@ -2464,7 +2465,7 @@ fn test_fop1_initializing_with_bc_frame_cells() {
         cell(s, Fop1Event::E21),
         Fop1Cell {
             actions: &[
-                Fop1Action::TransferNotify(TransferNotification::Accept),
+                Fop1Action::TransferNotify(Notification::Accept),
                 Fop1Action::TransmitBd
             ],
             next_state: Some(Fop1State::InitializingWithBcFrame),
@@ -2475,7 +2476,7 @@ fn test_fop1_initializing_with_bc_frame_cells() {
     assert_eq!(
         cell(s, Fop1Event::E22),
         Fop1Cell {
-            actions: &[Fop1Action::TransferNotify(TransferNotification::Reject)],
+            actions: &[Fop1Action::TransferNotify(Notification::Reject)],
             next_state: Some(Fop1State::InitializingWithBcFrame),
         }
     );
@@ -2484,7 +2485,7 @@ fn test_fop1_initializing_with_bc_frame_cells() {
     assert_eq!(
         cell(s, Fop1Event::E23),
         Fop1Cell {
-            actions: &[Fop1Action::DirectiveNotify(DirectiveNotification::Reject)],
+            actions: &[Fop1Action::DirectiveNotify(Notification::Reject)],
             next_state: Some(Fop1State::InitializingWithBcFrame),
         }
     );
@@ -2493,7 +2494,7 @@ fn test_fop1_initializing_with_bc_frame_cells() {
     assert_eq!(
         cell(s, Fop1Event::E24),
         Fop1Cell {
-            actions: &[Fop1Action::DirectiveNotify(DirectiveNotification::Reject)],
+            actions: &[Fop1Action::DirectiveNotify(Notification::Reject)],
             next_state: Some(Fop1State::InitializingWithBcFrame),
         }
     );
@@ -2502,7 +2503,7 @@ fn test_fop1_initializing_with_bc_frame_cells() {
     assert_eq!(
         cell(s, Fop1Event::E25),
         Fop1Cell {
-            actions: &[Fop1Action::DirectiveNotify(DirectiveNotification::Reject)],
+            actions: &[Fop1Action::DirectiveNotify(Notification::Reject)],
             next_state: Some(Fop1State::InitializingWithBcFrame),
         }
     );
@@ -2511,7 +2512,7 @@ fn test_fop1_initializing_with_bc_frame_cells() {
     assert_eq!(
         cell(s, Fop1Event::E26),
         Fop1Cell {
-            actions: &[Fop1Action::DirectiveNotify(DirectiveNotification::Reject)],
+            actions: &[Fop1Action::DirectiveNotify(Notification::Reject)],
             next_state: Some(Fop1State::InitializingWithBcFrame),
         }
     );
@@ -2520,7 +2521,7 @@ fn test_fop1_initializing_with_bc_frame_cells() {
     assert_eq!(
         cell(s, Fop1Event::E27),
         Fop1Cell {
-            actions: &[Fop1Action::DirectiveNotify(DirectiveNotification::Reject)],
+            actions: &[Fop1Action::DirectiveNotify(Notification::Reject)],
             next_state: Some(Fop1State::InitializingWithBcFrame),
         }
     );
@@ -2529,7 +2530,7 @@ fn test_fop1_initializing_with_bc_frame_cells() {
     assert_eq!(
         cell(s, Fop1Event::E28),
         Fop1Cell {
-            actions: &[Fop1Action::DirectiveNotify(DirectiveNotification::Reject)],
+            actions: &[Fop1Action::DirectiveNotify(Notification::Reject)],
             next_state: Some(Fop1State::InitializingWithBcFrame),
         }
     );
@@ -2539,9 +2540,9 @@ fn test_fop1_initializing_with_bc_frame_cells() {
         cell(s, Fop1Event::E29),
         Fop1Cell {
             actions: &[
-                Fop1Action::DirectiveNotify(DirectiveNotification::Accept),
+                Fop1Action::DirectiveNotify(Notification::Accept),
                 Fop1Action::Alert(AlertReason::Term),
-                Fop1Action::DirectiveNotify(DirectiveNotification::PositiveConfirm)
+                Fop1Action::DirectiveNotify(Notification::PositiveConfirm)
             ],
             next_state: Some(Fop1State::Initial),
         }
@@ -2551,7 +2552,7 @@ fn test_fop1_initializing_with_bc_frame_cells() {
     assert_eq!(
         cell(s, Fop1Event::E30),
         Fop1Cell {
-            actions: &[Fop1Action::DirectiveNotify(DirectiveNotification::Reject)],
+            actions: &[Fop1Action::DirectiveNotify(Notification::Reject)],
             next_state: Some(Fop1State::InitializingWithBcFrame),
         }
     );
@@ -2596,7 +2597,7 @@ fn test_fop1_initializing_with_bc_frame_cells() {
     assert_eq!(
         cell(s, Fop1Event::E35),
         Fop1Cell {
-            actions: &[Fop1Action::DirectiveNotify(DirectiveNotification::Reject)],
+            actions: &[Fop1Action::DirectiveNotify(Notification::Reject)],
             next_state: Some(Fop1State::InitializingWithBcFrame),
         }
     );
@@ -2606,9 +2607,9 @@ fn test_fop1_initializing_with_bc_frame_cells() {
         cell(s, Fop1Event::E36),
         Fop1Cell {
             actions: &[
-                Fop1Action::DirectiveNotify(DirectiveNotification::Accept),
+                Fop1Action::DirectiveNotify(Notification::Accept),
                 Fop1Action::SetSlidingWindowWidth,
-                Fop1Action::DirectiveNotify(DirectiveNotification::PositiveConfirm)
+                Fop1Action::DirectiveNotify(Notification::PositiveConfirm)
             ],
             next_state: Some(Fop1State::InitializingWithBcFrame),
         }
@@ -2619,9 +2620,9 @@ fn test_fop1_initializing_with_bc_frame_cells() {
         cell(s, Fop1Event::E37),
         Fop1Cell {
             actions: &[
-                Fop1Action::DirectiveNotify(DirectiveNotification::Accept),
+                Fop1Action::DirectiveNotify(Notification::Accept),
                 Fop1Action::SetT1Initial,
-                Fop1Action::DirectiveNotify(DirectiveNotification::PositiveConfirm)
+                Fop1Action::DirectiveNotify(Notification::PositiveConfirm)
             ],
             next_state: Some(Fop1State::InitializingWithBcFrame),
         }
@@ -2632,9 +2633,9 @@ fn test_fop1_initializing_with_bc_frame_cells() {
         cell(s, Fop1Event::E38),
         Fop1Cell {
             actions: &[
-                Fop1Action::DirectiveNotify(DirectiveNotification::Accept),
+                Fop1Action::DirectiveNotify(Notification::Accept),
                 Fop1Action::SetTransmissionLimit,
-                Fop1Action::DirectiveNotify(DirectiveNotification::PositiveConfirm)
+                Fop1Action::DirectiveNotify(Notification::PositiveConfirm)
             ],
             next_state: Some(Fop1State::InitializingWithBcFrame),
         }
@@ -2645,9 +2646,9 @@ fn test_fop1_initializing_with_bc_frame_cells() {
         cell(s, Fop1Event::E39),
         Fop1Cell {
             actions: &[
-                Fop1Action::DirectiveNotify(DirectiveNotification::Accept),
+                Fop1Action::DirectiveNotify(Notification::Accept),
                 Fop1Action::SetTimeoutType,
-                Fop1Action::DirectiveNotify(DirectiveNotification::PositiveConfirm)
+                Fop1Action::DirectiveNotify(Notification::PositiveConfirm)
             ],
             next_state: Some(Fop1State::InitializingWithBcFrame),
         }
@@ -2657,7 +2658,7 @@ fn test_fop1_initializing_with_bc_frame_cells() {
     assert_eq!(
         cell(s, Fop1Event::E40),
         Fop1Cell {
-            actions: &[Fop1Action::DirectiveNotify(DirectiveNotification::Reject)],
+            actions: &[Fop1Action::DirectiveNotify(Notification::Reject)],
             next_state: Some(Fop1State::InitializingWithBcFrame),
         }
     );
@@ -2707,7 +2708,7 @@ fn test_fop1_initializing_with_bc_frame_cells() {
         Fop1Cell {
             actions: &[
                 Fop1Action::SetOutFlagReady(FrameKind::Bd),
-                Fop1Action::TransferNotify(TransferNotification::Accept)
+                Fop1Action::TransferNotify(Notification::Accept)
             ],
             next_state: Some(Fop1State::InitializingWithBcFrame),
         }
@@ -2938,7 +2939,7 @@ fn test_fop1_initial_cells() {
     assert_eq!(
         cell(s, Fop1Event::E19),
         Fop1Cell {
-            actions: &[Fop1Action::TransferNotify(TransferNotification::Reject)],
+            actions: &[Fop1Action::TransferNotify(Notification::Reject)],
             next_state: Some(Fop1State::Initial),
         }
     );
@@ -2947,7 +2948,7 @@ fn test_fop1_initial_cells() {
     assert_eq!(
         cell(s, Fop1Event::E20),
         Fop1Cell {
-            actions: &[Fop1Action::TransferNotify(TransferNotification::Reject)],
+            actions: &[Fop1Action::TransferNotify(Notification::Reject)],
             next_state: Some(Fop1State::Initial),
         }
     );
@@ -2957,7 +2958,7 @@ fn test_fop1_initial_cells() {
         cell(s, Fop1Event::E21),
         Fop1Cell {
             actions: &[
-                Fop1Action::TransferNotify(TransferNotification::Accept),
+                Fop1Action::TransferNotify(Notification::Accept),
                 Fop1Action::TransmitBd
             ],
             next_state: Some(Fop1State::Initial),
@@ -2968,7 +2969,7 @@ fn test_fop1_initial_cells() {
     assert_eq!(
         cell(s, Fop1Event::E22),
         Fop1Cell {
-            actions: &[Fop1Action::TransferNotify(TransferNotification::Reject)],
+            actions: &[Fop1Action::TransferNotify(Notification::Reject)],
             next_state: Some(Fop1State::Initial),
         }
     );
@@ -2978,9 +2979,9 @@ fn test_fop1_initial_cells() {
         cell(s, Fop1Event::E23),
         Fop1Cell {
             actions: &[
-                Fop1Action::DirectiveNotify(DirectiveNotification::Accept),
+                Fop1Action::DirectiveNotify(Notification::Accept),
                 Fop1Action::Initialize,
-                Fop1Action::DirectiveNotify(DirectiveNotification::PositiveConfirm)
+                Fop1Action::DirectiveNotify(Notification::PositiveConfirm)
             ],
             next_state: Some(Fop1State::Active),
         }
@@ -2991,7 +2992,7 @@ fn test_fop1_initial_cells() {
         cell(s, Fop1Event::E24),
         Fop1Cell {
             actions: &[
-                Fop1Action::DirectiveNotify(DirectiveNotification::Accept),
+                Fop1Action::DirectiveNotify(Notification::Accept),
                 Fop1Action::Initialize,
                 Fop1Action::StartTimer
             ],
@@ -3004,7 +3005,7 @@ fn test_fop1_initial_cells() {
         cell(s, Fop1Event::E25),
         Fop1Cell {
             actions: &[
-                Fop1Action::DirectiveNotify(DirectiveNotification::Accept),
+                Fop1Action::DirectiveNotify(Notification::Accept),
                 Fop1Action::Initialize,
                 Fop1Action::TransmitBc(BcCommand::Unlock)
             ],
@@ -3016,7 +3017,7 @@ fn test_fop1_initial_cells() {
     assert_eq!(
         cell(s, Fop1Event::E26),
         Fop1Cell {
-            actions: &[Fop1Action::DirectiveNotify(DirectiveNotification::Reject)],
+            actions: &[Fop1Action::DirectiveNotify(Notification::Reject)],
             next_state: Some(Fop1State::Initial),
         }
     );
@@ -3026,7 +3027,7 @@ fn test_fop1_initial_cells() {
         cell(s, Fop1Event::E27),
         Fop1Cell {
             actions: &[
-                Fop1Action::DirectiveNotify(DirectiveNotification::Accept),
+                Fop1Action::DirectiveNotify(Notification::Accept),
                 Fop1Action::Initialize,
                 Fop1Action::SetVsFromVr,
                 Fop1Action::TransmitBc(BcCommand::SetVr)
@@ -3039,7 +3040,7 @@ fn test_fop1_initial_cells() {
     assert_eq!(
         cell(s, Fop1Event::E28),
         Fop1Cell {
-            actions: &[Fop1Action::DirectiveNotify(DirectiveNotification::Reject)],
+            actions: &[Fop1Action::DirectiveNotify(Notification::Reject)],
             next_state: Some(Fop1State::Initial),
         }
     );
@@ -3049,8 +3050,8 @@ fn test_fop1_initial_cells() {
         cell(s, Fop1Event::E29),
         Fop1Cell {
             actions: &[
-                Fop1Action::DirectiveNotify(DirectiveNotification::Accept),
-                Fop1Action::DirectiveNotify(DirectiveNotification::PositiveConfirm)
+                Fop1Action::DirectiveNotify(Notification::Accept),
+                Fop1Action::DirectiveNotify(Notification::PositiveConfirm)
             ],
             next_state: Some(Fop1State::Initial),
         }
@@ -3060,7 +3061,7 @@ fn test_fop1_initial_cells() {
     assert_eq!(
         cell(s, Fop1Event::E30),
         Fop1Cell {
-            actions: &[Fop1Action::DirectiveNotify(DirectiveNotification::Reject)],
+            actions: &[Fop1Action::DirectiveNotify(Notification::Reject)],
             next_state: Some(Fop1State::Initial),
         }
     );
@@ -3070,9 +3071,9 @@ fn test_fop1_initial_cells() {
         cell(s, Fop1Event::E31),
         Fop1Cell {
             actions: &[
-                Fop1Action::DirectiveNotify(DirectiveNotification::Accept),
+                Fop1Action::DirectiveNotify(Notification::Accept),
                 Fop1Action::Resume,
-                Fop1Action::DirectiveNotify(DirectiveNotification::PositiveConfirm)
+                Fop1Action::DirectiveNotify(Notification::PositiveConfirm)
             ],
             next_state: Some(Fop1State::Active),
         }
@@ -3083,9 +3084,9 @@ fn test_fop1_initial_cells() {
         cell(s, Fop1Event::E32),
         Fop1Cell {
             actions: &[
-                Fop1Action::DirectiveNotify(DirectiveNotification::Accept),
+                Fop1Action::DirectiveNotify(Notification::Accept),
                 Fop1Action::Resume,
-                Fop1Action::DirectiveNotify(DirectiveNotification::PositiveConfirm)
+                Fop1Action::DirectiveNotify(Notification::PositiveConfirm)
             ],
             next_state: Some(Fop1State::RetransmitWithoutWait),
         }
@@ -3096,9 +3097,9 @@ fn test_fop1_initial_cells() {
         cell(s, Fop1Event::E33),
         Fop1Cell {
             actions: &[
-                Fop1Action::DirectiveNotify(DirectiveNotification::Accept),
+                Fop1Action::DirectiveNotify(Notification::Accept),
                 Fop1Action::Resume,
-                Fop1Action::DirectiveNotify(DirectiveNotification::PositiveConfirm)
+                Fop1Action::DirectiveNotify(Notification::PositiveConfirm)
             ],
             next_state: Some(Fop1State::RetransmitWithWait),
         }
@@ -3109,9 +3110,9 @@ fn test_fop1_initial_cells() {
         cell(s, Fop1Event::E34),
         Fop1Cell {
             actions: &[
-                Fop1Action::DirectiveNotify(DirectiveNotification::Accept),
+                Fop1Action::DirectiveNotify(Notification::Accept),
                 Fop1Action::Resume,
-                Fop1Action::DirectiveNotify(DirectiveNotification::PositiveConfirm)
+                Fop1Action::DirectiveNotify(Notification::PositiveConfirm)
             ],
             next_state: Some(Fop1State::InitializingWithoutBcFrame),
         }
@@ -3131,9 +3132,9 @@ fn test_fop1_initial_cells() {
         cell(s, Fop1Event::E36),
         Fop1Cell {
             actions: &[
-                Fop1Action::DirectiveNotify(DirectiveNotification::Accept),
+                Fop1Action::DirectiveNotify(Notification::Accept),
                 Fop1Action::SetSlidingWindowWidth,
-                Fop1Action::DirectiveNotify(DirectiveNotification::PositiveConfirm)
+                Fop1Action::DirectiveNotify(Notification::PositiveConfirm)
             ],
             next_state: Some(Fop1State::Initial),
         }
@@ -3144,9 +3145,9 @@ fn test_fop1_initial_cells() {
         cell(s, Fop1Event::E37),
         Fop1Cell {
             actions: &[
-                Fop1Action::DirectiveNotify(DirectiveNotification::Accept),
+                Fop1Action::DirectiveNotify(Notification::Accept),
                 Fop1Action::SetT1Initial,
-                Fop1Action::DirectiveNotify(DirectiveNotification::PositiveConfirm)
+                Fop1Action::DirectiveNotify(Notification::PositiveConfirm)
             ],
             next_state: Some(Fop1State::Initial),
         }
@@ -3157,9 +3158,9 @@ fn test_fop1_initial_cells() {
         cell(s, Fop1Event::E38),
         Fop1Cell {
             actions: &[
-                Fop1Action::DirectiveNotify(DirectiveNotification::Accept),
+                Fop1Action::DirectiveNotify(Notification::Accept),
                 Fop1Action::SetTransmissionLimit,
-                Fop1Action::DirectiveNotify(DirectiveNotification::PositiveConfirm)
+                Fop1Action::DirectiveNotify(Notification::PositiveConfirm)
             ],
             next_state: Some(Fop1State::Initial),
         }
@@ -3170,9 +3171,9 @@ fn test_fop1_initial_cells() {
         cell(s, Fop1Event::E39),
         Fop1Cell {
             actions: &[
-                Fop1Action::DirectiveNotify(DirectiveNotification::Accept),
+                Fop1Action::DirectiveNotify(Notification::Accept),
                 Fop1Action::SetTimeoutType,
-                Fop1Action::DirectiveNotify(DirectiveNotification::PositiveConfirm)
+                Fop1Action::DirectiveNotify(Notification::PositiveConfirm)
             ],
             next_state: Some(Fop1State::Initial),
         }
@@ -3182,7 +3183,7 @@ fn test_fop1_initial_cells() {
     assert_eq!(
         cell(s, Fop1Event::E40),
         Fop1Cell {
-            actions: &[Fop1Action::DirectiveNotify(DirectiveNotification::Reject)],
+            actions: &[Fop1Action::DirectiveNotify(Notification::Reject)],
             next_state: Some(Fop1State::Initial),
         }
     );
@@ -3229,7 +3230,7 @@ fn test_fop1_initial_cells() {
         Fop1Cell {
             actions: &[
                 Fop1Action::SetOutFlagReady(FrameKind::Bd),
-                Fop1Action::TransferNotify(TransferNotification::Accept)
+                Fop1Action::TransferNotify(Notification::Accept)
             ],
             next_state: Some(Fop1State::Initial),
         }

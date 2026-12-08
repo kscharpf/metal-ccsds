@@ -13,7 +13,6 @@ use ccsds_cop1::{
 };
 use ccsds_core::ids::FrameSeqNum;
 use ccsds_core::security::{NoSecurity, SecurityLayout};
-use ccsds_core::time::Instant;
 use ccsds_core::{DecodeMode, SecuritySlices};
 use ccsds_tc::{
     Clcw, ClcwStatus, PhysicalChannelConfig, SegmentHeaderUse, TcSpacecraftId, TcVcId, VcConfig,
@@ -168,7 +167,6 @@ fn run_file(name: &str) -> (usize, Vec<String>) {
             let (key, v) = step.input.iter().next().unwrap();
             let empty = Map::new();
             let v = v.as_object().unwrap_or(&empty);
-            let now = Instant::from_micros(step.at_us);
             let mut area = [0_u8; 2048];
             let got: Vec<Value> = if key == "query" {
                 assert_eq!(engine.lockout_flag(), engine.state() == Farm1State::Lockout);
@@ -184,21 +182,17 @@ fn run_file(name: &str) -> (usize, Vec<String>) {
                             .map_err(|r| r.error())
                             .and_then(|checked| checked.into_view().into_plain(NoSecurity))
                             .and_then(|plain| {
-                                engine.step(
-                                    Farm1Input::from_tc(&plain, buffer_available),
-                                    now,
-                                    &mut area,
-                                )
+                                engine
+                                    .step(Farm1Input::from_tc(&plain, buffer_available), &mut area)
                             })
                     }
-                    "invalid_frame" => engine.step(Farm1Input::InvalidFrame, now, &mut area),
-                    "buffer_released" => engine.step(Farm1Input::BufferReleased, now, &mut area),
+                    "invalid_frame" => engine.step(Farm1Input::InvalidFrame, &mut area),
+                    "buffer_released" => engine.step(Farm1Input::BufferReleased, &mut area),
                     "set_physical_flags" => engine.step(
                         Farm1Input::SetPhysicalFlags {
                             no_rf_available: v["no_rf_available"].as_bool().unwrap(),
                             no_bit_lock: v["no_bit_lock"].as_bool().unwrap(),
                         },
-                        now,
                         &mut area,
                     ),
                     other => panic!("unknown input {other}"),

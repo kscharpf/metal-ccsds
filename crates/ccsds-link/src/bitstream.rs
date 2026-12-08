@@ -193,6 +193,7 @@ pub struct BitstreamGenerator<const Q: usize> {
 }
 
 /// Everything of a [`BitstreamGenerator`] but its queue.
+#[doc(hidden)]
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct BitstreamGeneratorHead {
     config: BitstreamGeneratorConfig,
@@ -316,6 +317,7 @@ impl BitstreamGeneratorHead {
 
 /// The bit queue of a [`BitstreamGenerator`]: `Q` octets, valid when all zero, which is the empty
 /// state.
+#[doc(hidden)]
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct BitstreamGeneratorBuffers<const Q: usize> {
     queue: [u8; Q],
@@ -347,6 +349,7 @@ impl<const Q: usize> BitstreamGenerator<Q> {
 
     /// The head of a generator with an empty queue: the part of [`Self::new`] that is built from
     /// the configuration.
+    #[doc(hidden)]
     #[must_use]
     pub const fn new_head(config: BitstreamGeneratorConfig) -> BitstreamGeneratorHead {
         BitstreamGeneratorHead::new(config)

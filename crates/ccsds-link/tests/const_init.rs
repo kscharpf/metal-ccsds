@@ -92,22 +92,23 @@ fn const_bitstream_cltu_extractor_access() {
         ErrorKind::InvalidConfig
     );
 
-    const EX_TM: PacketExtractor<64, 64> = ok!(PacketExtractor::new(ok!(
-        PacketExtractorConfig::new(PacketProtocolConfig::Tm, PVNS, 64)
-    )));
+    const EX_TM: PacketExtractor<64> = ok!(PacketExtractor::new(ok!(PacketExtractorConfig::new(
+        PacketProtocolConfig::Tm,
+        PVNS,
+        64
+    ))));
     assert_eq!(EX_TM.config().max_packet_len(), 64);
 
-    const EX_AOS: PacketExtractor<64, 64> =
-        ok!(PacketExtractor::new(ok!(PacketExtractorConfig::new(
-            PacketProtocolConfig::Aos(AosParams {
-                edition: AosEdition::Issue5,
-            }),
-            PVNS,
-            64
-        ))));
+    const EX_AOS: PacketExtractor<64> = ok!(PacketExtractor::new(ok!(PacketExtractorConfig::new(
+        PacketProtocolConfig::Aos(AosParams {
+            edition: AosEdition::Issue5,
+        }),
+        PVNS,
+        64
+    ))));
     assert_eq!(EX_AOS.config().max_packet_len(), 64);
 
-    const EX_USLP: PacketExtractor<64, 64> = ok!(PacketExtractor::new(ok!(
+    const EX_USLP: PacketExtractor<64> = ok!(PacketExtractor::new(ok!(
         PacketExtractorConfig::new(PacketProtocolConfig::Uslp(USLP_P), PVNS, 64)
     )));
     assert_eq!(EX_USLP.config().max_packet_len(), 64);

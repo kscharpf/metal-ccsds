@@ -12,8 +12,8 @@
 
 use ccsds_cop1::{
     Directive, Farm1, Farm1Config, Farm1Input, Farm1Output, Farm1Window, Fop1, Fop1Config,
-    Fop1Input, Fop1Output, Fop1State, Fop1Target, FrameKind, TimeoutType, TransferNotification,
-    UslpFdu, fop1_max_actions,
+    Fop1Input, Fop1Output, Fop1State, Fop1Target, FrameKind, Notification, TimeoutType, UslpFdu,
+    fop1_max_actions,
 };
 use ccsds_core::ErrorKind;
 use ccsds_core::ids::FrameSeqNum;
@@ -647,7 +647,7 @@ fn feed<'a>(
                         accepted: true,
                     });
                 }
-                Fop1Output::Transfer(n) if n.status == TransferNotification::PositiveConfirm => {
+                Fop1Output::Transfer(n) if n.status == Notification::PositiveConfirm => {
                     confirmed.push(n.handle);
                 }
                 Fop1Output::Alert(a) => panic!("Alert {a:?}"),
@@ -720,11 +720,7 @@ fn fop1_and_farm1_deliver_over_uslp_frames_through_a_loss() {
             )
             .unwrap();
             let (after, actions) = farm
-                .step(
-                    Farm1Input::from_uslp(&checked, true).unwrap(),
-                    NOW,
-                    &mut out,
-                )
+                .step(Farm1Input::from_uslp(&checked, true).unwrap(), &mut out)
                 .unwrap();
             farm = after;
             for a in actions.iter() {

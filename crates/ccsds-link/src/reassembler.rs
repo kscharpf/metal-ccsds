@@ -70,7 +70,7 @@ pub type ReassemblerActions = Actions<ReassemblerOutput, MAP_REASSEMBLER_MAX_ACT
 /// How an FDU relates to its SDU, whichever rule or flags said so (232.0 Table 4-2; 732.1
 /// Table 4-3).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Unit<'a> {
+pub(crate) enum Unit<'a> {
     /// Flags `11`, rule `111`, or a fixed-length SDU that starts and ends in the TFDZ (rules `001`
     /// with a pointer): the user data of one whole SDU, or several whole packets.
     Whole(&'a [u8]),
@@ -479,6 +479,7 @@ pub struct MapReassembler<const M: usize, const S: usize> {
 
 /// Everything of a [`MapReassembler`] but its assembly buffers.
 /// LNK-003; docs/04-engines.md §3.3.
+#[doc(hidden)]
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct MapReassemblerHead<const M: usize> {
     config: MapReassemblerConfig<M>,
@@ -489,6 +490,7 @@ pub struct MapReassemblerHead<const M: usize> {
 /// The assembly buffers of a [`MapReassembler`]: `S` octets for each of `M` MAPs, valid when all
 /// zero, which is the empty state.
 /// LNK-003; docs/04-engines.md §3.3.
+#[doc(hidden)]
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct MapReassemblerBuffers<const M: usize, const S: usize> {
     maps: [[u8; S]; M],
@@ -530,6 +532,7 @@ impl<const M: usize, const S: usize> MapReassembler<M, S> {
     /// # Errors
     /// As [`Self::new`].
     /// LNK-003; docs/04-engines.md §3.3.
+    #[doc(hidden)]
     pub const fn new_head(config: MapReassemblerConfig<M>) -> Result<MapReassemblerHead<M>> {
         if let Err(e) = Self::check_capacity(&config) {
             return Err(e);

@@ -25,8 +25,8 @@ use metal_ccsds::core::crc::write_fecf;
 use metal_ccsds::core::ids::{SpacecraftId, VcId};
 use metal_ccsds::core::{Error, ErrorKind, Result};
 use metal_ccsds::link::mux::{
-    AosChannel, AosVc, ChannelMux, ChannelMuxConfig, MuxChannel, MuxInput, MuxOfferMeta,
-    MuxVcParams, Scope, VcConfig,
+    AosChannel, AosVc, ChannelMux, ChannelMuxConfig, ChannelScope, MuxChannel, MuxInput,
+    MuxOfferMeta, MuxVcParams, VcConfig,
 };
 use metal_ccsds::link::policy::MuxPolicy;
 use metal_ccsds::link::protocol::{AosParams, PacketChannel};
@@ -119,7 +119,7 @@ impl DownProtocol for Aos {
         for id in [aos::VCID_REALTIME, aos::VCID_PAYLOAD, aos::VCID_IDLE] {
             none(mux.step(
                 MuxInput::SetOcf {
-                    scope: Scope::Vc(id),
+                    scope: ChannelScope::VirtualChannel(id),
                     ocf,
                 },
                 &mut [],

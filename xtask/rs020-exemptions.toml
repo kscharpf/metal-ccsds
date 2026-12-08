@@ -129,6 +129,10 @@ item = "ccsds_link::cltu::DataUnit.frames"
 reason = "output: the number of frames of a unit the packer built; no function takes a DataUnit back (LNK-044)"
 
 [[exemption]]
+item = "ccsds_link::common::ChannelScope::VirtualChannel.0"
+reason = "relation: raw VCID (3-bit for TM, 6-bit for TC/AOS/USLP) checked against the mux's validated VC table on input or decoded from a validated PlainFrame on output; width depends on the active protocol variant (LNK-001, LNK-033, LNK-050)"
+
+[[exemption]]
 item = "ccsds_link::extractor::ExtractorOutput::Discarded.octets"
 reason = "output: the octets of the partial packet that Reconfigure discarded; any usize up to the buffer is meaningful, and no function takes it back (LNK-003)"
 
@@ -165,16 +169,8 @@ item = "ccsds_link::mux::Offer.vc"
 reason = "relation: raw VCID (3-bit for TM, 6-bit for AOS/USLP) looked up against the mux's validated VC table; any unconfigured or out-of-range value returns InvalidField (LNK-001, LNK-076)"
 
 [[exemption]]
-item = "ccsds_link::mux::Scope::Vc.0"
-reason = "relation: raw VCID (3-bit for TM, 6-bit for AOS/USLP) looked up against the mux's validated VC table; any unconfigured or out-of-range value returns InvalidField (LNK-001, LNK-033)"
-
-[[exemption]]
 item = "ccsds_link::mux::Transmit.vc"
 reason = "output: raw VCID (3-bit for TM, 6-bit for AOS/USLP) of the transmitted frame, copied from the mux's validated VC table; width depends on the active protocol variant (LNK-001, LNK-030)"
-
-[[exemption]]
-item = "ccsds_link::protocol::Pointer::StartsAt.0"
-reason = "relation: an octet offset inside the packet zone, which the extractor checks against the zone length; the zone length belongs to the codec of the protocol, so a type would be per codec (LNK-060, LNK-064)"
 
 [[exemption]]
 item = "ccsds_link::reassembler::FduIn.map"
@@ -203,10 +199,6 @@ reason = "output: raw MAP ID (6-bit for TC, 4-bit for USLP) copied from the reas
 [[exemption]]
 item = "ccsds_link::reassembler::ReassemblerOutput::StreamData.map"
 reason = "output: raw MAP ID (6-bit for TC, 4-bit for USLP) copied from the reassembler's validated MAP entry; width depends on the active protocol variant (LNK-001, LNK-072)"
-
-[[exemption]]
-item = "ccsds_link::receiver::ChannelScope::VirtualChannel.0"
-reason = "output: raw VCID (3-bit for TM, 6-bit for AOS/TC/USLP) decoded from a validated PlainFrame; width depends on the active protocol variant (LNK-001, LNK-050)"
 
 [[exemption]]
 item = "ccsds_link::receiver::ReceiverOutput::DataField.bit_count"

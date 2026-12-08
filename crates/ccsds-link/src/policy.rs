@@ -59,7 +59,7 @@ impl Weight {
 /// Fixed priority has no state. A reconfiguration of the mux starts the walk afresh
 /// ([`Selector::new`]), because positions refer to the old configuration.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
-pub struct Selector {
+pub(crate) struct Selector {
     last: Option<usize>,
     left: u16,
 }
@@ -68,7 +68,7 @@ impl Selector {
     /// The state at start-up: the first selection takes the first offered VC, with its full
     /// weight.
     #[must_use]
-    pub const fn new() -> Self {
+    pub(crate) const fn new() -> Self {
         Self {
             last: None,
             left: 0,
@@ -88,7 +88,7 @@ impl Selector {
     /// `offered(i)` says whether the VC at position `i` has a field, `priority(i)` and
     /// `weight(i)` are its parameters. A selection updates the state; `None` leaves it as it
     /// was (the caller then sends an OID frame and calls [`forfeit`](Self::forfeit)).
-    pub fn select(
+    pub(crate) fn select(
         &mut self,
         policy: MuxPolicy,
         count: usize,
@@ -140,7 +140,7 @@ impl Selector {
 
     /// Ends the turn of the VC in mid-turn: the frame was an OID frame, so no VC had a field
     /// (LNK-031, OI-74). The next selection starts after the position served last.
-    pub const fn forfeit(&mut self) {
+    pub(crate) const fn forfeit(&mut self) {
         self.left = 0;
     }
 }

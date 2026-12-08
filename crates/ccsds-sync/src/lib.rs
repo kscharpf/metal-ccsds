@@ -50,9 +50,11 @@ pub use rs::{
     InterleaveDepth, RS_CODEWORD_LEN, RsCapability, RsConfig, RsDecoded, rs_decode, rs_encode,
 };
 pub use search::{
-    AsmSearch, AsmSearchBuffers, AsmSearchHead, SearchAction, SearchActions, SearchInput,
-    SearchState, SearchStatus, max_actions, max_out_len,
+    AsmSearch, SearchAction, SearchActions, SearchInput, SearchState, SearchStatus, max_actions,
+    max_out_len,
 };
+#[doc(hidden)]
+pub use search::{AsmSearchBuffers, AsmSearchHead};
 pub use tc_randomizer::{TC_RANDOMIZER_PERIOD, randomize_tc};
 
 /// Copies `src` over the start of `dst`, as far as both reach. The callers pass slices of the

@@ -30,7 +30,7 @@ const M: usize = 100;
 /// The packet zone: the longest of the files is 24 octets.
 const D: usize = 32;
 
-type Engine = PacketExtractor<M, D>;
+type Engine = PacketExtractor<M>;
 
 fn config(c: &Map<String, Value>) -> PacketExtractorConfig {
     PacketExtractorConfig::new(

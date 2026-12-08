@@ -261,6 +261,7 @@ pub struct CltuPacker<const U: usize> {
 }
 
 /// Everything of a [`CltuPacker`] but its unit buffer.
+#[doc(hidden)]
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct CltuPackerHead {
     config: CltuPackerConfig,
@@ -467,6 +468,7 @@ const fn check_capacity(config: &CltuPackerConfig, cap: usize) -> Result<()> {
 
 /// The unit buffer of a [`CltuPacker`]: `U` octets, valid when all zero, which is the empty
 /// state.
+#[doc(hidden)]
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct CltuPackerBuffers<const U: usize> {
     unit: [u8; U],
@@ -506,6 +508,7 @@ impl<const U: usize> CltuPacker<U> {
     ///
     /// # Errors
     /// As [`Self::new`].
+    #[doc(hidden)]
     pub const fn new_head(config: CltuPackerConfig) -> Result<CltuPackerHead> {
         if let Err(e) = check_capacity(&config, U) {
             return Err(e);

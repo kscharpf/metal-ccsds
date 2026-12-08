@@ -19,10 +19,12 @@
     reason = "tests fail loudly by design; the tables are indexed by the discriminant of the state"
 )]
 
+use ccsds_cop1::farm1_table::FARM1_TABLE;
+use ccsds_cop1::fop1_table::FOP1_TABLE;
 use ccsds_cop1::{
-    Directive, FARM1_MAX_ACTIONS, FARM1_TABLE, FOP1_TABLE, Farm1, Farm1Config, Farm1Input,
-    Farm1State, Farm1Window, Fop1, Fop1Config, Fop1Input, Fop1Output, Fop1Target, FrameKind,
-    HeldKind, TimeoutType, fop1_max_actions,
+    Directive, FARM1_MAX_ACTIONS, Farm1, Farm1Config, Farm1Input, Farm1State, Farm1Window, Fop1,
+    Fop1Config, Fop1Input, Fop1Output, Fop1Target, FrameKind, HeldKind, TimeoutType,
+    fop1_max_actions,
 };
 use ccsds_core::ErrorKind;
 use ccsds_core::ids::FrameSeqNum;
@@ -418,7 +420,7 @@ proptest! {
                         .into_view()
                         .into_plain(NoSecurity)
                         .unwrap();
-                    f.step(Farm1Input::from_tc(&plain, *buffer_available), Instant::from_micros(0), &mut area)
+                    f.step(Farm1Input::from_tc(&plain, *buffer_available), &mut area)
                 }
                 FarmOp::Bd(data) => {
                     use ccsds_core::{SecuritySlices, security::NoSecurity};
@@ -428,7 +430,7 @@ proptest! {
                         .into_view()
                         .into_plain(NoSecurity)
                         .unwrap();
-                    f.step(Farm1Input::from_tc(&plain, true), Instant::from_micros(0), &mut area)
+                    f.step(Farm1Input::from_tc(&plain, true), &mut area)
                 }
                 FarmOp::Bc(command) => {
                     use ccsds_core::{SecuritySlices, security::NoSecurity};
@@ -440,13 +442,12 @@ proptest! {
                         .into_view()
                         .into_plain(NoSecurity)
                         .unwrap();
-                    f.step(Farm1Input::from_tc(&plain, true), Instant::from_micros(0), &mut area)
+                    f.step(Farm1Input::from_tc(&plain, true), &mut area)
                 }
-                FarmOp::Invalid => f.step(Farm1Input::InvalidFrame, Instant::from_micros(0), &mut area),
-                FarmOp::Release => f.step(Farm1Input::BufferReleased, Instant::from_micros(0), &mut area),
+                FarmOp::Invalid => f.step(Farm1Input::InvalidFrame, &mut area),
+                FarmOp::Release => f.step(Farm1Input::BufferReleased, &mut area),
                 FarmOp::Physical(a, b) => f.step(
                     Farm1Input::SetPhysicalFlags { no_rf_available: *a, no_bit_lock: *b },
-                    Instant::from_micros(0),
                     &mut area,
                 ),
             };

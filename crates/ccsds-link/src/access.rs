@@ -307,6 +307,7 @@ pub struct AccessGenerator<const Q: usize> {
 }
 
 /// Everything of an [`AccessGenerator`] but its queue.
+#[doc(hidden)]
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct AccessGeneratorHead {
     config: AccessGeneratorConfig,
@@ -493,6 +494,7 @@ const fn check_capacity(config: &AccessGeneratorConfig, cap: usize) -> Result<()
 
 /// The SDU queue of an [`AccessGenerator`]: `Q` octets, valid when all zero, which is the empty
 /// state.
+#[doc(hidden)]
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct AccessGeneratorBuffers<const Q: usize> {
     queue: [u8; Q],
@@ -532,6 +534,7 @@ impl<const Q: usize> AccessGenerator<Q> {
     ///
     /// # Errors
     /// As [`Self::new`].
+    #[doc(hidden)]
     pub const fn new_head(config: AccessGeneratorConfig) -> Result<AccessGeneratorHead> {
         if let Err(e) = check_capacity(&config, Q) {
             return Err(e);

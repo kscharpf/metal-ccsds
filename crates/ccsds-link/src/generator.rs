@@ -333,6 +333,7 @@ pub struct PacketGenerator<const D: usize, const Q: usize> {
 ///
 /// Holding all generation state and non-generic slice methods here compiles packet queueing, idle
 /// completion, and release-deadline logic once instead of once per `<const D: usize, const Q: usize>`.
+#[doc(hidden)]
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PacketGeneratorHead {
     config: PacketGeneratorConfig,
@@ -719,6 +720,7 @@ impl PacketGeneratorHead {
 
 /// The octet buffers of a [`PacketGenerator`]: the data field zone (`D` octets) and the packet
 /// queue (`Q` octets). Plain arrays of octets, valid when all zero, which is the empty state
+#[doc(hidden)]
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PacketGeneratorBuffers<const D: usize, const Q: usize> {
     zone: [u8; D],
@@ -764,6 +766,7 @@ impl<const D: usize, const Q: usize> PacketGenerator<D, Q> {
     ///
     /// # Errors
     /// As [`Self::new`].
+    #[doc(hidden)]
     pub const fn new_head(config: PacketGeneratorConfig) -> Result<PacketGeneratorHead> {
         if let Err(e) = Self::check_capacity(&config) {
             return Err(e);

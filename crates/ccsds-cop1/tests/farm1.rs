@@ -109,16 +109,16 @@ impl From<Farm1Input<'static>> for TestInput {
                 no_rf_available,
                 no_bit_lock,
             },
-            Farm1Input::Frame(f) => match f.frame().kind() {
+            Farm1Input::Frame(f) => match f.kind() {
                 ccsds_tc::FrameType::Ad => Self::Ad {
                     vc_id: f.vc_id(),
-                    n_s: f.frame().sequence_number().map_or(0, FrameSeqNum::get),
+                    n_s: f.sequence_number().map_or(0, FrameSeqNum::get),
                     buffer_available: f.buffer_available(),
                 },
                 ccsds_tc::FrameType::Bd => Self::Bd { vc_id: f.vc_id() },
                 ccsds_tc::FrameType::Bc => Self::Bc {
                     vc_id: f.vc_id(),
-                    command: f.frame().control_command(),
+                    command: f.control_command(),
                 },
             },
         }
@@ -149,7 +149,7 @@ const fn bc(command: Option<ControlCommand>) -> TestInput {
 fn step_in(
     f: &Farm1,
     input: impl Into<TestInput>,
-    now: Instant,
+    _now: Instant,
     out: &mut [u8],
 ) -> Result<(Farm1, Farm1Actions)> {
     let mut build_and_step =
@@ -178,7 +178,7 @@ fn step_in(
                 .into_view()
                 .into_plain(ccsds_core::security::NoSecurity)
                 .unwrap();
-            f.step(Farm1Input::from_tc(&plain, buffer_available), now, out)
+            f.step(Farm1Input::from_tc(&plain, buffer_available), out)
         };
     match input.into() {
         TestInput::Ad {
@@ -192,8 +192,8 @@ fn step_in(
             let payload = octets.as_ref().map_or(&[0xFF][..], |c| c.as_slice());
             build_and_step(vc_id, 0x30, 0, payload, true)
         }
-        TestInput::InvalidFrame => f.step(Farm1Input::InvalidFrame, now, out),
-        TestInput::BufferReleased => f.step(Farm1Input::BufferReleased, now, out),
+        TestInput::InvalidFrame => f.step(Farm1Input::InvalidFrame, out),
+        TestInput::BufferReleased => f.step(Farm1Input::BufferReleased, out),
         TestInput::SetPhysicalFlags {
             no_rf_available,
             no_bit_lock,
@@ -202,7 +202,6 @@ fn step_in(
                 no_rf_available,
                 no_bit_lock,
             },
-            now,
             out,
         ),
     }
@@ -1022,12 +1021,11 @@ fn the_input_of_a_validated_frame_carries_its_type_vcid_and_data() {
         };
         assert_eq!(checked.vc_id(), vc);
         assert_eq!(checked.buffer_available(), buffer_available);
-        let frame = checked.frame();
-        assert_eq!(frame.kind(), frame_type);
-        assert_eq!(frame.sequence_number(), expected_ns);
-        assert_eq!(frame.segment_header(), None);
-        assert_eq!(frame.data(), expected_data);
-        assert_eq!(frame.control_command(), expected_cmd);
+        assert_eq!(checked.kind(), frame_type);
+        assert_eq!(checked.sequence_number(), expected_ns);
+        assert_eq!(checked.segment_header(), None);
+        assert_eq!(checked.data(), expected_data);
+        assert_eq!(checked.control_command(), expected_cmd);
     };
     let fdu = FrameData::Fdu {
         segment_header: None,
@@ -1083,7 +1081,6 @@ fn delivered_bytes<'a>(
 #[test]
 fn tc_segment_header_is_delivered_in_front_of_user_data() {
     // req: COP-031, COP-033, API-061
-    use ccsds_cop1::Farm1Frame;
     use ccsds_core::security::SecurityLayout;
     use ccsds_core::{ErrorDetail, ErrorKind};
     use ccsds_tc::{
@@ -1140,17 +1137,17 @@ fn tc_segment_header_is_delivered_in_front_of_user_data() {
     );
     let plain = check_plain_seg(&wire[..n], &channels);
     let input = Farm1Input::from_tc(&plain, true);
-    assert_eq!(Farm1Frame::from_tc(&plain).segment_header(), Some(ad_hdr));
+    assert!(matches!(input, Farm1Input::Frame(f) if f.segment_header() == Some(ad_hdr)));
 
     // Area of user_data.len() is 1 octet too short; error leaves FARM-1 state unchanged.
     let mut short = [0_u8; 3];
-    let err = farm.step(input, NOW, &mut short).unwrap_err();
+    let err = farm.step(input, &mut short).unwrap_err();
     assert_eq!(err.kind(), ErrorKind::BufferTooSmall);
     assert_eq!(err.detail(), ErrorDetail::Needed(4));
     assert_eq!(farm.v_r(), seq(0));
 
     let mut out = [0_u8; F];
-    let (farm, actions) = farm.step(input, NOW, &mut out).unwrap();
+    let (farm, actions) = farm.step(input, &mut out).unwrap();
     assert_eq!(
         delivered_bytes(&actions, FduKind::Ad, &out),
         &[ad_hdr.octet(), 0xAA, 0xBB, 0xCC]
@@ -1170,12 +1167,12 @@ fn tc_segment_header_is_delivered_in_front_of_user_data() {
         &mut wire,
     );
     let plain = check_plain_seg(&wire[..n], &channels);
-    assert_eq!(
-        Farm1Frame::from_tc(&plain).segment_header(),
-        Some(expedited_hdr)
-    );
+    assert!(matches!(
+        Farm1Input::from_tc(&plain, false),
+        Farm1Input::Frame(f) if f.segment_header() == Some(expedited_hdr)
+    ));
     let (_, actions) = farm
-        .step(Farm1Input::from_tc(&plain, false), NOW, &mut out)
+        .step(Farm1Input::from_tc(&plain, false), &mut out)
         .unwrap();
     assert_eq!(
         delivered_bytes(&actions, FduKind::Bd, &out),
@@ -1188,8 +1185,8 @@ fn tc_segment_header_is_delivered_in_front_of_user_data() {
         FrameData::Control(ControlCommand::Unlock),
         &mut wire,
     );
-    assert_eq!(
-        Farm1Frame::from_tc(&check_plain_seg(&wire[..n], &channels)).segment_header(),
-        None
-    );
+    assert!(matches!(
+        Farm1Input::from_tc(&check_plain_seg(&wire[..n], &channels), true),
+        Farm1Input::Frame(f) if f.segment_header().is_none()
+    ));
 }

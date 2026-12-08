@@ -135,46 +135,32 @@ pub struct Alert {
     pub prior_state: Fop1State,
 }
 
-/// Transfer service notifications for Type-AD and Type-BD requests (CCSDS 232.1-B-2 §4.4, Table
-/// 4-5; COP-001, API-083).
+/// The handle of a transfer request or a directive, chosen by the caller and returned in its
+/// notifications (232.1 §4.2, §4.4; API-054).
+pub type Handle = u32;
+
+/// Transfer and directive service notification status (CCSDS 232.1-B-2 §4.2 Table 4-2, §4.4
+/// Table 4-5; COP-001, API-083).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
-pub enum TransferNotification {
-    /// Transfer request accepted by FOP-1 for processing.
+pub enum Notification {
+    /// Request or directive accepted by FOP-1 for processing.
     Accept,
-    /// Transfer request rejected by FOP-1 (e.g. `Wait_Queue` full or lower layer not ready).
+    /// Request or directive rejected by FOP-1 (e.g. `Wait_Queue` full, invalid directive, or
+    /// invalid state).
     Reject,
-    /// Positive confirmation: data successfully transferred (acknowledged by peer FARM-1).
+    /// Positive confirmation: transfer or directive successfully completed.
     PositiveConfirm,
-    /// Negative confirmation: transfer failed (e.g. queue purged upon termination or alert).
+    /// Negative confirmation: transfer or directive failed (e.g. queue purged upon termination or
+    /// alert).
     NegativeConfirm,
 }
 
-/// A transfer notification event associating a request handle with its status (CCSDS 232.1-B-2
-/// §4.4, Table 4-5; COP-001, API-083).
+/// A transfer or directive notification associating a caller handle with its status (CCSDS
+/// 232.1-B-2 §4.2 Table 4-2, §4.4 Table 4-5; COP-001, API-083).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub struct TransferNotify<H> {
-    pub handle: H,
-    pub status: TransferNotification,
-}
-
-/// Directive service notifications (CCSDS 232.1-B-2 §4.2, Table 4-2; COP-001, API-083).
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
-pub enum DirectiveNotification {
-    /// Directive accepted by FOP-1.
-    Accept,
-    /// Directive rejected by FOP-1 (e.g. invalid directive or invalid state).
-    Reject,
-    /// Positive confirmation: directive successfully completed.
-    PositiveConfirm,
-    NegativeConfirm,
-}
-
-/// A directive notification event associating a directive handle with its status (CCSDS 232.1-B-2
-/// §4.2, Table 4-2; COP-001, API-083).
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub struct DirectiveNotify<H> {
-    pub handle: H,
-    pub status: DirectiveNotification,
+pub struct Notify {
+    pub handle: Handle,
+    pub status: Notification,
 }
 
 #[cfg(test)]

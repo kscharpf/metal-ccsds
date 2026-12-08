@@ -13,9 +13,9 @@
 // req: COP-040, COP-041, COP-010, COP-030, COP-035, GEN-020, VER-022
 
 use ccsds_cop1::{
-    Directive, DirectiveNotification, DirectiveNotify, Farm1, Farm1Config, Farm1Input, Farm1Output,
-    Farm1Window, FduKind, Fop1, Fop1Config, Fop1Input, Fop1Output, Fop1State, Fop1Target,
-    FrameKind, TimeoutType, TransferNotification, fop1_max_actions,
+    Directive, Farm1, Farm1Config, Farm1Input, Farm1Output, Farm1Window, FduKind, Fop1, Fop1Config,
+    Fop1Input, Fop1Output, Fop1State, Fop1Target, FrameKind, Notification, Notify, TimeoutType,
+    fop1_max_actions,
 };
 use ccsds_core::ids::FrameSeqNum;
 use ccsds_core::security::{NoSecurity, SecurityLayout};
@@ -50,7 +50,7 @@ fn ground(
     forward: &mut Vec<(bool, Vec<u8>)>,
     confirmed: &mut Vec<u32>,
     suspended: &mut bool,
-) -> Vec<DirectiveNotify<u32>> {
+) -> Vec<Notify> {
     let mut notified = Vec::new();
     let mut pending = vec![input];
     // bound: each Transmit Response transmits at most one frame, so the chain ends within K + 2
@@ -72,7 +72,7 @@ fn ground(
                         accepted: true,
                     });
                 }
-                Fop1Output::Transfer(n) if n.status == TransferNotification::PositiveConfirm => {
+                Fop1Output::Transfer(n) if n.status == Notification::PositiveConfirm => {
                     confirmed.push(n.handle);
                 }
                 Fop1Output::Directive(d) => notified.push(*d),
@@ -193,9 +193,7 @@ fn run(u: &mut Unstructured<'_>) -> Result<()> {
                     Err(_) => Farm1Input::InvalidFrame,
                 };
                 let mut area = [0_u8; F];
-                let (next_flight, actions) = flight
-                    .step(input, Instant::from_micros(now), &mut area)
-                    .unwrap();
+                let (next_flight, actions) = flight.step(input, &mut area).unwrap();
                 flight = next_flight;
                 for a in actions.iter() {
                     if let Farm1Output::Deliver {
@@ -219,11 +217,7 @@ fn run(u: &mut Unstructured<'_>) -> Result<()> {
                 buffer_free = true;
                 let mut area = [0_u8; F];
                 flight = flight
-                    .step(
-                        Farm1Input::BufferReleased,
-                        Instant::from_micros(now),
-                        &mut area,
-                    )
+                    .step(Farm1Input::BufferReleased, &mut area)
                     .unwrap()
                     .0;
             }
@@ -286,9 +280,9 @@ fn run(u: &mut Unstructured<'_>) -> Result<()> {
                         &mut confirmed,
                         &mut suspended,
                     );
-                    assert!(notified.contains(&DirectiveNotify {
+                    assert!(notified.contains(&Notify {
                         handle,
-                        status: DirectiveNotification::PositiveConfirm,
+                        status: Notification::PositiveConfirm,
                     }));
                     assert_eq!(g.v_s(), flight.v_r());
                     handle += 1;

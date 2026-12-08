@@ -17,7 +17,6 @@ use ccsds_link::extractor::PacketRun;
 use ccsds_link::reassembler::{
     FduIn, MAP_REASSEMBLER_MAX_ACTIONS, MapReassembler, MapReassemblerConfig, ReassemblerChannel,
     ReassemblerInput, ReassemblerMap, ReassemblerOutput, ReassemblyEvent, TcReassemblerParams,
-    Unit,
 };
 use ccsds_link::segmenter::{
     Framing, MAP_SEGMENTER_MAX_ACTIONS, MapEntry, MapSegmenter, MapSegmenterConfig,
@@ -301,7 +300,7 @@ fn tc(t: &mut Tally) {
         seg.step(SegmenterInput::Reconfigure(config), now, &mut out)
             .is_ok_and(|a| a.is_empty()),
     );
-    t.check(seg.config() == &config && Unit::Idle != Unit::Whole(&[]));
+    t.check(seg.config() == &config);
     // A VC without a Segment Header: one implicit MAP 0, the packets and the SDU of the FDU.
     let Some(zero) = MapId::<6>::new(bb(0)) else {
         t.check(false);

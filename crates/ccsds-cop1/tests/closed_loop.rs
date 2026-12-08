@@ -32,8 +32,8 @@
 
 use ccsds_cop1::{
     Alert, Directive, Farm1, Farm1Config, Farm1Input, Farm1Output, Farm1Window, FduKind, Fop1,
-    Fop1Config, Fop1Input, Fop1Output, Fop1State, Fop1Target, FrameKind, SuspendState, TimeoutType,
-    TransferNotification, fop1_max_actions,
+    Fop1Config, Fop1Input, Fop1Output, Fop1State, Fop1Target, FrameKind, Notification,
+    SuspendState, TimeoutType, fop1_max_actions,
 };
 use ccsds_core::DecodeMode;
 use ccsds_core::ids::FrameSeqNum;
@@ -354,9 +354,9 @@ impl World {
                     responses.push(kind);
                 }
                 Fop1Output::Transfer(n) => match n.status {
-                    TransferNotification::PositiveConfirm => self.outcome.confirmed.push(n.handle),
-                    TransferNotification::NegativeConfirm => self.outcome.negative.push(n.handle),
-                    TransferNotification::Accept | TransferNotification::Reject => {}
+                    Notification::PositiveConfirm => self.outcome.confirmed.push(n.handle),
+                    Notification::NegativeConfirm => self.outcome.negative.push(n.handle),
+                    Notification::Accept | Notification::Reject => {}
                 },
                 Fop1Output::Alert(a) => self.outcome.alerts.push(a),
                 Fop1Output::Suspend => {
@@ -371,7 +371,7 @@ impl World {
     fn flight_input(&mut self, input: Farm1Input<'_>) {
         let (next, actions) = self
             .flight
-            .step(input, self.instant(), &mut self.out)
+            .step(input, &mut self.out)
             .unwrap_or_else(|e| panic!("{}: FARM-1 refused {input:?}: {e:?}", self.s.name));
         self.flight = next;
         for action in actions.iter() {

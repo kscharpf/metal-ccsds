@@ -326,7 +326,6 @@ fn handle_state(cfg: &ccsds_farm1_config_t) -> Result<Farm1Handle> {
 fn step_engine(
     state: &Farm1Handle,
     input: &ccsds_farm1_input_t,
-    now: Instant,
     data: &[u8],
     area: &mut crate::abi::UninitBuf<'_>,
 ) -> Result<(Farm1, Farm1Actions)> {
@@ -338,20 +337,19 @@ fn step_engine(
             let plain = checked.into_view().into_plain(NoSecurity)?;
             state
                 .farm
-                .step(Farm1Input::from_tc(&plain, buffer_available), now, area)
+                .step(Farm1Input::from_tc(&plain, buffer_available), area)
         }
         ccsds_farm1_input::CCSDS_FARM1_INPUT_INVALID_FRAME => {
-            state.farm.step(Farm1Input::InvalidFrame, now, area)
+            state.farm.step(Farm1Input::InvalidFrame, area)
         }
         ccsds_farm1_input::CCSDS_FARM1_INPUT_BUFFER_RELEASED => {
-            state.farm.step(Farm1Input::BufferReleased, now, area)
+            state.farm.step(Farm1Input::BufferReleased, area)
         }
         ccsds_farm1_input::CCSDS_FARM1_INPUT_SET_PHYSICAL_FLAGS => state.farm.step(
             Farm1Input::SetPhysicalFlags {
                 no_rf_available: flag(input.no_rf_available)?,
                 no_bit_lock: flag(input.no_bit_lock)?,
             },
-            now,
             area,
         ),
     }
@@ -408,12 +406,12 @@ impl handle::TimedStep for ccsds_farm1_t {
     fn step(
         state: &mut Farm1Handle,
         input: &ccsds_farm1_input_t,
-        now: Instant,
+        _now: Instant,
         data: &[u8],
         area: &mut crate::abi::UninitBuf<'_>,
         actions: Out<'_, ccsds_farm1_actions_t>,
     ) -> Result<()> {
-        let (next, list) = step_engine(state, input, now, data, area)?;
+        let (next, list) = step_engine(state, input, data, area)?;
         state.farm = next;
         let mut result = ccsds_farm1_actions_t::default();
         for (slot, output) in result.items.iter_mut().zip(list.iter()) {

@@ -29,6 +29,6 @@ fn engines_move_between_threads_and_have_no_interior_mutability() {
     plain_engine::<MapSegmenter<4, 128>>();
     plain_engine::<CltuPacker<64>>();
     plain_engine::<FrameReceiver<8>>();
-    plain_engine::<PacketExtractor<100, 24>>();
+    plain_engine::<PacketExtractor<100>>();
     plain_engine::<MapReassembler<4, 64>>();
 }
