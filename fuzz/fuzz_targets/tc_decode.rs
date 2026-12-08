@@ -7,14 +7,13 @@
 
 // req: TC-001, TC-002, TC-003, TC-004, TC-005, TC-006, TC-021, TC-023, API-020, GEN-020, GEN-042, VER-022
 
-use ccsds_core::DecodeMode;
 use ccsds_core::ErrorKind;
 use ccsds_core::crc::crc16;
 use ccsds_core::lookup::MapLookup;
 use ccsds_core::security::{FrameCtx, PreFilledSecurity, SecurityLayout};
 use ccsds_tc::{
     FrameData, MapConfig, PhysicalChannelConfig, Reason, SegmentHeaderUse, TcFrame, TcMapId,
-    TcSpacecraftId, TcVcId, VcConfig, VcTable, begin, check_frame, encode,
+    TcSpacecraftId, TcVcId, VcConfig, VcTable, begin, check_frame_lenient, encode,
 };
 use libfuzzer_sys::arbitrary::{Result, Unstructured};
 use libfuzzer_sys::fuzz_target;
@@ -83,7 +82,7 @@ fn run(u: &mut Unstructured<'_>) -> Result<()> {
             assert_eq!(f.octets(), &bytes[..f.len()]);
             assert_eq!(TcFrame::peek_length(&bytes), Ok(f.len()));
             // The decoder reads a frame of an unknown channel; the checks reject it (RS-023).
-            match check_frame(f.octets(), &table, DecodeMode::Lenient) {
+            match check_frame_lenient(f.octets(), &table) {
                 Ok(v) => assert_eq!(&**v, &**f),
                 Err(r) => assert!(
                     matches!(
@@ -94,14 +93,11 @@ fn run(u: &mut Unstructured<'_>) -> Result<()> {
                 ),
             }
             if f.len() < bytes.len() {
-                assert!(check_frame(&bytes, &table, DecodeMode::Lenient).is_err());
+                assert!(check_frame_lenient(&bytes, &table).is_err());
             }
         }
         Err(e) => {
-            assert!(
-                check_frame(&bytes, &table, DecodeMode::Lenient).is_err(),
-                "{e:?}"
-            );
+            assert!(check_frame_lenient(&bytes, &table).is_err(), "{e:?}");
             if e.kind() == ErrorKind::Incomplete {
                 assert!(bytes.len() < TcFrame::peek_length(&bytes).unwrap_or(usize::MAX));
             }
@@ -112,7 +108,7 @@ fn run(u: &mut Unstructured<'_>) -> Result<()> {
     // means "a configured Spacecraft ID and VC". A MAP ID the channels do not hold passes the
     // checks (TC-022, OI-98) and cannot be written (`UnknownChannel`), so it is left out (#433).
     if let Ok(f) = strict
-        && check_frame(f.octets(), &table, DecodeMode::Lenient).is_ok()
+        && check_frame_lenient(f.octets(), &table).is_ok()
         && f.segment_header().is_none_or(|sh| {
             let fields = f.header().fields();
             table

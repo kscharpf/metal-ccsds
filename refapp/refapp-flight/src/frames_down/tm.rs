@@ -9,8 +9,7 @@ use metal_ccsds::core::crc::write_fecf;
 use metal_ccsds::core::ids::{SpacecraftId, VcId};
 use metal_ccsds::core::{Error, ErrorKind, Result};
 use metal_ccsds::link::mux::{
-    ChannelMux, ChannelMuxConfig, ChannelScope, MuxChannel, MuxInput, MuxOfferMeta, MuxVcParams,
-    TmChannel, TmOffer, TmVc, VcConfig,
+    ChannelMux, ChannelMuxConfig, ChannelScope, MuxOfferMeta, TmChannel, TmOffer, VcConfig,
 };
 use metal_ccsds::link::policy::MuxPolicy;
 use metal_ccsds::link::protocol::PacketChannel;
@@ -20,7 +19,7 @@ use metal_ccsds::tm::{
 };
 use refapp_scenario::generated::{SPACECRAFT_ID, tm};
 
-use super::{DownProtocol, Mux, mux_priority, none};
+use super::{DownProtocol, Mux, mux_priority};
 
 /// Marker for the TM downlink protocol.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -60,10 +59,7 @@ impl DownProtocol for Tm {
             TmChannel::new(physical, scid, VcId::<3>::from_const::<{ tm::VCID_IDLE }>());
         channel.mc_ocf = Some(tm::OCF_INITIAL.to_be_bytes());
         let vc = |id: VcId<3>| {
-            VcConfig::new(MuxVcParams::Tm(TmVc::new(TmVirtualChannelConfig::new(
-                id,
-                DataFieldContent::Packets,
-            ))))
+            VcConfig::from(TmVirtualChannelConfig::new(id, DataFieldContent::Packets))
         };
         let vcs = [
             vc(VcId::<3>::from_const::<{ tm::VCID_REALTIME }>())
@@ -72,8 +68,7 @@ impl DownProtocol for Tm {
                 .with_priority(mux_priority(tm::PRIORITY_PAYLOAD)),
             vc(VcId::<3>::from_const::<{ tm::VCID_IDLE }>()),
         ];
-        let config =
-            ChannelMuxConfig::<3>::new(MuxChannel::Tm(channel), MuxPolicy::FixedPriority, &vcs)?;
+        let config = ChannelMuxConfig::<3>::new(channel.into(), MuxPolicy::FixedPriority, &vcs)?;
         ChannelMux::new(config)
     }
 
@@ -87,13 +82,7 @@ impl DownProtocol for Tm {
 
     /// The one OCF source of the master channel (§4.4.1).
     fn set_ocf(mux: &mut Mux, ocf: [u8; 4]) -> Result<()> {
-        none(mux.step(
-            MuxInput::SetOcf {
-                scope: ChannelScope::MasterChannel,
-                ocf,
-            },
-            &mut [],
-        )?)
+        mux.set_ocf(ChannelScope::MasterChannel, ocf)
     }
 
     /// The FECF, the only field the mux leaves to the caller on TM (LNK-035).

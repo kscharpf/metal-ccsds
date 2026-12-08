@@ -24,8 +24,8 @@ use metal_ccsds::core::ids::{MapId, SpacecraftId, VcId};
 use metal_ccsds::core::{Error, ErrorKind, Result};
 use metal_ccsds::link::common::Qos;
 use metal_ccsds::link::mux::{
-    ChannelMux, ChannelMuxConfig, ChannelScope, MuxChannel, MuxInput, MuxOfferMeta, MuxVcParams,
-    UslpChannel, UslpOffer, UslpVc, VcConfig,
+    ChannelMux, ChannelMuxConfig, ChannelScope, MuxOfferMeta, UslpChannel, UslpOffer, UslpVc,
+    VcConfig,
 };
 use metal_ccsds::link::policy::MuxPolicy;
 use metal_ccsds::link::protocol::{PacketChannel, UslpParams};
@@ -35,7 +35,7 @@ use metal_ccsds::uslp::{
 };
 use refapp_scenario::generated::{SPACECRAFT_ID, tm, uslp_down as down};
 
-use super::{DownProtocol, Mux, mux_priority, none};
+use super::{DownProtocol, Mux, mux_priority};
 
 /// Marker for the USLP downlink protocol.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -76,7 +76,7 @@ fn vc(scid: SpacecraftId<16>, id: u8, rank: u8) -> Result<VcConfig> {
         Qos::Expedited,
         false,
     )?;
-    Ok(VcConfig::new(MuxVcParams::Uslp(params)).with_priority(mux_priority(rank)))
+    Ok(VcConfig::from(params).with_priority(mux_priority(rank)))
 }
 
 impl DownProtocol for Uslp {
@@ -126,8 +126,7 @@ impl DownProtocol for Uslp {
             vc(scid, down::VCID_REALTIME, down::PRIORITY_REALTIME)?,
             vc(scid, down::VCID_PAYLOAD, down::PRIORITY_PAYLOAD)?,
         ];
-        let config =
-            ChannelMuxConfig::<3>::new(MuxChannel::Uslp(channel), MuxPolicy::FixedPriority, &vcs)?;
+        let config = ChannelMuxConfig::<3>::new(channel.into(), MuxPolicy::FixedPriority, &vcs)?;
         ChannelMux::new(config)
     }
 
@@ -138,13 +137,7 @@ impl DownProtocol for Uslp {
 
     /// The one OCF source of the master channel (APP-179).
     fn set_ocf(mux: &mut Mux, ocf: [u8; 4]) -> Result<()> {
-        none(mux.step(
-            MuxInput::SetOcf {
-                scope: ChannelScope::MasterChannel,
-                ocf,
-            },
-            &mut [],
-        )?)
+        mux.set_ocf(ChannelScope::MasterChannel, ocf)
     }
 
     /// The FECF, the only field the mux leaves to the caller (LNK-035).

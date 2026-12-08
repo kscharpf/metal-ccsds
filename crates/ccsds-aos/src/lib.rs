@@ -31,6 +31,7 @@ pub mod writer;
 
 pub use anomaly::AosAnomaly;
 pub use bpdu::{BitstreamPointer, Bpdu, ValidBitCount};
+pub use checked::{check_frame, check_frame_lenient};
 pub use config::{AosEdition, DataFieldContent, PhysicalChannelConfig, VcConfig, VcTable};
 pub use fhec::{CorrectedHeader, CorrectedSymbols};
 pub use format::AosFormat;

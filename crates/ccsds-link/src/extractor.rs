@@ -104,6 +104,49 @@ impl PacketExtractorConfig {
         })
     }
 
+    /// A TM packet extractor configuration (LNK-060…LNK-063).
+    ///
+    /// # Errors
+    /// `InvalidConfig` (`max_packet_len`) for 0.
+    #[cfg(feature = "tm")]
+    pub const fn tm(valid_pvns: ValidPvns, max_packet_len: usize) -> Result<Self> {
+        Self::new(PacketProtocolConfig::Tm, valid_pvns, max_packet_len)
+    }
+
+    /// An AOS packet extractor configuration for `edition` (LNK-060…LNK-063).
+    ///
+    /// # Errors
+    /// `InvalidConfig` (`max_packet_len`) for 0.
+    #[cfg(feature = "aos")]
+    pub const fn aos(
+        edition: ccsds_aos::AosEdition,
+        valid_pvns: ValidPvns,
+        max_packet_len: usize,
+    ) -> Result<Self> {
+        Self::new(
+            PacketProtocolConfig::Aos(crate::protocol::AosParams { edition }),
+            valid_pvns,
+            max_packet_len,
+        )
+    }
+
+    /// A USLP packet extractor configuration for `params` (LNK-060…LNK-063).
+    ///
+    /// # Errors
+    /// `InvalidConfig` (`max_packet_len`) for 0.
+    #[cfg(feature = "uslp")]
+    pub const fn uslp(
+        params: crate::protocol::UslpParams,
+        valid_pvns: ValidPvns,
+        max_packet_len: usize,
+    ) -> Result<Self> {
+        Self::new(
+            PacketProtocolConfig::Uslp(params),
+            valid_pvns,
+            max_packet_len,
+        )
+    }
+
     /// The protocol-specific parameters of this extractor (LNK-001).
     #[must_use]
     pub const fn protocol(&self) -> PacketProtocolConfig {
@@ -189,13 +232,6 @@ pub struct FieldIn<'a> {
     pub header_pointer: Option<u16>,
     /// A frame gap was flagged on this field (LNK-051, LNK-061).
     pub gap: bool,
-}
-
-/// An input of the `PacketExtractor` (docs/04-engines.md §4).
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum ExtractorInput<'a> {
-    /// A data field of the VC (LNK-060).
-    DataField(FieldIn<'a>),
 }
 
 /// An action of the `PacketExtractor` (API-057).
@@ -725,37 +761,33 @@ impl<const M: usize> PacketExtractor<M> {
         &self.head.status
     }
 
-    /// Runs one input (API-057). The extractor has no timer (API-053).
+    /// Extracts packets from one data field of the VC into `out` (LNK-060…LNK-064, API-057).
+    /// The extractor has no timer (API-053).
     ///
     /// An input that fails leaves the engine as it was and writes no action (API-058).
     ///
     /// # Errors
-    /// - `DataField`: the codec errors of the data field: `InvalidField`
-    ///   (`first_header_pointer`) for a TM field without a pointer, `Malformed`
-    ///   (`first_header_pointer` or `fhp_lvo_pointer`) for a pointer outside the zone, and the
-    ///   header errors of AOS and USLP; `BufferTooSmall` if `out` is shorter than
-    ///   `max_packet_len − 1` plus the zone (LNK-075).
-    pub fn step(
+    /// - The codec errors of the data field: `InvalidField` (`first_header_pointer`) for a TM
+    ///   field without a pointer, `Malformed` (`first_header_pointer` or `fhp_lvo_pointer`) for a
+    ///   pointer outside the zone, and the header errors of AOS and USLP;
+    /// - `BufferTooSmall` if `out` is shorter than `max_packet_len − 1` plus the zone (LNK-075).
+    pub fn extract(
         &mut self,
-        input: ExtractorInput<'_>,
+        field: FieldIn<'_>,
         out: &mut (impl ccsds_core::OutputBuffer + ?Sized),
     ) -> Result<ExtractorActions> {
-        match input {
-            ExtractorInput::DataField(input) => {
-                let ParsedField { pointer, zone } = self
-                    .head
-                    .config
-                    .protocol
-                    .parse(input.header_pointer, input.field)?;
-                self.head.data_field(
-                    &mut self.bufs.buf,
-                    pointer,
-                    zone,
-                    input.gap,
-                    out.as_target(),
-                )
-            }
-        }
+        let ParsedField { pointer, zone } = self
+            .head
+            .config
+            .protocol
+            .parse(field.header_pointer, field.field)?;
+        self.head.data_field(
+            &mut self.bufs.buf,
+            pointer,
+            zone,
+            field.gap,
+            out.as_target(),
+        )
     }
 
     /// Replaces the configuration between data units, resetting the assembly buffer and sync state

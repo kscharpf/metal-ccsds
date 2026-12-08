@@ -12,9 +12,7 @@ mod common;
 
 use ccsds_core::time::{Duration, Instant};
 use ccsds_link::common::{IdlePacketKind, IdlePolicy, Qos, ValidPvns};
-use ccsds_link::generator::{
-    GeneratorInput, GeneratorOutput, PacketGenerator, PacketGeneratorConfig,
-};
+use ccsds_link::generator::{DataField, PacketGenerator, PacketGeneratorConfig};
 use ccsds_testkit::{ScenarioFile, VectorFile, hex};
 use common::{num, packet_channel, pvns};
 use serde_json::{Map, Value, json};
@@ -59,29 +57,34 @@ fn config(c: &Map<String, Value>) -> PacketGeneratorConfig {
     config
 }
 
-fn output(o: &GeneratorOutput, area: &[u8]) -> Value {
-    match o {
-        GeneratorOutput::DataField(f) => {
-            let mut v = Map::new();
-            v.insert("vc".to_owned(), json!(f.vc));
-            v.insert(
-                "field_hex".to_owned(),
-                json!(hex::encode(f.field.slice(area).unwrap())),
-            );
-            v.insert("fhp".to_owned(), json!(f.pointer));
-            if let Some(route) = f.route {
-                v.insert("map".to_owned(), json!(route.map.get()));
-                v.insert(
-                    "qos".to_owned(),
-                    json!(match route.qos {
-                        Qos::SequenceControlled => "sequence_controlled",
-                        Qos::Expedited => "expedited",
-                    }),
-                );
-            }
-            json!({ "data_field": v })
-        }
+fn output(f: &DataField, area: &[u8]) -> Value {
+    let mut v = Map::new();
+    v.insert("vc".to_owned(), json!(f.vc));
+    v.insert(
+        "field_hex".to_owned(),
+        json!(hex::encode(f.field.slice(area).unwrap())),
+    );
+    v.insert("fhp".to_owned(), json!(f.pointer));
+    if let Some(route) = f.route {
+        v.insert("map".to_owned(), json!(route.map.get()));
+        v.insert(
+            "qos".to_owned(),
+            json!(match route.qos {
+                Qos::SequenceControlled => "sequence_controlled",
+                Qos::Expedited => "expedited",
+            }),
+        );
     }
+    json!({ "data_field": v })
+}
+
+fn err_value(e: ccsds_core::Error) -> Vec<Value> {
+    let mut v = Map::new();
+    v.insert("error".to_owned(), json!(e.kind().name()));
+    if let Some(f) = e.field() {
+        v.insert("field".to_owned(), json!(f.name()));
+    }
+    vec![Value::Object(v)]
 }
 
 fn run_scenarios<const Q: usize>(scenario: &ccsds_testkit::ResolvedScenario<'_>) -> Vec<String> {
@@ -90,41 +93,29 @@ fn run_scenarios<const Q: usize>(scenario: &ccsds_testkit::ResolvedScenario<'_>)
     for (i, step) in scenario.steps.iter().enumerate() {
         let now = Instant::from_micros(step.at_us);
         let (key, v) = step.input.iter().next().unwrap();
-        let data;
-        let got: Vec<Value> = if key == "reconfigure" {
-            match engine.reconfigure(config(v["config"].as_object().unwrap())) {
+        let got: Vec<Value> = match key.as_str() {
+            "reconfigure" => match engine.reconfigure(config(v["config"].as_object().unwrap())) {
                 Ok(0) => Vec::new(),
                 Ok(octets) => vec![json!({"notify": {"kind": "Discarded", "octets": octets}})],
-                Err(e) => {
-                    let mut v = Map::new();
-                    v.insert("error".to_owned(), json!(e.kind().name()));
-                    if let Some(f) = e.field() {
-                        v.insert("field".to_owned(), json!(f.name()));
-                    }
-                    vec![Value::Object(v)]
+                Err(e) => err_value(e),
+            },
+            "submit_packet" => {
+                let data = hex::decode(v["packet_hex"].as_str().unwrap()).unwrap();
+                match engine.submit_packet(&data, now) {
+                    Ok(()) => Vec::new(),
+                    Err(e) => err_value(e),
                 }
             }
-        } else {
-            let input = match key.as_str() {
-                "submit_packet" => {
-                    data = hex::decode(v["packet_hex"].as_str().unwrap()).unwrap();
-                    GeneratorInput::SubmitPacket(&data)
-                }
-                "release" => GeneratorInput::Release,
-                "timeout" => GeneratorInput::Timeout,
-                other => panic!("unknown input {other}"),
-            };
-            match engine.step(input, now, area.as_mut_slice()) {
-                Ok(actions) => actions.iter().map(|o| output(o, &area)).collect(),
-                Err(e) => {
-                    let mut v = Map::new();
-                    v.insert("error".to_owned(), json!(e.kind().name()));
-                    if let Some(f) = e.field() {
-                        v.insert("field".to_owned(), json!(f.name()));
-                    }
-                    vec![Value::Object(v)]
-                }
+            "release" => match engine.release(now, area.as_mut_slice()) {
+                Ok(Some(f)) => vec![output(&f, &area)],
+                Ok(None) => Vec::new(),
+                Err(e) => err_value(e),
+            },
+            "timeout" => {
+                engine.timeout(now);
+                Vec::new()
             }
+            other => panic!("unknown input {other}"),
         };
         let want: Vec<Value> = step.expect.iter().cloned().map(Value::Object).collect();
         let mut problems = Vec::new();

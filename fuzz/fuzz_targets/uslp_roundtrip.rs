@@ -8,7 +8,6 @@
 
 // req: USLP-003, USLP-004, USLP-005, USLP-006, USLP-009, USLP-010, USLP-014, API-020, API-021, API-022, GEN-042, VER-022
 
-use ccsds_core::DecodeMode;
 use ccsds_core::ocf::Ocf;
 use ccsds_core::oid::OidGenerator;
 use ccsds_core::security::{FrameCtx, PreFilledSecurity, SecurityLayout};
@@ -56,7 +55,7 @@ fn check_frame(
             assert_eq!((view.tfdf_header(), view.tfdz()), (tfdf, zone));
             assert_eq!((view.insert_zone(), view.ocf()), (content.insert_zone, ocf));
             assert_eq!(hdr.frame_len(), frame_len_out);
-            assert!(ccsds_uslp::check_frame(frame, table, DecodeMode::Strict).is_ok());
+            assert!(ccsds_uslp::check_frame(frame, table).is_ok());
             let mut two = vec![!fill; frame_len_out];
             let mut writer = begin(two.as_mut_slice(), table, fields, content, zone.len()).unwrap();
             writer.data_mut().copy_from_slice(zone);

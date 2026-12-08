@@ -144,12 +144,8 @@ fn frame_group(t: &mut Tally) {
     }
     t.check(TcFrame::peek_length(bb(frame)) == Ok(10));
     t.check(TcFrame::peek_header(bb(frame)).is_ok_and(|h| h.fields() == ad && h.frame_len() == 10));
-    t.check(check_frame(bb(frame), &table, DecodeMode::Strict).is_ok_and(|f| f.len() == 10));
-    match check_frame(
-        bb(frame.get(..9).unwrap_or_default()),
-        &table,
-        DecodeMode::Strict,
-    ) {
+    t.check(check_frame(bb(frame), &table).is_ok_and(|f| f.len() == 10));
+    match check_frame(bb(frame.get(..9).unwrap_or_default()), &table) {
         Ok(_) => t.check(false),
         Err(r) => {
             t.check(r.reason() == Reason::LengthMismatch && r.reason().code() == 8);
@@ -477,11 +473,16 @@ fn encode_case(case: &Case, o: &mut Out, scratch: &mut Scratch) -> Run {
 
 fn validate_case(case: &Case, o: &mut Out) -> Run {
     let channels = table(case)?;
-    let validated = check_frame(bb(case.input), &channels, mode(case));
+    let validated = match mode(case) {
+        DecodeMode::Strict => check_frame(bb(case.input), &channels).map(|f| f.len()),
+        DecodeMode::Lenient => {
+            ccsds_tc::check_frame_lenient(bb(case.input), &channels).map(|f| f.len())
+        }
+    };
     match validated {
-        Ok(f) => {
+        Ok(len) => {
             o.flag("accepted", true);
-            o.num("frame_len", wide(f.len()));
+            o.num("frame_len", wide(len));
         }
         Err(r) => {
             o.flag("accepted", false);

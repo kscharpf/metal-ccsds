@@ -20,11 +20,9 @@ use ccsds_core::ids::{MapId, VcId};
 use ccsds_core::time::{Duration, Instant};
 use ccsds_link::common::{IdlePacketKind, IdlePolicy, Qos, ValidPvns};
 use ccsds_link::extractor::{
-    ExtractorInput, ExtractorOutput, FieldIn, PacketExtractor, PacketExtractorConfig, PacketRun,
+    ExtractorOutput, FieldIn, PacketExtractor, PacketExtractorConfig, PacketRun,
 };
-use ccsds_link::generator::{
-    GeneratorInput, GeneratorOutput, PacketGenerator, PacketGeneratorConfig,
-};
+use ccsds_link::generator::{PacketGenerator, PacketGeneratorConfig};
 use ccsds_link::protocol::{AosParams, PacketChannel, PacketProtocolConfig, UslpParams};
 use ccsds_testkit::strategies;
 use ccsds_testkit::strategies::proptest::prelude::*;
@@ -134,12 +132,12 @@ fn extract<const EM: usize>(
     trip: &mut Trip,
 ) {
     let mut area = vec![0u8; EM + field.len()];
-    let input = ExtractorInput::DataField(FieldIn {
+    let field_in = FieldIn {
         field,
         header_pointer: pointer,
         gap: false,
-    });
-    match extractor.step(input, area.as_mut_slice()) {
+    };
+    match extractor.extract(field_in, area.as_mut_slice()) {
         Ok(actions) => {
             for a in actions.iter() {
                 #[expect(
@@ -169,20 +167,13 @@ fn flush(
     let mut area = vec![0u8; D];
     *now += 100;
     let at = Instant::from_micros(*now);
-    let _timeout = generator
-        .step(GeneratorInput::Timeout, at, area.as_mut_slice())
-        .unwrap();
-    let actions = generator
-        .step(GeneratorInput::Release, at, area.as_mut_slice())
-        .unwrap();
-    let mut any = false;
-    for a in actions.iter() {
-        let GeneratorOutput::DataField(f) = a;
-        any = true;
-        let field = f.field.slice(&area).unwrap().to_vec();
-        extract(extractor, &field, Some(f.pointer), trip);
-    }
-    any
+    generator.timeout(at);
+    let Some(f) = generator.release(at, area.as_mut_slice()).unwrap() else {
+        return false;
+    };
+    let field = f.field.slice(&area).unwrap().to_vec();
+    extract(extractor, &field, Some(f.pointer), trip);
+    true
 }
 
 /// Runs `ops` through a generator of `field_len` octets and an extractor, then flushes.
@@ -210,19 +201,14 @@ fn round_trip(
         problems: Vec::new(),
     };
     let mut now = 0u64;
-    let mut area = vec![0u8; D];
     for op in ops {
         match op {
             Op::Submit(packet) => {
                 // WouldBlock: release until the packet fits (a framework would wait).
                 loop {
                     let at = Instant::from_micros(now);
-                    match generator.step(
-                        GeneratorInput::SubmitPacket(packet),
-                        at,
-                        area.as_mut_slice(),
-                    ) {
-                        Ok(_) => {
+                    match generator.submit_packet(packet, at) {
+                        Ok(()) => {
                             trip.sent.push(packet.clone());
                             break;
                         }
@@ -364,12 +350,12 @@ proptest! {
         let mut extractor = PacketExtractor::<M>::new(config).unwrap();
         let mut area = vec![0u8; M + 24];
         for (field, pointer, gap) in &fields {
-            let input = ExtractorInput::DataField(FieldIn {
+            let input = FieldIn {
                 field,
                 header_pointer: Some(*pointer),
                 gap: *gap,
-            });
-            match extractor.step(input, area.as_mut_slice()) {
+            };
+            match extractor.extract(input, area.as_mut_slice()) {
                 Ok(_) => {}
                 Err(e) => prop_assert_ne!(e.kind(), ccsds_core::ErrorKind::InternalError),
             }

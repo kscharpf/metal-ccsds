@@ -48,6 +48,23 @@ impl<F> Plain<F> {
         &self.frame
     }
 
+    /// Marks a frame from a channel without SDLS as `Plain` without importing [`SecuritySlices`]
+    /// or [`NoSecurity`] (355.0 §2.3; RS-023, API-017, API-070, API-074).
+    ///
+    /// Equivalent to `frame.into_plain(NoSecurity)`: checks that `security_header()` and
+    /// `security_trailer()` are empty and performs **no cryptographic verification**. Use only on
+    /// links without SDLS.
+    ///
+    /// # Errors
+    /// `InvalidField` (`security_header_len` or `security_trailer_len`) if the frame has a Security
+    /// Header or Trailer.
+    pub fn unsecured(frame: F) -> Result<Self>
+    where
+        F: SecuritySlices,
+    {
+        frame.into_plain(NoSecurity)
+    }
+
     /// Verifies an SDLS-protected frame in place with `hook`, then decodes the verified buffer
     /// into a `Plain<F>` proof (355.0 §2.3, §4.2.4; API-074, RS-023).
     ///
@@ -232,6 +249,45 @@ impl<F> Deref for Plain<F> {
     }
 }
 
+impl<F> Plain<Checked<F>> {
+    /// The inner frame, without either the [`Plain`] or [`Checked`] proof.
+    #[must_use]
+    pub fn into_unwrapped(self) -> F {
+        self.frame.into_frame()
+    }
+}
+
+impl<F: SecuritySlices> Checked<F> {
+    /// Drops the [`Checked`] proof and marks the inner frame as [`Plain`] for a channel without
+    /// SDLS, without importing [`SecuritySlices`] or [`NoSecurity`] (355.0 §2.3; RS-023, API-017,
+    /// API-070, API-074).
+    ///
+    /// Equivalent to `self.into_frame().into_plain(NoSecurity)`: performs **no cryptographic
+    /// verification** and checks only that the Security Header and Trailer are empty. Use only on
+    /// links without SDLS.
+    ///
+    /// # Errors
+    /// `InvalidField` (`security_header_len` or `security_trailer_len`) if the frame has a Security
+    /// Header or Trailer.
+    pub fn into_unsecured(self) -> Result<Plain<F>> {
+        self.into_frame().into_plain(NoSecurity)
+    }
+
+    /// Keeps the [`Checked`] proof and marks it as [`Plain`] for a channel without SDLS, without
+    /// importing [`SecuritySlices`] or [`NoSecurity`] (355.0 §2.3; RS-023, API-016, API-017,
+    /// API-070, API-074).
+    ///
+    /// Equivalent to `self.into_plain(NoSecurity)`: performs **no cryptographic verification** and
+    /// checks only that the Security Header and Trailer are empty. Use only on links without SDLS.
+    ///
+    /// # Errors
+    /// `InvalidField` (`security_header_len` or `security_trailer_len`) if the frame has a Security
+    /// Header or Trailer.
+    pub fn into_plain_unsecured(self) -> Result<Plain<Self>> {
+        self.into_plain(NoSecurity)
+    }
+}
+
 /// A frame that is both checked and plain gives up its channel check where only the SDLS proof
 /// matters, such as a receiving engine's frame input (RS-023, API-016, API-017).
 ///
@@ -413,6 +469,8 @@ mod tests {
         assert_eq!(plain.data_field(), &[1, 2]);
         assert_eq!(plain.as_frame(), &Demo::new(&[1, 2], &[], &[1, 2], &[]));
         assert_eq!(plain.into_frame(), Demo::new(&[1, 2], &[], &[1, 2], &[]));
+        let direct = Plain::unsecured(Demo::new(&[1, 2], &[], &[1, 2], &[])).unwrap();
+        assert_eq!(direct.into_frame(), Demo::new(&[1, 2], &[], &[1, 2], &[]));
     }
 
     #[test]
@@ -423,7 +481,25 @@ mod tests {
         assert_eq!(checked.data_field(), &[9, 8]);
         let plain: Plain<Checked<Demo<'_>>> = checked.into_plain(NoSecurity).unwrap();
         assert_eq!(
-            plain.into_frame().into_frame(),
+            plain.into_unwrapped(),
+            Demo::new(&[9, 8], &[], &[9, 8], &[])
+        );
+        let plain2: Plain<Checked<Demo<'_>>> = Demo::new(&[9, 8], &[], &[9, 8], &[])
+            .check(&())
+            .unwrap()
+            .into_plain_unsecured()
+            .unwrap();
+        assert_eq!(
+            plain2.into_unwrapped(),
+            Demo::new(&[9, 8], &[], &[9, 8], &[])
+        );
+        let plain_only: Plain<Demo<'_>> = Demo::new(&[9, 8], &[], &[9, 8], &[])
+            .check(&())
+            .unwrap()
+            .into_unsecured()
+            .unwrap();
+        assert_eq!(
+            plain_only.into_frame(),
             Demo::new(&[9, 8], &[], &[9, 8], &[])
         );
     }

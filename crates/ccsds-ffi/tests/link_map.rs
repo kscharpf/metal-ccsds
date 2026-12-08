@@ -148,10 +148,7 @@ fn sg_submit(h: *mut ccsds_map_segmenter_t, kind: u32, map: u8, data: &[u8]) -> 
 #[test]
 fn capacities_are_published_and_match_the_engines() {
     // req: CABI-030, CABI-031, LNK-074
-    assert_eq!(
-        CCSDS_MAP_SEGMENTER_MAX_ACTIONS,
-        metal_ccsds::link::segmenter::MAP_SEGMENTER_MAX_ACTIONS
-    );
+    assert_eq!(CCSDS_MAP_SEGMENTER_MAX_ACTIONS, 1);
     assert_eq!(
         CCSDS_MAP_REASSEMBLER_MAX_ACTIONS,
         metal_ccsds::link::reassembler::MAP_REASSEMBLER_MAX_ACTIONS

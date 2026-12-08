@@ -13,8 +13,8 @@ use ccsds_core::time::{Duration, Instant};
 use ccsds_link::common::Qos;
 use ccsds_link::protocol::LinkProtocol;
 use ccsds_link::segmenter::{
-    Framing, MapEntry, MapSegmenter, MapSegmenterConfig, SegmenterChannel, SegmenterInput,
-    SegmenterOutput, SegmenterService, TcSegmenterParams, UslpSegmenterParams,
+    Framing, MapEntry, MapSegmenter, MapSegmenterConfig, SegmentedFdu, SegmenterChannel,
+    SegmenterService, TcSegmenterParams, UslpSegmenterParams,
 };
 use ccsds_testkit::{ScenarioFile, VectorFile, hex};
 use ccsds_uslp::{Upid, VcfCountLen};
@@ -159,29 +159,34 @@ fn describe(proto: LinkProtocol, framing: Framing, header: u8, v: &mut Map<Strin
     }
 }
 
-fn output(proto: LinkProtocol, o: &SegmenterOutput, area: &[u8], header: bool) -> Value {
-    match o {
-        SegmenterOutput::Fdu(f) => {
-            let octets = f.fdu.slice(area).unwrap();
-            let mut v = Map::new();
-            v.insert("handle".to_owned(), json!(f.handle));
-            v.insert(
-                "qos".to_owned(),
-                json!(match f.qos {
-                    Qos::SequenceControlled => "sequence_controlled",
-                    Qos::Expedited => "expedited",
-                }),
-            );
-            v.insert("fdu_hex".to_owned(), json!(hex::encode(octets)));
-            if let Some(map) = f.map {
-                v.insert("map".to_owned(), json!(map));
-            }
-            if header {
-                describe(proto, f.framing, octets[0], &mut v);
-            }
-            json!({ "fdu": v })
-        }
+fn output(proto: LinkProtocol, f: &SegmentedFdu, area: &[u8], header: bool) -> Value {
+    let octets = f.fdu.slice(area).unwrap();
+    let mut v = Map::new();
+    v.insert("handle".to_owned(), json!(f.handle));
+    v.insert(
+        "qos".to_owned(),
+        json!(match f.qos {
+            Qos::SequenceControlled => "sequence_controlled",
+            Qos::Expedited => "expedited",
+        }),
+    );
+    v.insert("fdu_hex".to_owned(), json!(hex::encode(octets)));
+    if let Some(map) = f.map {
+        v.insert("map".to_owned(), json!(map));
     }
+    if header {
+        describe(proto, f.framing, octets[0], &mut v);
+    }
+    json!({ "fdu": v })
+}
+
+fn err_value(e: ccsds_core::Error) -> Vec<Value> {
+    let mut v = Map::new();
+    v.insert("error".to_owned(), json!(e.kind().name()));
+    if let Some(f) = e.field() {
+        v.insert("field".to_owned(), json!(f.name()));
+    }
+    vec![Value::Object(v)]
 }
 
 fn run_scenario(scenario: &ccsds_testkit::ResolvedScenario<'_>) -> Vec<String> {
@@ -198,65 +203,47 @@ fn run_scenario(scenario: &ccsds_testkit::ResolvedScenario<'_>) -> Vec<String> {
     for (i, step) in scenario.steps.iter().enumerate() {
         let now = Instant::from_micros(step.at_us);
         let (key, v) = step.input.iter().next().unwrap();
-        let data;
-        let got: Vec<Value> = if key == "reconfigure" {
-            match engine.reconfigure(config(v["config"].as_object().unwrap())) {
+        let got: Vec<Value> = match key.as_str() {
+            "reconfigure" => match engine.reconfigure(config(v["config"].as_object().unwrap())) {
                 Ok(0) => Vec::new(),
                 Ok(octets) => vec![json!({"notify": {"kind": "Discarded", "octets": octets}})],
-                Err(e) => {
-                    let mut v = Map::new();
-                    v.insert("error".to_owned(), json!(e.kind().name()));
-                    if let Some(f) = e.field() {
-                        v.insert("field".to_owned(), json!(f.name()));
-                    }
-                    vec![Value::Object(v)]
+                Err(e) => err_value(e),
+            },
+            "submit_packet" => {
+                let data = hex::decode(v["packet_hex"].as_str().unwrap()).unwrap();
+                match engine.submit_packet(map_of(v), &data) {
+                    Ok(()) => Vec::new(),
+                    Err(e) => err_value(e),
                 }
             }
-        } else {
-            let input = match key.as_str() {
-                "submit_packet" => {
-                    data = hex::decode(v["packet_hex"].as_str().unwrap()).unwrap();
-                    SegmenterInput::SubmitPacket {
-                        map: map_of(v),
-                        packet: &data,
-                    }
-                }
-                "submit_sdu" => {
-                    data = hex::decode(v["sdu_hex"].as_str().unwrap()).unwrap();
-                    SegmenterInput::SubmitSdu {
-                        map: map_of(v),
-                        sdu: &data,
-                    }
-                }
-                "submit_octets" => {
-                    data = hex::decode(v["data_hex"].as_str().unwrap()).unwrap();
-                    SegmenterInput::SubmitOctets {
-                        map: map_of(v),
-                        octets: &data,
-                    }
-                }
-                "next_fdu" => SegmenterInput::NextFdu {
-                    handle: u32::try_from(num(&v["handle"])).unwrap(),
-                    qos: qos_of(&v["qos"]),
-                },
-                "timeout" => SegmenterInput::Timeout,
-                other => panic!("unknown input {other}"),
-            };
-            area.fill(0xEE);
-            match engine.step(input, now, area.as_mut_slice()) {
-                Ok(actions) => actions
-                    .iter()
-                    .map(|o| output(proto, o, &area, header))
-                    .collect(),
-                Err(e) => {
-                    let mut v = Map::new();
-                    v.insert("error".to_owned(), json!(e.kind().name()));
-                    if let Some(f) = e.field() {
-                        v.insert("field".to_owned(), json!(f.name()));
-                    }
-                    vec![Value::Object(v)]
+            "submit_sdu" => {
+                let data = hex::decode(v["sdu_hex"].as_str().unwrap()).unwrap();
+                match engine.submit_sdu(map_of(v), &data) {
+                    Ok(()) => Vec::new(),
+                    Err(e) => err_value(e),
                 }
             }
+            "submit_octets" => {
+                let data = hex::decode(v["data_hex"].as_str().unwrap()).unwrap();
+                match engine.submit_octets(map_of(v), &data, now) {
+                    Ok(()) => Vec::new(),
+                    Err(e) => err_value(e),
+                }
+            }
+            "next_fdu" => {
+                area.fill(0xEE);
+                let handle = u32::try_from(num(&v["handle"])).unwrap();
+                match engine.next_fdu(handle, qos_of(&v["qos"]), now, area.as_mut_slice()) {
+                    Ok(Some(f)) => vec![output(proto, &f, &area, header)],
+                    Ok(None) => Vec::new(),
+                    Err(e) => err_value(e),
+                }
+            }
+            "timeout" => {
+                engine.timeout(now);
+                Vec::new()
+            }
+            other => panic!("unknown input {other}"),
         };
         let want: Vec<Value> = step.expect.iter().cloned().map(Value::Object).collect();
         let mut problems = Vec::new();

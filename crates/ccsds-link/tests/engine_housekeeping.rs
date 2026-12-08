@@ -16,12 +16,10 @@ use ccsds_core::ids::{MapId, PacketVersion, VcId};
 use ccsds_core::time::{Duration, Instant};
 use ccsds_link::common::{IdlePacketKind, IdlePolicy, Qos, ValidPvns};
 use ccsds_link::extractor::{
-    EXTRACTOR_MAX_ACTIONS, ExtractionError, ExtractorInput, ExtractorOutput, FieldIn,
-    PacketExtractor, PacketExtractorConfig, PacketRun,
+    EXTRACTOR_MAX_ACTIONS, ExtractionError, ExtractorOutput, FieldIn, PacketExtractor,
+    PacketExtractorConfig, PacketRun,
 };
-use ccsds_link::generator::{
-    GeneratorInput, GeneratorOutput, PacketGenerator, PacketGeneratorConfig,
-};
+use ccsds_link::generator::{PacketGenerator, PacketGeneratorConfig};
 use ccsds_link::protocol::{
     AosParams, LinkProtocol, PacketChannel, PacketProtocolConfig, UslpParams,
 };
@@ -57,10 +55,9 @@ fn tm_gen() -> Gen {
 
 fn release(g: &mut Gen, now: Instant) -> Vec<u8> {
     let mut out = [0u8; 24];
-    let a = g.step(GeneratorInput::Release, now, &mut out).unwrap();
-    match a.get(0) {
-        Some(GeneratorOutput::DataField(f)) => f.field.slice(&out).unwrap().to_vec(),
-        other => panic!("no field: {other:?}"),
+    match g.release(now, &mut out).unwrap() {
+        Some(f) => f.field.slice(&out).unwrap().to_vec(),
+        None => panic!("no field"),
     }
 }
 
@@ -68,42 +65,31 @@ fn ext_config() -> PacketExtractorConfig {
     PacketExtractorConfig::new(PacketProtocolConfig::Tm, ValidPvns::BOTH, 40).unwrap()
 }
 
-const fn field_in(field: &[u8], pointer: u16) -> ExtractorInput<'_> {
-    ExtractorInput::DataField(FieldIn {
+const fn field_in(field: &[u8], pointer: u16) -> FieldIn<'_> {
+    FieldIn {
         field,
         header_pointer: Some(pointer),
         gap: false,
-    })
+    }
 }
 
 #[test]
 fn the_generator_counts_what_it_does() {
     // req: LNK-002, API-056
     let mut g = tm_gen();
-    let mut out = [0u8; 24];
     assert_eq!(g.status().queue.current(), 0);
     // 20 octets: 20 in the field, then 40 more: 4 in the field, 36 queued (a packet of 40 split).
-    g.step(GeneratorInput::SubmitPacket(&spp(20, 1)), T0, &mut out)
-        .unwrap();
-    g.step(GeneratorInput::SubmitPacket(&spp(40, 2)), T0, &mut out)
-        .unwrap();
+    g.submit_packet(&spp(20, 1), T0).unwrap();
+    g.submit_packet(&spp(40, 2), T0).unwrap();
     let s = *g.status();
     assert_eq!(s.packets_in.get(), 2);
     assert_eq!((s.field.current(), s.queue.current()), (24, 36));
     assert_eq!((s.field.high_water(), s.queue.high_water()), (24, 36));
     // A refused packet and a WouldBlock count, and change nothing else.
     let before = g.clone();
-    let bad = g
-        .step(
-            GeneratorInput::SubmitPacket(&[0x20, 0, 0, 0, 0, 0, 0]),
-            T0,
-            &mut out,
-        )
-        .unwrap_err();
+    let bad = g.submit_packet(&[0x20, 0, 0, 0, 0, 0, 0], T0).unwrap_err();
     assert_eq!(bad.kind(), ErrorKind::InvalidField);
-    let blocked = g
-        .step(GeneratorInput::SubmitPacket(&spp(40, 3)), T0, &mut out)
-        .unwrap_err();
+    let blocked = g.submit_packet(&spp(40, 3), T0).unwrap_err();
     assert_eq!(blocked.kind(), ErrorKind::WouldBlock);
     let s = *g.status();
     assert_eq!((s.refused.get(), s.would_block.get()), (1, 1));
@@ -123,9 +109,7 @@ fn the_generator_counts_what_it_does() {
 fn reconfigure_discards_and_keeps_the_counters() {
     // req: LNK-003, LNK-002
     let mut g = tm_gen();
-    let mut out = [0u8; 24];
-    g.step(GeneratorInput::SubmitPacket(&spp(30, 1)), T0, &mut out)
-        .unwrap();
+    g.submit_packet(&spp(30, 1), T0).unwrap();
     let octets = g.reconfigure(tm_config(20)).unwrap();
     assert_eq!(octets, 30);
     let s = g.status();
@@ -136,8 +120,7 @@ fn reconfigure_discards_and_keeps_the_counters() {
     // Nothing held: 0 discarded.
     assert_eq!(g.reconfigure(tm_config(20)).unwrap(), 0);
     // A configuration that does not fit the capacities is refused and changes nothing.
-    g.step(GeneratorInput::SubmitPacket(&spp(8, 1)), T0, &mut out)
-        .unwrap();
+    g.submit_packet(&spp(8, 1), T0).unwrap();
     let e = g.reconfigure(tm_config(25)).unwrap_err();
     assert_eq!(
         (e.kind(), e.field()),
@@ -212,11 +195,10 @@ fn an_area_too_short_fails_with_no_change() {
     // req: LNK-075, API-058
     let mut g = tm_gen();
     let mut out = [0u8; 24];
-    g.step(GeneratorInput::SubmitPacket(&spp(24, 1)), T0, &mut out)
-        .unwrap();
+    g.submit_packet(&spp(24, 1), T0).unwrap();
     let before = g.clone();
     let mut short = [0u8; 23];
-    let e = g.step(GeneratorInput::Release, T0, &mut short).unwrap_err();
+    let e = g.release(T0, &mut short).unwrap_err();
     assert_eq!(e.kind(), ErrorKind::BufferTooSmall);
     assert_eq!(e.detail(), ccsds_core::ErrorDetail::Needed(24));
     assert_eq!(g, before);
@@ -225,10 +207,10 @@ fn an_area_too_short_fails_with_no_change() {
         .with_idle(IdlePolicy::IdleField, IdlePacketKind::SpacePacket, 0x11)
         .unwrap();
     let mut g = Gen::new(idle).unwrap();
-    let e = g.step(GeneratorInput::Release, T0, &mut short).unwrap_err();
+    let e = g.release(T0, &mut short).unwrap_err();
     assert_eq!(e.detail(), ccsds_core::ErrorDetail::Needed(24));
     assert_eq!(g.status().fields_out.get(), 0);
-    g.step(GeneratorInput::Release, T0, &mut out).unwrap();
+    g.release(T0, &mut out).unwrap();
     assert_eq!(
         (g.status().fields_out.get(), g.status().idle_fields.get()),
         (1, 1)
@@ -242,30 +224,23 @@ fn timeouts_are_harmless_until_the_deadline() {
     let mut g = Gen::new(cfg).unwrap();
     let mut out = [0u8; 24];
     assert!(g.next_deadline().is_none());
-    g.step(GeneratorInput::Timeout, T0, &mut out).unwrap();
-    g.step(
-        GeneratorInput::SubmitPacket(&spp(8, 1)),
-        Instant::from_micros(10),
-        &mut out,
-    )
-    .unwrap();
+    g.timeout(T0);
+    g.submit_packet(&spp(8, 1), Instant::from_micros(10))
+        .unwrap();
     assert_eq!(g.next_deadline(), Some(Instant::from_micros(110)));
     for at in [10, 50, 109] {
-        g.step(GeneratorInput::Timeout, Instant::from_micros(at), &mut out)
-            .unwrap();
+        g.timeout(Instant::from_micros(at));
         assert_eq!(g.next_deadline(), Some(Instant::from_micros(110)));
         assert!(
-            g.step(GeneratorInput::Release, Instant::from_micros(at), &mut out)
+            g.release(Instant::from_micros(at), &mut out)
                 .unwrap()
-                .is_empty()
+                .is_none()
         );
     }
-    g.step(GeneratorInput::Timeout, Instant::from_micros(110), &mut out)
-        .unwrap();
+    g.timeout(Instant::from_micros(110));
     assert!(g.next_deadline().is_none());
     // Repeated Timeouts change nothing; the field is released once.
-    g.step(GeneratorInput::Timeout, Instant::from_micros(500), &mut out)
-        .unwrap();
+    g.timeout(Instant::from_micros(500));
     let field = release(&mut g, Instant::from_micros(500));
     assert_eq!(field.len(), 24);
 }
@@ -275,18 +250,11 @@ fn a_packet_waits_in_the_queue_behind_a_marked_field() {
     // req: LNK-012, LNK-015, LNK-011
     let cfg = tm_config(24).with_release_deadline(Duration::from_micros(10));
     let mut g = Gen::new(cfg).unwrap();
-    let mut out = [0u8; 24];
-    g.step(GeneratorInput::SubmitPacket(&spp(8, 1)), T0, &mut out)
-        .unwrap();
-    g.step(GeneratorInput::Timeout, Instant::from_micros(10), &mut out)
-        .unwrap();
+    g.submit_packet(&spp(8, 1), T0).unwrap();
+    g.timeout(Instant::from_micros(10));
     // The field is releasable and takes no more octets: the packet goes to the queue.
-    g.step(
-        GeneratorInput::SubmitPacket(&spp(8, 2)),
-        Instant::from_micros(11),
-        &mut out,
-    )
-    .unwrap();
+    g.submit_packet(&spp(8, 2), Instant::from_micros(11))
+        .unwrap();
     assert_eq!(
         (g.status().field.current(), g.status().queue.current()),
         (8, 8)
@@ -304,17 +272,10 @@ fn a_continuation_field_has_no_start() {
     let mut g = tm_gen();
     let mut out = [0u8; 24];
     // 60 octets: three fields, 24 + 24 + 12 (the last completed by idle at the deadline).
-    g.step(GeneratorInput::SubmitPacket(&spp(60, 7)), T0, &mut out)
-        .unwrap();
-    let a = g.step(GeneratorInput::Release, T0, &mut out).unwrap();
-    let Some(GeneratorOutput::DataField(f)) = a.get(0) else {
-        panic!()
-    };
+    g.submit_packet(&spp(60, 7), T0).unwrap();
+    let f = g.release(T0, &mut out).unwrap().unwrap();
     assert_eq!((f.pointer, f.vc, f.route), (0, 1, None));
-    let a = g.step(GeneratorInput::Release, T0, &mut out).unwrap();
-    let Some(GeneratorOutput::DataField(f)) = a.get(0) else {
-        panic!()
-    };
+    let f = g.release(T0, &mut out).unwrap().unwrap();
     assert_eq!(f.pointer, FirstHeaderPointer::NO_PACKET_START.get());
 }
 
@@ -327,28 +288,28 @@ fn the_extractor_refuses_what_it_cannot_take() {
     // The area must hold max_packet_len - 1 plus the zone.
     let before = e.clone();
     let mut short = [0u8; 62];
-    let err = e.step(field_in(&field, 0), &mut short).unwrap_err();
+    let err = e.extract(field_in(&field, 0), &mut short).unwrap_err();
     assert_eq!(err.kind(), ErrorKind::BufferTooSmall);
     assert_eq!(err.detail(), ccsds_core::ErrorDetail::Needed(63));
     assert_eq!(e, before);
     // A TM field needs its pointer from the frame header; a pointer outside the zone is
     // malformed; a zone longer than D does not fit.
-    let no_ptr = ExtractorInput::DataField(FieldIn {
+    let no_ptr = FieldIn {
         field: &field,
         header_pointer: None,
         gap: false,
-    });
-    let err = e.step(no_ptr, &mut out).unwrap_err();
+    };
+    let err = e.extract(no_ptr, &mut out).unwrap_err();
     assert_eq!(
         (err.kind(), err.field()),
         (ErrorKind::InvalidField, Some(field::FIRST_HEADER_POINTER))
     );
-    let err = e.step(field_in(&field, 24), &mut out).unwrap_err();
+    let err = e.extract(field_in(&field, 24), &mut out).unwrap_err();
     assert_eq!(err.kind(), ErrorKind::Malformed);
     assert_eq!(e, before);
     // The area of exactly max_packet_len - 1 plus the zone is enough.
     let mut exact = [0u8; 63];
-    assert!(e.step(field_in(&field, 0), &mut exact).is_ok());
+    assert!(e.extract(field_in(&field, 0), &mut exact).is_ok());
 }
 
 #[test]
@@ -358,9 +319,9 @@ fn no_packet_starts_in_a_field_that_follows_a_packet_boundary() {
     let mut out = [0u8; 100];
     // The field ends with a packet, so the next octet must start one; a pointer that says none
     // starts is wrong, and the field is not read as a packet.
-    let a = e.step(field_in(&spp(24, 1), 0), &mut out).unwrap();
+    let a = e.extract(field_in(&spp(24, 1), 0), &mut out).unwrap();
     assert_eq!(a.len(), 1);
-    let a = e.step(field_in(&spp(24, 2), 0x7FF), &mut out).unwrap();
+    let a = e.extract(field_in(&spp(24, 2), 0x7FF), &mut out).unwrap();
     assert_eq!(
         a.iter().copied().collect::<Vec<_>>(),
         [ExtractorOutput::Error(ExtractionError::LengthInconsistent)]
@@ -421,12 +382,12 @@ fn the_extractor_counts_and_reconfigures() {
     // Nothing held: 0 discarded.
     assert_eq!(e.reconfigure(ext_config()).unwrap(), 0);
     let mut field = spp(24, 1);
-    let a = e.step(field_in(&field, 0), &mut out).unwrap();
+    let a = e.extract(field_in(&field, 0), &mut out).unwrap();
     assert_eq!(a.len(), 1);
     // A packet of 20 octets and the first 4 octets of another: held.
     field = spp(20, 2);
     field.extend_from_slice(&spp(30, 3)[..4]);
-    e.step(field_in(&field, 0), &mut out).unwrap();
+    e.extract(field_in(&field, 0), &mut out).unwrap();
     assert_eq!(e.status().assembly.current(), 4);
     assert_eq!(e.status().packets_out.get(), 2);
     let octets = e.reconfigure(ext_config()).unwrap();
@@ -437,7 +398,7 @@ fn the_extractor_counts_and_reconfigures() {
     // An invalid PVN, a packet that is too long, an invalid length: counted.
     let mut synced = |field: &[u8]| {
         let mut e2 = Ext::new(ext_config()).unwrap();
-        let a = e2.step(field_in(field, 0), &mut out).unwrap();
+        let a = e2.extract(field_in(field, 0), &mut out).unwrap();
         (a.iter().copied().collect::<Vec<_>>(), *e2.status())
     };
     let (a, s) = synced(&[0x20; 24]);
@@ -470,31 +431,31 @@ fn judgement_calls_of_oi_78_for_the_extractor() {
     };
     // A gap on a field of only idle data discards the partial packet and loses synchronisation.
     let mut e = Ext::new(ext_config()).unwrap();
-    e.step(field_in(&first, 0), &mut out).unwrap();
-    let idle = ExtractorInput::DataField(FieldIn {
+    e.extract(field_in(&first, 0), &mut out).unwrap();
+    let idle = FieldIn {
         field: &[0; 24],
         header_pointer: Some(FirstHeaderPointer::ONLY_IDLE_DATA.get()),
         gap: true,
-    });
-    let a = e.step(idle, &mut out).unwrap();
+    };
+    let a = e.extract(idle, &mut out).unwrap();
     assert_eq!(a.get(0), Some(&ExtractorOutput::Discarded { octets: 4 }));
     assert_eq!(e.status().gaps.get(), 1);
-    let a = e.step(field_in(&spp(24, 3), 0), &mut out).unwrap();
+    let a = e.extract(field_in(&spp(24, 3), 0), &mut out).unwrap();
     assert_eq!(a.len(), 1, "a field with a pointer resynchronises");
     // A packet that ends inside a field in which none starts: the pointer is correct, the
     // packet is not delivered, and the extractor resynchronises at the next pointer.
     let mut e = Ext::new(ext_config()).unwrap();
     let mut head = spp(30, 4);
     let tail = head.split_off(24);
-    e.step(field_in(&head, 0), &mut out).unwrap();
+    e.extract(field_in(&head, 0), &mut out).unwrap();
     let mut field = tail;
     field.resize(24, 0xAA);
-    let a = e.step(field_in(&field, 0x7FF), &mut out).unwrap();
+    let a = e.extract(field_in(&field, 0x7FF), &mut out).unwrap();
     assert_eq!(
         a.iter().copied().collect::<Vec<_>>(),
         [ExtractorOutput::Error(ExtractionError::LengthInconsistent)]
     );
-    let a = e.step(field_in(&field, 0x7FF), &mut out).unwrap();
+    let a = e.extract(field_in(&field, 0x7FF), &mut out).unwrap();
     assert!(a.is_empty());
     // A partial packet whose header is incomplete is discarded, not delivered incomplete, and so
     // is a partial idle packet.
@@ -505,24 +466,24 @@ fn judgement_calls_of_oi_78_for_the_extractor() {
     let mut e = Ext::new(cfg).unwrap();
     let mut f = spp(20, 1);
     f.extend_from_slice(&[0x00, 0x01, 0xC0]);
-    e.step(field_in(&f, 0), &mut out).unwrap();
-    let gap = ExtractorInput::DataField(FieldIn {
+    e.extract(field_in(&f, 0), &mut out).unwrap();
+    let gap = FieldIn {
         field: &[0; 24],
         header_pointer: Some(FirstHeaderPointer::NO_PACKET_START.get()),
         gap: true,
-    });
-    let a = e.step(gap, &mut out).unwrap();
+    };
+    let a = e.extract(gap, &mut out).unwrap();
     assert_eq!(a.get(0), Some(&ExtractorOutput::Discarded { octets: 3 }));
     let mut idle_head = spp(17, 1);
     idle_head.extend_from_slice(&[0x07, 0xFF, 0xC0, 0x00, 0x00, 0x10, 0x00]);
-    let _step = e.step(field_in(&idle_head, 0), &mut out).unwrap();
+    let _step = e.extract(field_in(&idle_head, 0), &mut out).unwrap();
     let a = e
-        .step(
-            ExtractorInput::DataField(FieldIn {
+        .extract(
+            FieldIn {
                 field: &[0; 24],
                 header_pointer: Some(FirstHeaderPointer::NO_PACKET_START.get()),
                 gap: true,
-            }),
+            },
             &mut out,
         )
         .unwrap();
@@ -895,7 +856,7 @@ fn mux_and_receiver_reject_mismatched_protocol() {
     use ccsds_link::policy::MuxPolicy;
     use ccsds_link::receiver::{
         AosContent, AosVc, DeliveryService, FrameReceiver, FrameReceiverConfig, PlainFrame,
-        ReceiverChannel, ReceiverInput, TmChannel, TmVc, VcEntry,
+        ReceiverChannel, TmChannel, TmVc, VcEntry,
     };
 
     let tm_phys = ccsds_tm::PhysicalChannelConfig::new(24, false).unwrap();
@@ -969,9 +930,7 @@ fn mux_and_receiver_reject_mismatched_protocol() {
         .into_plain(NoSecurity)
         .unwrap();
     let mut out = [0_u8; 0];
-    let e = rx
-        .step(ReceiverInput::Frame(PlainFrame::from(f)), &mut out)
-        .unwrap_err();
+    let e = rx.receive(PlainFrame::from(f), &mut out).unwrap_err();
     assert_eq!(
         (e.kind(), e.field()),
         (ErrorKind::InvalidField, Some(field::LINK_PROTOCOL))
@@ -982,12 +941,11 @@ fn mux_and_receiver_reject_mismatched_protocol() {
 fn map_engines_reject_mismatched_protocol_and_out_of_range_map_id() {
     // req: LNK-001, LNK-078, RS-020
     use ccsds_link::reassembler::{
-        FduIn, MapReassembler, MapReassemblerConfig, ReassemblerChannel, ReassemblerInput,
-        ReassemblerMap,
+        FduIn, MapReassembler, MapReassemblerConfig, ReassemblerChannel, ReassemblerMap,
     };
     use ccsds_link::segmenter::{
-        MapEntry, MapSegmenter, MapSegmenterConfig, SegmenterChannel, SegmenterInput,
-        SegmenterService, TcSegmenterParams, UslpSegmenterParams,
+        MapEntry, MapSegmenter, MapSegmenterConfig, SegmenterChannel, SegmenterService,
+        TcSegmenterParams, UslpSegmenterParams,
     };
 
     // MapSegmenterConfig rejects a MapEntry of the wrong protocol.
@@ -1009,7 +967,7 @@ fn map_engines_reject_mismatched_protocol_and_out_of_range_map_id() {
         (ErrorKind::InvalidConfig, Some(field::LINK_PROTOCOL))
     );
 
-    // MapSegmenter::step(Submit*) rejects map > max_map.
+    // MapSegmenter::submit_sdu rejects map > max_map.
     {
         let mut seg = MapSegmenter::<2, 64>::new(
             MapSegmenterConfig::<2>::new(
@@ -1030,17 +988,7 @@ fn map_engines_reject_mismatched_protocol_and_out_of_range_map_id() {
             .unwrap(),
         )
         .unwrap();
-        let mut out = [0_u8; 64];
-        let e = seg
-            .step(
-                SegmenterInput::SubmitSdu {
-                    map: 16,
-                    sdu: &[1, 2],
-                },
-                Instant::from_micros(0),
-                &mut out,
-            )
-            .unwrap_err();
+        let e = seg.submit_sdu(16, &[1, 2]).unwrap_err();
         assert_eq!(
             (e.kind(), e.field()),
             (ErrorKind::OutOfRange, Some(field::MAP_ID))
@@ -1058,7 +1006,7 @@ fn map_engines_reject_mismatched_protocol_and_out_of_range_map_id() {
         (ErrorKind::OutOfRange, Some(field::MAP_ID))
     );
 
-    // MapReassembler::step(Fdu) rejects map > 15 for USLP.
+    // MapReassembler::push rejects map > 15 for USLP.
     {
         let mut mr = MapReassembler::<2, 64>::new(
             MapReassemblerConfig::<2>::new(
@@ -1070,13 +1018,13 @@ fn map_engines_reject_mismatched_protocol_and_out_of_range_map_id() {
         .unwrap();
         let mut out = [0_u8; 64];
         let e = mr
-            .step(
-                ReassemblerInput::Fdu(FduIn {
+            .push(
+                FduIn {
                     vc: VcId::<6>::new(1).unwrap(),
                     map: 16,
                     gap: false,
                     data: &[0xE0, 1],
-                }),
+                },
                 &mut out,
             )
             .unwrap_err();
@@ -1096,21 +1044,23 @@ fn the_codec_errors_of_the_data_fields_pass_through() {
         PacketExtractorConfig::new(PacketProtocolConfig::Aos(aos5), ValidPvns::BOTH, 40).unwrap(),
     )
     .unwrap();
-    let aos_in = |field: &'static [u8]| {
-        ExtractorInput::DataField(FieldIn {
-            field,
-            header_pointer: None,
-            gap: false,
-        })
+    let aos_in = |field: &'static [u8]| FieldIn {
+        field,
+        header_pointer: None,
+        gap: false,
     };
     assert!(
         aos_ext
-            .step(aos_in(&[0xFF, 0xFE, 1, 2]), &mut out)
+            .extract(aos_in(&[0xFF, 0xFE, 1, 2]), &mut out)
             .unwrap()
             .is_empty()
     );
-    assert!(aos_ext.step(aos_in(&[0xFF, 0xFF]), &mut out).is_err());
-    assert!(aos_ext.step(aos_in(&[0x00, 0x09, 1, 2]), &mut out).is_err());
+    assert!(aos_ext.extract(aos_in(&[0xFF, 0xFF]), &mut out).is_err());
+    assert!(
+        aos_ext
+            .extract(aos_in(&[0x00, 0x09, 1, 2]), &mut out)
+            .is_err()
+    );
 
     let uslp = UslpParams::new(
         Upid::Packets,
@@ -1124,18 +1074,18 @@ fn the_codec_errors_of_the_data_fields_pass_through() {
     .unwrap();
     assert!(
         uslp_ext
-            .step(aos_in(&[0x00, 0x00, 0x01, 1, 2]), &mut out)
+            .extract(aos_in(&[0x00, 0x00, 0x01, 1, 2]), &mut out)
             .is_ok()
     );
     assert!(
         uslp_ext
-            .step(aos_in(&[0x00, 0xFF, 0xFF, 1]), &mut out)
+            .extract(aos_in(&[0x00, 0xFF, 0xFF, 1]), &mut out)
             .is_ok()
     );
     // Rule 001 on a UPID other than Only Idle Data is not the extractor's.
     assert_eq!(
         uslp_ext
-            .step(aos_in(&[0x20, 0x00, 0x00, 1]), &mut out)
+            .extract(aos_in(&[0x20, 0x00, 0x00, 1]), &mut out)
             .unwrap_err()
             .field(),
         Some(field::TFDZ_CONSTRUCTION_RULE)
@@ -1143,7 +1093,7 @@ fn the_codec_errors_of_the_data_fields_pass_through() {
     // An OID frame (rule 001, UPID 31) is idle data whatever the rule.
     assert!(
         uslp_ext
-            .step(aos_in(&[0x3F, 0x00, 0x17, 1, 2]), &mut out)
+            .extract(aos_in(&[0x3F, 0x00, 0x17, 1, 2]), &mut out)
             .unwrap()
             .is_empty()
     );
@@ -1155,12 +1105,12 @@ fn the_codec_errors_of_the_data_fields_pass_through() {
     ] {
         assert!(
             uslp_ext
-                .step(
-                    ExtractorInput::DataField(FieldIn {
+                .extract(
+                    FieldIn {
                         field: short,
                         header_pointer: None,
                         gap: false,
-                    }),
+                    },
                     &mut out
                 )
                 .is_err()
@@ -1168,7 +1118,7 @@ fn the_codec_errors_of_the_data_fields_pass_through() {
     }
     assert_eq!(
         uslp_ext
-            .step(aos_in(&[0x00, 0x00, 0x05, 1, 2]), &mut out)
+            .extract(aos_in(&[0x00, 0x00, 0x05, 1, 2]), &mut out)
             .unwrap_err()
             .kind(),
         ErrorKind::Malformed
@@ -1212,39 +1162,20 @@ fn an_idle_field_never_splits_a_packet() {
     // A packet of 36 octets: 24 in the first field, 12 queued. After the first Release the next
     // field starts with the 12 octets that continue the packet, so no idle field may come
     // before it (132.0 §4.2.2.2): Release gives nothing until that field is released.
-    g.step(GeneratorInput::SubmitPacket(&spp(36, 5)), T0, &mut out)
-        .unwrap();
-    let first = g.step(GeneratorInput::Release, T0, &mut out).unwrap();
-    assert!(matches!(first.get(0), Some(GeneratorOutput::DataField(_))));
-    assert!(
-        g.step(GeneratorInput::Release, T0, &mut out)
-            .unwrap()
-            .is_empty()
-    );
+    g.submit_packet(&spp(36, 5), T0).unwrap();
+    assert!(g.release(T0, &mut out).unwrap().is_some());
+    assert!(g.release(T0, &mut out).unwrap().is_none());
     assert_eq!(g.status().idle_fields.get(), 0);
     // A second packet starts after the continuation: still a continuation first.
-    g.step(GeneratorInput::SubmitPacket(&spp(8, 6)), T0, &mut out)
-        .unwrap();
-    assert!(
-        g.step(GeneratorInput::Release, T0, &mut out)
-            .unwrap()
-            .is_empty()
-    );
+    g.submit_packet(&spp(8, 6), T0).unwrap();
+    assert!(g.release(T0, &mut out).unwrap().is_none());
     // Without a deadline the field is released when full or never; here a packet fills it.
-    g.step(GeneratorInput::SubmitPacket(&spp(24, 7)), T0, &mut out)
-        .unwrap();
-    let second = g.step(GeneratorInput::Release, T0, &mut out).unwrap();
-    let Some(GeneratorOutput::DataField(f)) = second.get(0) else {
-        panic!()
-    };
+    g.submit_packet(&spp(24, 7), T0).unwrap();
+    let f = g.release(T0, &mut out).unwrap().unwrap();
     // 12 octets of continuation, 8 of the second packet, and 4 of the third: the pointer is 12.
     assert_eq!(f.pointer, 12);
     // The next field starts with the rest of the third packet: a continuation again.
-    assert!(
-        g.step(GeneratorInput::Release, T0, &mut out)
-            .unwrap()
-            .is_empty()
-    );
+    assert!(g.release(T0, &mut out).unwrap().is_none());
 }
 
 #[test]
@@ -1254,11 +1185,11 @@ fn the_extractor_resynchronises_in_the_cases_the_vectors_leave_open() {
     // A packet that ends exactly at the end of a field, then a field whose pointer is not 0:
     // nothing is in progress, so the octets before the pointer disagree with it (FHP wins).
     let mut e = Ext::new(ext_config()).unwrap();
-    let a = e.step(field_in(&spp(24, 1), 0), &mut out).unwrap();
+    let a = e.extract(field_in(&spp(24, 1), 0), &mut out).unwrap();
     assert_eq!(a.len(), 1);
     let mut next = vec![0xAA; 3];
     next.extend_from_slice(&spp(21, 2));
-    let a = e.step(field_in(&next, 3), &mut out).unwrap();
+    let a = e.extract(field_in(&next, 3), &mut out).unwrap();
     assert_eq!(
         a.get(0),
         Some(&ExtractorOutput::Error(ExtractionError::LengthInconsistent))
@@ -1269,12 +1200,12 @@ fn the_extractor_resynchronises_in_the_cases_the_vectors_leave_open() {
     ));
     // A gap with no packet in progress discards nothing.
     let mut e = Ext::new(ext_config()).unwrap();
-    let gap = ExtractorInput::DataField(FieldIn {
+    let gap = FieldIn {
         field: &spp(24, 3),
         header_pointer: Some(0),
         gap: true,
-    });
-    let a = e.step(gap, &mut out).unwrap();
+    };
+    let a = e.extract(gap, &mut out).unwrap();
     assert!(matches!(a.get(0), Some(ExtractorOutput::Packets { .. })));
     assert_eq!(e.status().discarded_octets.get(), 0);
     // A partial packet with a known length is delivered incomplete on a gap.
@@ -1285,13 +1216,13 @@ fn the_extractor_resynchronises_in_the_cases_the_vectors_leave_open() {
     .unwrap();
     let mut f = spp(10, 1);
     f.extend_from_slice(&spp(30, 2)[..14]);
-    e.step(field_in(&f, 0), &mut out).unwrap();
-    let gap = ExtractorInput::DataField(FieldIn {
+    e.extract(field_in(&f, 0), &mut out).unwrap();
+    let gap = FieldIn {
         field: &[0; 24],
         header_pointer: Some(FirstHeaderPointer::NO_PACKET_START.get()),
         gap: true,
-    });
-    let a = e.step(gap, &mut out).unwrap();
+    };
+    let a = e.extract(gap, &mut out).unwrap();
     assert!(matches!(
         a.get(0),
         Some(ExtractorOutput::IncompletePacket {
@@ -1324,16 +1255,13 @@ fn an_encapsulation_packet_with_a_four_octet_length_field_is_delimited() {
     ];
     p.resize(20, 0x5A);
     let mut g = Gen::new(tm_config(24)).unwrap();
-    let mut out = [0u8; 24];
-    g.step(GeneratorInput::SubmitPacket(&p), T0, &mut out)
-        .unwrap();
+    g.submit_packet(&p, T0).unwrap();
     // A second packet fills the field, so that the first ends inside it.
-    g.step(GeneratorInput::SubmitPacket(&spp(10, 1)), T0, &mut out)
-        .unwrap();
+    g.submit_packet(&spp(10, 1), T0).unwrap();
     let field = release(&mut g, T0);
     let mut e = Ext::new(ext_config()).unwrap();
     let mut area = [0u8; 100];
-    let a = e.step(field_in(&field, 0), &mut area).unwrap();
+    let a = e.extract(field_in(&field, 0), &mut area).unwrap();
     let Some(ExtractorOutput::Packets { run, count }) = a.get(0) else {
         panic!("{a:?}")
     };
@@ -1348,11 +1276,11 @@ fn an_encapsulation_packet_with_a_four_octet_length_field_is_delimited() {
     let mut e = Ext::new(ext_config()).unwrap();
     let mut first = p[..3].to_vec();
     first.insert(0, 0);
-    let a = e.step(field_in(&first, 1), &mut area).unwrap();
+    let a = e.extract(field_in(&first, 1), &mut area).unwrap();
     assert!(a.is_empty());
     assert_eq!(e.status().assembly.current(), 3);
     let rest = p[3..].to_vec();
-    let a = e.step(field_in(&rest, 0x7FF), &mut area).unwrap();
+    let a = e.extract(field_in(&rest, 0x7FF), &mut area).unwrap();
     assert!(matches!(
         a.get(0),
         Some(ExtractorOutput::Packets { count: 1, .. })
@@ -1362,7 +1290,7 @@ fn an_encapsulation_packet_with_a_four_octet_length_field_is_delimited() {
         PacketExtractorConfig::new(PacketProtocolConfig::Tm, ValidPvns::BOTH, 16).unwrap(),
     )
     .unwrap();
-    let a = e.step(field_in(&field, 0), &mut area).unwrap();
+    let a = e.extract(field_in(&field, 0), &mut area).unwrap();
     assert_eq!(
         a.get(0),
         Some(&ExtractorOutput::Error(ExtractionError::PacketTooLong))
@@ -1399,7 +1327,7 @@ fn a_release_checks_the_area_even_with_nothing_to_give() {
     // req: LNK-075, API-058
     let mut g = tm_gen();
     let mut short = [0u8; 23];
-    let e = g.step(GeneratorInput::Release, T0, &mut short).unwrap_err();
+    let e = g.release(T0, &mut short).unwrap_err();
     assert_eq!(e.detail(), ccsds_core::ErrorDetail::Needed(24));
 }
 
@@ -1414,13 +1342,13 @@ fn the_worst_case_of_the_extractor_has_four_actions() {
     .unwrap();
     let mut first = spp(16, 1);
     first.extend_from_slice(&spp(30, 2)[..8]);
-    e.step(field_in(&first, 0), &mut out).unwrap();
+    e.extract(field_in(&first, 0), &mut out).unwrap();
     // The packet in progress needs more than the 4 octets before the pointer: an outcome and
     // `LengthInconsistent`; then a packet, then a packet with an invalid PVN.
     let mut second = vec![0xAA; 4];
     second.extend_from_slice(&spp(7, 3));
     second.resize(24, 0x20);
-    let a = e.step(field_in(&second, 4), &mut out).unwrap();
+    let a = e.extract(field_in(&second, 4), &mut out).unwrap();
     assert_eq!(a.len(), 4);
     assert_eq!(a.len(), EXTRACTOR_MAX_ACTIONS);
     assert!(matches!(

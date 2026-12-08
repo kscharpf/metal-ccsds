@@ -11,7 +11,6 @@ use super::{FrameUplink, Uplink};
 use crate::ops::Fop1Directive;
 use crate::{GroundNode, OpsEntry};
 use metal_ccsds::cop1::{FrameKind as Fop1Kind, HeldKind};
-use metal_ccsds::core::DecodeMode;
 use metal_ccsds::core::ids::Apid as CoreApid;
 use metal_ccsds::core::security::SecurityLayout;
 use metal_ccsds::uslp;
@@ -105,8 +104,8 @@ fn channels() -> uslp::VcTable<1, 1> {
 /// The strict decode of `frame` (FECF checked), and its TFDF Header, TFDZ, and kind.
 fn decoded(frame: &[u8]) -> (uslp::FrameKind, uslp::TfdfHeader, Vec<u8>) {
     let table = channels();
-    let checked = uslp::check_frame(frame, &table, DecodeMode::Strict).unwrap();
-    let view = checked.into_view().into_frame();
+    let checked = uslp::check_frame(frame, &table).unwrap();
+    let view = checked.into_frame();
     let full = view.full().unwrap();
     (full.kind(), full.tfdf_header(), full.tfdz().to_vec())
 }

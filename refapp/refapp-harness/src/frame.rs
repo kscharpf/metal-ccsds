@@ -7,14 +7,13 @@
 //! with the strict codecs; this module holds the function and the packets inside the frames,
 //! which the check over the golden traces uses.
 
-use metal_ccsds::core::DecodeMode;
 use metal_ccsds::core::ids::MapId;
 use metal_ccsds::core::ids::{SpacecraftId, VcId};
 use metal_ccsds::core::ocf::Ocf;
 use metal_ccsds::core::security::SecurityLayout;
 use metal_ccsds::link::common::{Qos, ValidPvns};
 use metal_ccsds::link::extractor::{
-    ExtractorInput, ExtractorOutput, FieldIn, PacketExtractor, PacketExtractorConfig, PacketRun,
+    ExtractorOutput, FieldIn, PacketExtractor, PacketExtractorConfig, PacketRun,
 };
 use metal_ccsds::link::protocol::{AosParams, PacketProtocolConfig, UslpParams};
 use metal_ccsds::spp::{PacketType, SequenceFlags, SpacePacket};
@@ -335,14 +334,14 @@ fn uslp_checked<'a, const V: usize, const M: usize>(
     octets: &'a [u8],
     table: &uslp::VcTable<V, M>,
 ) -> Result<uslp::UslpFrame<'a>, String> {
-    let checked = uslp::check_frame(octets, table, DecodeMode::Strict).map_err(|r| {
+    let checked = uslp::check_frame(octets, table).map_err(|r| {
         format!(
             "not a strict USLP frame: {:?} ({:?})",
             r.reason(),
             r.error()
         )
     })?;
-    Ok(checked.into_view().into_frame())
+    Ok(checked.into_frame())
 }
 
 /// The non-truncated frame in `frame`: the scenario has no truncated frames (732.1 Annex D).
@@ -890,7 +889,7 @@ fn extract(
     what: &str,
 ) -> Result<usize, String> {
     let actions = extractor
-        .step(ExtractorInput::DataField(field), area)
+        .extract(field, area)
         .map_err(|e| format!("extractor of VC {vcid}: {e:?}"))?;
     let mut packets = 0;
     for action in actions.iter() {

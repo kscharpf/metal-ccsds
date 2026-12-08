@@ -46,7 +46,7 @@ use ccsds_tc::delimit::{Delimited, FrameDelimiter, next_frame};
 use ccsds_tc::{
     ControlCommand, FrameData, FrameFields, FrameType, MAX_FRAME_LEN, MapConfig,
     PhysicalChannelConfig, Reason, SegmentHeader, SegmentHeaderUse, SequenceFlags, TcFrame,
-    TcMapId, TcSpacecraftId, TcVcId, VcConfig, VcTable, check_frame, encode,
+    TcMapId, TcSpacecraftId, TcVcId, VcConfig, VcTable, check_frame, check_frame_lenient, encode,
 };
 use ccsds_testkit::bitflip::{
     CRC16_DOUBLE_BIT_OCTETS, each_double, each_pair, each_single, filler, find_double,
@@ -59,7 +59,10 @@ fn validated<'a>(
     t: &Channels,
     mode: DecodeMode,
 ) -> Result<Checked<TcFrame<'a>>, Rejection<Reason>> {
-    check_frame(bytes, t, mode).map(Lenient::into_view)
+    match mode {
+        DecodeMode::Strict => check_frame(bytes, t),
+        DecodeMode::Lenient => check_frame_lenient(bytes, t).map(Lenient::into_view),
+    }
 }
 
 /// `TcFrame::decode` or `TcFrame::decode_lenient`, as `mode` says (API-030).
@@ -260,7 +263,7 @@ fn decode_may_accept_a_frame_length_error_as_a_shorter_frame() {
     f[3] ^= 0x20;
     let short = TcFrame::decode(&f, &t).unwrap();
     assert_eq!(short.len(), 32);
-    let rejection = check_frame(&f, &t, DecodeMode::Strict).unwrap_err();
+    let rejection = check_frame(&f, &t).unwrap_err();
     assert_eq!(rejection.reason(), Reason::LengthMismatch);
 }
 
@@ -327,9 +330,7 @@ fn without_the_fecf_a_shortened_frame_is_delimited_and_accepted() {
         }
         // The whole unit as given, bounded by something other than the field, is rejected.
         assert_eq!(
-            check_frame(&bad, &t, DecodeMode::Strict)
-                .unwrap_err()
-                .reason(),
+            check_frame(&bad, &t).unwrap_err().reason(),
             Reason::LengthMismatch
         );
         lowered += 1;

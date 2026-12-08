@@ -27,6 +27,7 @@ pub mod view;
 pub mod writer;
 
 pub use anomaly::TmAnomaly;
+pub use checked::{check_frame, check_frame_lenient};
 pub use config::{
     DataFieldContent, MAX_FRAME_LEN, NoSdls, PhysicalChannelConfig, TmMasterChannelConfig,
     VcConfig, security_layout,

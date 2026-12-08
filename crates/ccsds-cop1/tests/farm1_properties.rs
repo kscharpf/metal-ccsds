@@ -10,9 +10,9 @@ use ccsds_cop1::{
     FARM1_MAX_ACTIONS, Farm1, Farm1Config, Farm1Input, Farm1Output, Farm1State, Farm1Window,
     FduKind,
 };
+use ccsds_core::ErrorKind;
 use ccsds_core::ids::FrameSeqNum;
 use ccsds_core::security::SecurityLayout;
-use ccsds_core::{DecodeMode, ErrorKind};
 use ccsds_tc::{
     ClcwStatus, ControlCommand, FrameType, PhysicalChannelConfig, SegmentHeaderUse, TcSpacecraftId,
     TcVcId, VcConfig, VcTable, check_frame,
@@ -109,25 +109,24 @@ fn build_tc(frame_type: FrameType, vc_id: TcVcId, n_s: u8, payload: &[u8]) -> Ve
 }
 
 fn with_input<R>(op: &Op, f: impl FnOnce(Farm1Input<'_>) -> R) -> R {
-    use ccsds_core::{SecuritySlices, security::NoSecurity};
     let vc = TcVcId::new(2).unwrap();
     let table = tc_table(vc);
     match op {
         Op::Ad(n, buffer_available, data) => {
             let wire = build_tc(FrameType::Ad, vc, n.get(), data);
-            let plain = check_frame(&wire, &table, DecodeMode::Lenient)
+            let plain = ccsds_tc::check_frame_lenient(&wire, &table)
                 .unwrap()
                 .into_view()
-                .into_plain(NoSecurity)
+                .into_plain_unsecured()
                 .unwrap();
             f(Farm1Input::from_tc(&plain, *buffer_available))
         }
         Op::Bd(data) => {
             let wire = build_tc(FrameType::Bd, vc, 0, data);
-            let plain = check_frame(&wire, &table, DecodeMode::Lenient)
+            let plain = ccsds_tc::check_frame_lenient(&wire, &table)
                 .unwrap()
                 .into_view()
-                .into_plain(NoSecurity)
+                .into_plain_unsecured()
                 .unwrap();
             f(Farm1Input::from_tc(&plain, true))
         }
@@ -135,10 +134,10 @@ fn with_input<R>(op: &Op, f: impl FnOnce(Farm1Input<'_>) -> R) -> R {
             let cmd = command.map(ControlCommand::to_octets);
             let payload = cmd.as_ref().map_or(&[0xFF][..], |c| c.as_slice());
             let wire = build_tc(FrameType::Bc, vc, 0, payload);
-            let plain = check_frame(&wire, &table, DecodeMode::Lenient)
+            let plain = ccsds_tc::check_frame_lenient(&wire, &table)
                 .unwrap()
                 .into_view()
-                .into_plain(NoSecurity)
+                .into_plain_unsecured()
                 .unwrap();
             f(Farm1Input::from_tc(&plain, true))
         }
@@ -181,11 +180,9 @@ fn plain_checked_tc<'a>(
     f: &'a ccsds_testkit::strategies::tc::EncodedTcFrame,
     buf: &'a mut [u8],
 ) -> ccsds_core::Plain<ccsds_core::Checked<ccsds_tc::TcFrame<'a>>> {
-    use ccsds_core::security::{FrameCtx, NoSecurity, SecuredFields};
-    use ccsds_core::{Plain, SecuritySlices};
-    let checked = check_frame(&f.octets, &f.channels.table, DecodeMode::Strict)
-        .unwrap()
-        .into_view();
+    use ccsds_core::Plain;
+    use ccsds_core::security::{FrameCtx, SecuredFields};
+    let checked = check_frame(&f.octets, &f.channels.table).unwrap();
     let has_sdls = !checked.security_header().is_empty() || !checked.security_trailer().is_empty();
     let base = f.octets.as_ptr().addr();
     let range_of = |s: &[u8]| {
@@ -209,16 +206,13 @@ fn plain_checked_tc<'a>(
     };
     buf.copy_from_slice(&f.octets);
     if !has_sdls {
-        return check_frame(buf, &f.channels.table, DecodeMode::Strict)
+        return check_frame(buf, &f.channels.table)
             .unwrap()
-            .into_view()
-            .into_plain(NoSecurity)
+            .into_plain_unsecured()
             .unwrap();
     }
     Plain::verify_with(&mut PassThroughHook, &ctx, buf, &fields, fecf, |b| {
-        check_frame(b, &f.channels.table, DecodeMode::Strict)
-            .map(ccsds_core::Lenient::into_view)
-            .map_err(|r| r.error())
+        check_frame(b, &f.channels.table).map_err(|r| r.error())
     })
     .unwrap()
 }
@@ -316,13 +310,10 @@ proptest! {
         let vc = TcVcId::new(2).unwrap();
         let table = tc_table(vc);
         let wire = build_tc(FrameType::Ad, vc, n_s.get(), &data);
-        let plain = ccsds_core::SecuritySlices::into_plain(
-            check_frame(&wire, &table, DecodeMode::Strict)
-                .unwrap()
-                .into_view(),
-            ccsds_core::security::NoSecurity,
-        )
-        .unwrap();
+        let plain = check_frame(&wire, &table)
+            .unwrap()
+            .into_plain_unsecured()
+            .unwrap();
         let ad = |buffer_available| Farm1Input::from_tc(&plain, buffer_available);
         // 232.1 §6.1.8.3 on N(S) read in the circular sequence space around V(R).
         let ahead = (i32::from(n_s.get()) - i32::from(v_r.get())).rem_euclid(256);

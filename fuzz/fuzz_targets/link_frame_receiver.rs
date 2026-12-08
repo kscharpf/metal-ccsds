@@ -17,8 +17,8 @@ use ccsds_core::security::NoSecurity;
 use ccsds_core::{ErrorKind, Result, SecuritySlices};
 use ccsds_link::receiver::{
     AosChannel, AosContent, AosVc, DeliveryService, FRAME_RECEIVER_MAX_ACTIONS, FrameReceiver,
-    FrameReceiverConfig, MapSet, PlainFrame, ReceiverChannel, ReceiverInput, ReceiverOutput,
-    TcChannel, TcVc, TmChannel, TmVc, UslpChannel, UslpVc, VcEntry,
+    FrameReceiverConfig, MapSet, PlainFrame, ReceiverChannel, ReceiverOutput, TcChannel, TcVc,
+    TmChannel, TmVc, UslpChannel, UslpVc, VcEntry,
 };
 use ccsds_tc::{
     MapConfig as TcMapConfig, PhysicalChannelConfig as TcPhysicalChannelConfig, TcFrame, TcMapId,
@@ -281,7 +281,7 @@ fn check<const V: usize>(rx: &mut FrameReceiver<V>, frame: &[u8]) {
     };
     let before = rx.clone();
     let mut area = vec![0u8; rx.config().area_len()];
-    match rx.step(ReceiverInput::Frame(plain_frame), area.as_mut_slice()) {
+    match rx.receive(plain_frame, area.as_mut_slice()) {
         Ok(actions) => {
             assert!(actions.len() <= FRAME_RECEIVER_MAX_ACTIONS);
             for o in actions.iter() {
@@ -303,8 +303,8 @@ fn check<const V: usize>(rx: &mut FrameReceiver<V>, frame: &[u8]) {
             assert_ne!(e.kind(), ErrorKind::InternalError);
             // A twin that refused the frame for an output area of no octet equals it.
             let mut twin = before;
-            let again = ReceiverInput::Frame(plain(twin.config(), frame).unwrap());
-            assert!(twin.step(again, &mut []).is_err());
+            let again = plain(twin.config(), frame).unwrap();
+            assert!(twin.receive(again, &mut []).is_err());
             assert_eq!(twin, *rx);
         }
     }

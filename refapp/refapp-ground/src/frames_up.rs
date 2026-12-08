@@ -23,7 +23,7 @@ use metal_ccsds::core::Error;
 use metal_ccsds::core::ErrorKind;
 use metal_ccsds::core::time::{Duration, Instant};
 use metal_ccsds::link::common::Qos;
-use metal_ccsds::link::segmenter::{MapSegmenter, SegmenterInput};
+use metal_ccsds::link::segmenter::MapSegmenter;
 use metal_ccsds::tc::TcFormat;
 use metal_ccsds::uslp::UslpFormat;
 use refapp_scenario::generated::{cop1, tc, uslp_up};
@@ -274,15 +274,19 @@ impl<P: UplinkProtocol, const M: usize, const F: usize> FrameUplink<P, M, F> {
     /// Hands a packet of the script to the segmenter (APP-042). A packet the segmenter refuses,
     /// of another APID or one the queue cannot take whole, is counted in
     /// [`refused`](Self::refused) and raises `uplink_refused` (APP-143).
-    pub(crate) fn submit(&mut self, apid: Apid, packet: &[u8], now: Instant, out: &mut dyn Output) {
+    pub(crate) fn submit(
+        &mut self,
+        apid: Apid,
+        packet: &[u8],
+        _now: Instant,
+        out: &mut dyn Output,
+    ) {
         let Some(map) = P::map_id(apid) else {
             // No MAP for this APID (APP-143): the MAP argument is 0, since there is none.
             self.refuse(out, STAGE_SUBMIT, Error::new(ErrorKind::UnknownChannel), 0);
             return;
         };
-        let mut unused = [0_u8; 0];
-        let input = SegmenterInput::SubmitPacket { map, packet };
-        if let Err(error) = self.segmenter.step(input, now, &mut unused) {
+        if let Err(error) = self.segmenter.submit_packet(map, packet) {
             self.refuse(out, STAGE_SUBMIT, error, u64::from(map));
         }
     }

@@ -7,7 +7,7 @@
 //! the same code as [`UslpFrame::decode`] and reports each failure with a [`Reason`] whose
 //! numeric code is stable (`docs/standards/uslp-frame.md` §3.1).
 
-use ccsds_core::checked::check_bytes;
+use ccsds_core::checked::{check_bytes, check_bytes_lenient};
 use ccsds_core::lookup::{ChannelLookup, MapLookup, PhysicalLookup};
 use ccsds_core::{AnomalySet, CheckBytes, Checked, DecodeMode, Lenient, Rejection};
 
@@ -124,8 +124,8 @@ impl Reason {
     }
 }
 
-/// Applies the USLP Frame Validation Checks to `frame`, the octets of exactly one frame (732.1
-/// §4.3.11.3; USLP-014, API-016), in `mode`.
+/// Applies the USLP Frame Validation Checks to `frame`, the octets of exactly one frame, in strict
+/// mode (732.1 §4.3.11.3; USLP-014, API-016, API-030).
 ///
 /// The checks run in the order of `docs/standards/uslp-frame.md` §3.1: (a) the TFVN; (b) the
 /// SCID; (c) the flags, the Reserve Spares, the VCID and MAP ID, a truncated frame
@@ -135,17 +135,31 @@ impl Reason {
 /// TFDF Header's rule and pointer and the OID header. A frame that passes is returned as a
 /// [`Checked`] frame.
 ///
-/// In lenient mode nonzero Reserve Spares and a deviating OID header are tolerated and reported
-/// as [`UslpAnomaly`] flags (API-032); the anomaly set is empty after a strict check.
+/// For lenient checking that tolerates nonzero Reserve Spares and a deviating OID header and
+/// reports them as [`UslpAnomaly`] flags, use [`check_frame_lenient`].
 ///
 /// # Errors
 /// The first check that fails, as a [`Rejection`].
 pub fn check_frame<'a, L: UslpChannels + ?Sized>(
     frame: &'a [u8],
     channels: &L,
-    mode: DecodeMode,
+) -> Result<Checked<UslpFrame<'a>>, Rejection<Reason>> {
+    check_bytes(frame, channels)
+}
+
+/// Applies the USLP Frame Validation Checks to `frame` in lenient mode (732.1 §4.3.11.3; USLP-014,
+/// API-016, API-030, API-032).
+///
+/// Like [`check_frame`], except nonzero Reserve Spares and a deviating OID header are tolerated
+/// and reported as [`UslpAnomaly`] flags in the returned [`Lenient`] wrapper.
+///
+/// # Errors
+/// The first check that fails, as a [`Rejection`].
+pub fn check_frame_lenient<'a, L: UslpChannels + ?Sized>(
+    frame: &'a [u8],
+    channels: &L,
 ) -> Result<Lenient<Checked<UslpFrame<'a>>, UslpAnomaly>, Rejection<Reason>> {
-    check_bytes(frame, channels, mode)
+    check_bytes_lenient(frame, channels)
 }
 
 /// The USLP Frame Validation Checks of [`check_frame`], through the pipeline of
@@ -188,7 +202,7 @@ mod tests {
     use super::{Reason, Rejection, check_frame};
     use crate::config::tests::variable;
     use crate::field;
-    use ccsds_core::{DecodeMode, Error, ErrorKind};
+    use ccsds_core::{Error, ErrorKind};
 
     #[test]
     fn reason_codes_are_stable() {
@@ -206,7 +220,7 @@ mod tests {
     fn rejections_carry_reason_and_error() {
         // req: USLP-014, GEN-041
         let t = variable();
-        let r = check_frame(&[0xC1, 0x55], &t, DecodeMode::Strict).unwrap_err();
+        let r = check_frame(&[0xC1, 0x55], &t).unwrap_err();
         assert_eq!(r.reason(), Reason::LengthMismatch);
         assert_eq!(
             (r.error().kind(), r.error().field()),

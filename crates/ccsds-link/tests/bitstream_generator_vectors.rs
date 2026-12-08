@@ -8,9 +8,7 @@
     reason = "test-only harness: malformed vectors must fail loudly (RS-018)"
 )]
 
-use ccsds_link::bitstream::{
-    BitstreamGenerator, BitstreamGeneratorConfig, BitstreamInput, BitstreamOutput,
-};
+use ccsds_link::bitstream::{BitstreamGenerator, BitstreamGeneratorConfig};
 use ccsds_testkit::{ScenarioFile, VectorFile, hex};
 use serde_json::{Map, Value, json};
 
@@ -53,47 +51,49 @@ fn the_bitstream_generator_scenarios_match_exactly() {
         let mut area = vec![0xEE_u8; 16];
         for (i, step) in scenario.steps.iter().enumerate() {
             let (key, v) = step.input.iter().next().unwrap();
-            let bits;
-            let got: Vec<Value> = if key == "reconfigure" {
-                let octets = engine.reconfigure(config(v["config"].as_object().unwrap()));
-                if octets > 0 {
-                    vec![json!({"notify": {"kind": "Discarded", "octets": octets}})]
-                } else {
-                    Vec::new()
-                }
-            } else {
-                let input = match key.as_str() {
-                    "submit_bits" => {
-                        bits = hex::decode(v["bits_hex"].as_str().unwrap()).unwrap();
-                        BitstreamInput::SubmitBits {
-                            bits: &bits,
-                            bit_len: usize::try_from(num(&v["bit_len"])).unwrap(),
-                        }
-                    }
-                    "release" => BitstreamInput::Release,
-                    other => panic!("unknown input {other}"),
-                };
-                area.fill(0xEE);
-                match engine.step(input, area.as_mut_slice()) {
-                    Ok(actions) => actions
-                        .iter()
-                        .map(|o| match o {
-                            BitstreamOutput::DataField(f) => json!({"data_field": {
-                                "vc": u8::from(f.vc),
-                                "field_hex": hex::encode(f.field.slice(&area).unwrap()),
-                                "bdp": f.pointer.to_raw(),
-                            }}),
-                        })
-                        .collect(),
-                    Err(e) => {
-                        let mut v = Map::new();
-                        v.insert("error".to_owned(), json!(e.kind().name()));
-                        if let Some(f) = e.field() {
-                            v.insert("field".to_owned(), json!(f.name()));
-                        }
-                        vec![Value::Object(v)]
+            let got: Vec<Value> = match key.as_str() {
+                "reconfigure" => {
+                    let octets = engine.reconfigure(config(v["config"].as_object().unwrap()));
+                    if octets > 0 {
+                        vec![json!({"notify": {"kind": "Discarded", "octets": octets}})]
+                    } else {
+                        Vec::new()
                     }
                 }
+                "submit_bits" => {
+                    let bits = hex::decode(v["bits_hex"].as_str().unwrap()).unwrap();
+                    let bit_len = usize::try_from(num(&v["bit_len"])).unwrap();
+                    match engine.submit_bits(&bits, bit_len) {
+                        Ok(()) => Vec::new(),
+                        Err(e) => {
+                            let mut v = Map::new();
+                            v.insert("error".to_owned(), json!(e.kind().name()));
+                            if let Some(f) = e.field() {
+                                v.insert("field".to_owned(), json!(f.name()));
+                            }
+                            vec![Value::Object(v)]
+                        }
+                    }
+                }
+                "release" => {
+                    area.fill(0xEE);
+                    match engine.release(area.as_mut_slice()) {
+                        Ok(f) => vec![json!({"data_field": {
+                            "vc": u8::from(f.vc),
+                            "field_hex": hex::encode(f.field.slice(&area).unwrap()),
+                            "bdp": f.pointer.to_raw(),
+                        }})],
+                        Err(e) => {
+                            let mut v = Map::new();
+                            v.insert("error".to_owned(), json!(e.kind().name()));
+                            if let Some(f) = e.field() {
+                                v.insert("field".to_owned(), json!(f.name()));
+                            }
+                            vec![Value::Object(v)]
+                        }
+                    }
+                }
+                other => panic!("unknown input {other}"),
             };
             let want: Vec<Value> = step.expect.iter().cloned().map(Value::Object).collect();
             if got != want {

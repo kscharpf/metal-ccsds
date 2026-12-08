@@ -450,7 +450,7 @@ mod tests {
     use crate::field;
     use crate::header::{FrameType, SequenceFlags};
     use ccsds_core::crc::crc16;
-    use ccsds_core::{DecodeMode, ErrorDetail, ErrorKind};
+    use ccsds_core::{ErrorDetail, ErrorKind};
 
     /// `body` followed by its FECF, in an `N`-octet array (`N` = body length + 2).
     fn with_fecf<const N: usize>(body: &[u8]) -> [u8; N] {
@@ -582,7 +582,7 @@ mod tests {
         for (bytes, fld) in cases {
             let f = TcFrame::decode(bytes, &t).unwrap();
             assert_eq!(f.octets(), bytes, "{bytes:02X?}");
-            let e = crate::checked::check_frame(bytes, &t, DecodeMode::Strict).unwrap_err();
+            let e = crate::checked::check_frame(bytes, &t).unwrap_err();
             assert_eq!(
                 (e.error().kind(), e.error().field()),
                 (ErrorKind::UnknownChannel, fld),
@@ -595,7 +595,7 @@ mod tests {
         let f = TcFrame::decode(&unknown_map, &t).unwrap();
         assert_eq!(f.segment_header().map(|s| s.map_id.get()), Some(7));
         assert_eq!(f.data_field(), [0]);
-        let v = crate::checked::check_frame(&unknown_map, &t, DecodeMode::Strict).unwrap();
+        let v = crate::checked::check_frame(&unknown_map, &t).unwrap();
         assert_eq!(v.as_frame().segment_header(), f.segment_header());
         // On a VC that is not configured there is no Segment Header: its octet is data.
         let f = TcFrame::decode(&[0x01, 0x55, 0x14, 0x06, 0, 0xC7, 0], &t).unwrap();
@@ -614,7 +614,7 @@ mod tests {
         let f = TcFrame::decode(&bytes, &t).unwrap();
         assert_eq!(f.segment_header().map(|s| s.map_id.get()), Some(62));
         assert_eq!(f.data_field(), [0xFD]);
-        assert!(crate::checked::check_frame(&bytes, &t, DecodeMode::Lenient).is_ok());
+        assert!(crate::checked::check_frame_lenient(&bytes, &t).is_ok());
         let mut out = [0_u8; 16];
         let e = crate::writer::begin(&mut out, &t, f.header().fields(), f.segment_header(), 1)
             .unwrap_err();

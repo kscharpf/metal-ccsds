@@ -6,7 +6,6 @@ Frame codec for the CCSDS 232.0-B-4 TC Space Data Link Protocol: TC Transfer Fra
 
 ```rust
 use ccsds_core::ids::FrameSeqNum;
-use ccsds_core::DecodeMode;
 use ccsds_core::security::SecurityLayout;
 use ccsds_tc::{
     FrameData, FrameDelimiter, FrameFields, FrameType, PhysicalChannelConfig, SegmentHeaderUse,
@@ -33,7 +32,7 @@ assert_eq!(n, 10);
 // At the receiving end: delimit the data unit, then validate each frame (232.0 §4.4.9).
 let mut frames = FrameDelimiter::new(&unit, 6);
 let frame = frames.next().unwrap();
-let tc = check_frame(frame.octets(), &channels, DecodeMode::Strict).unwrap();
+let tc = check_frame(frame.octets(), &channels).unwrap();
 assert_eq!(tc.data_field(), [1, 2, 3]);
 assert_eq!(frames.count(), 1); // the six octets of 0x55 fill
 ```

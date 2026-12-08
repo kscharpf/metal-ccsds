@@ -26,14 +26,13 @@ use metal_ccsds::core::crc::write_fecf;
 use metal_ccsds::core::ids::{SpacecraftId, VcId};
 use metal_ccsds::core::{Error, ErrorKind, Result};
 use metal_ccsds::link::mux::{
-    AosChannel, AosVc, ChannelMux, ChannelMuxConfig, ChannelScope, MuxChannel, MuxInput,
-    MuxOfferMeta, MuxVcParams, VcConfig,
+    AosChannel, AosVc, ChannelMux, ChannelMuxConfig, ChannelScope, MuxOfferMeta, VcConfig,
 };
 use metal_ccsds::link::policy::MuxPolicy;
 use metal_ccsds::link::protocol::{AosParams, PacketChannel};
 use refapp_scenario::generated::{SPACECRAFT_ID, aos, tm};
 
-use super::{DownProtocol, Mux, mux_priority, none};
+use super::{DownProtocol, Mux, mux_priority};
 
 /// Marker for the AOS downlink protocol.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -61,7 +60,7 @@ fn vc(scid: SpacecraftId<10>, id: u8, rank: u8) -> Result<VcConfig> {
     let config =
         AosVirtualChannelConfig::new(scid, VcId::<6>::try_from(id)?, DataFieldContent::Mpdu)?;
     let params = AosVc::new(config.with_ocf()).with_initial_ocf(tm::OCF_INITIAL.to_be_bytes())?;
-    Ok(VcConfig::new(MuxVcParams::Aos(params)).with_priority(mux_priority(rank)))
+    Ok(VcConfig::from(params).with_priority(mux_priority(rank)))
 }
 
 impl DownProtocol for Aos {
@@ -104,8 +103,7 @@ impl DownProtocol for Aos {
             vc(scid, aos::VCID_PAYLOAD, aos::PRIORITY_PAYLOAD)?,
             vc(scid, aos::VCID_IDLE, aos::PRIORITY_IDLE)?,
         ];
-        let config =
-            ChannelMuxConfig::<3>::new(MuxChannel::Aos(channel), MuxPolicy::FixedPriority, &vcs)?;
+        let config = ChannelMuxConfig::<3>::new(channel.into(), MuxPolicy::FixedPriority, &vcs)?;
         ChannelMux::new(config)
     }
 
@@ -118,13 +116,7 @@ impl DownProtocol for Aos {
     /// CLCW of its slot whatever its VC (APP-173).
     fn set_ocf(mux: &mut Mux, ocf: [u8; 4]) -> Result<()> {
         for id in [aos::VCID_REALTIME, aos::VCID_PAYLOAD, aos::VCID_IDLE] {
-            none(mux.step(
-                MuxInput::SetOcf {
-                    scope: ChannelScope::VirtualChannel(id),
-                    ocf,
-                },
-                &mut [],
-            )?)?;
+            mux.set_ocf(ChannelScope::VirtualChannel(id), ocf)?;
         }
         Ok(())
     }

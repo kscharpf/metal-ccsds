@@ -12,11 +12,10 @@ use ccsds_cop1::{
     FduKind,
 };
 use ccsds_core::ids::FrameSeqNum;
-use ccsds_core::security::{NoSecurity, SecurityLayout};
-use ccsds_core::{DecodeMode, SecuritySlices};
+use ccsds_core::security::SecurityLayout;
 use ccsds_tc::{
     Clcw, ClcwStatus, PhysicalChannelConfig, SegmentHeaderUse, TcSpacecraftId, TcVcId, VcConfig,
-    VcTable, check_frame,
+    VcTable,
 };
 use ccsds_testkit::{ScenarioFile, VectorFile, hex};
 use serde_json::{Map, Value, json};
@@ -178,9 +177,9 @@ fn run_file(name: &str) -> (usize, Vec<String>) {
                     "frame" => {
                         let bytes = hex::decode(v["frame_hex"].as_str().unwrap()).unwrap();
                         let buffer_available = v["buffer_available"].as_bool().unwrap();
-                        check_frame(&bytes, &table, DecodeMode::Lenient)
+                        ccsds_tc::check_frame_lenient(&bytes, &table)
                             .map_err(|r| r.error())
-                            .and_then(|checked| checked.into_view().into_plain(NoSecurity))
+                            .and_then(|checked| checked.into_view().into_plain_unsecured())
                             .and_then(|plain| {
                                 engine
                                     .step(Farm1Input::from_tc(&plain, buffer_available), &mut area)

@@ -9,7 +9,7 @@
 //! (§4.4.9.3.1; TC-023), and reports each failure with a [`Reason`] whose numeric code is
 //! stable (`docs/standards/tc-frame.md` §4).
 
-use ccsds_core::checked::check_bytes;
+use ccsds_core::checked::{check_bytes, check_bytes_lenient};
 use ccsds_core::lookup::{ChannelLookup, MapLookup, PhysicalLookup};
 use ccsds_core::{AnomalySet, CheckBytes, Checked, DecodeMode, Lenient, Rejection};
 
@@ -90,8 +90,8 @@ impl Reason {
     }
 }
 
-/// Applies the Frame Validation Checks to `frame`, the octets of exactly one frame (232.0
-/// §4.4.9.3; TC-021…TC-023, API-016), in `mode`.
+/// Applies the Frame Validation Checks to `frame`, the octets of exactly one frame, in strict mode
+/// (232.0 §4.4.9.3; TC-021…TC-023, API-016, API-030).
 ///
 /// The checks run in the order of [`Reason`]: (a) version; (b) Spacecraft ID; (c) the frame
 /// type flags, the Reserved Spare, the VCID, and the Frame Length against the channel's limits;
@@ -101,9 +101,8 @@ impl Reason {
 /// Type-A and Type-B frames are checked alike (TC-023). A frame that passes is returned as a
 /// [`Checked`] frame.
 ///
-/// In lenient mode the Reserved Spare and the Control Command checks accept their deviations and
-/// report them as [`TcAnomaly`] flags (TC-003, TC-005, API-032); the anomaly set is empty
-/// after a strict check.
+/// For lenient checking that tolerates Reserved Spare and Control Command deviations and reports
+/// them as [`TcAnomaly`] flags, use [`check_frame_lenient`].
 ///
 /// On a Virtual Channel whose MAPs use SDLS, a frame of an unknown MAP passes with no Security
 /// Header or Trailer (`SecurityLayout::NONE`), so a caller that takes the checked frame
@@ -116,9 +115,23 @@ impl Reason {
 pub fn check_frame<'a, L: TcChannels + ?Sized>(
     frame: &'a [u8],
     channels: &L,
-    mode: DecodeMode,
+) -> Result<Checked<TcFrame<'a>>, Rejection<Reason>> {
+    check_bytes(frame, channels)
+}
+
+/// Applies the Frame Validation Checks to `frame` in lenient mode (232.0 §4.4.9.3; TC-003, TC-005,
+/// TC-021…TC-023, API-016, API-030, API-032).
+///
+/// Like [`check_frame`], except the Reserved Spare and Control Command checks accept deviations
+/// and report them as [`TcAnomaly`] flags in the returned [`Lenient`] wrapper.
+///
+/// # Errors
+/// The first check that fails, as a [`Rejection`].
+pub fn check_frame_lenient<'a, L: TcChannels + ?Sized>(
+    frame: &'a [u8],
+    channels: &L,
 ) -> Result<Lenient<Checked<TcFrame<'a>>, TcAnomaly>, Rejection<Reason>> {
-    check_bytes(frame, channels, mode)
+    check_bytes_lenient(frame, channels)
 }
 
 /// The Frame Validation Checks of [`check_frame`], through the pipeline of `ccsds_core::checked`
@@ -158,11 +171,11 @@ impl<'a> CheckBytes<'a> for TcFrame<'a> {
 #[cfg(test)]
 #[cfg_attr(coverage_nightly, coverage(off))]
 mod tests {
-    use super::{Reason, Rejection, check_frame};
+    use super::{Reason, Rejection, check_frame, check_frame_lenient};
     use crate::anomaly::TcAnomaly;
     use crate::config::tests::standard;
     use crate::field;
-    use ccsds_core::{DecodeMode, Error, ErrorKind};
+    use ccsds_core::{Error, ErrorKind};
 
     #[test]
     fn reason_codes_are_stable() {
@@ -182,7 +195,7 @@ mod tests {
     fn rejections_carry_reason_and_error() {
         // req: TC-021, TC-023, GEN-041
         let t = standard(true);
-        let r = check_frame(&[0x01, 0x55, 0x04], &t, DecodeMode::Strict).unwrap_err();
+        let r = check_frame(&[0x01, 0x55, 0x04], &t).unwrap_err();
         assert_eq!(r.reason(), Reason::LengthMismatch);
         assert_eq!(
             (r.error().kind(), r.error().field()),
@@ -199,20 +212,13 @@ mod tests {
         let t = standard(false);
         // An Unlock command with a Reserved Spare of 01: strict rejects, lenient flags it.
         let bytes = [0x35, 0x55, 0x04, 0x05, 0x00, 0x00];
-        let r = check_frame(&bytes, &t, DecodeMode::Strict).unwrap_err();
+        let r = check_frame(&bytes, &t).unwrap_err();
         assert_eq!(r.reason(), Reason::ReservedSpare);
-        let v = check_frame(&bytes, &t, DecodeMode::Lenient).unwrap();
+        let v = check_frame_lenient(&bytes, &t).unwrap();
         assert!(v.anomalies().contains(TcAnomaly::ReservedSpareSet));
         assert_eq!(v.len(), 6);
-        let strict = check_frame(
-            &[0x31, 0x55, 0x04, 0x05, 0x00, 0x00],
-            &t,
-            DecodeMode::Strict,
-        )
-        .unwrap();
-        assert!(strict.anomalies().is_empty());
-        let proof = strict.into_view();
-        assert_eq!(proof.as_frame().len(), 6);
-        assert_eq!(proof.into_frame().len(), 6);
+        let strict = check_frame(&[0x31, 0x55, 0x04, 0x05, 0x00, 0x00], &t).unwrap();
+        assert_eq!(strict.as_frame().len(), 6);
+        assert_eq!(strict.into_frame().len(), 6);
     }
 }

@@ -16,7 +16,7 @@ use ccsds_tc::{
     Clcw, ClcwStatus, ControlCommand, CopInEffect, Delimited, FarmBCounter, FrameData,
     FrameDelimiter, FrameFields, FrameType, MapConfig, PhysicalChannelConfig, SegmentHeader,
     SegmentHeaderUse, SequenceFlags, TcAnomaly, TcFrame, TcMapId, TcSpacecraftId, TcVcId, VcConfig,
-    VcTable, begin, check_frame, encode,
+    VcTable, begin, check_frame, check_frame_lenient, encode,
 };
 use ccsds_testkit::{CodecCase, Mode, Outcome, hex, run_codec_file};
 use serde_json::{Map, Value, json};
@@ -208,8 +208,8 @@ fn validate_case(case: &CodecCase) -> Result<Value, Error> {
     let t = table(case)?;
     let bytes = input(case);
     let result = match mode(case) {
-        DecodeMode::Strict => check_frame(&bytes, &t, DecodeMode::Strict).map(|f| f.len()),
-        DecodeMode::Lenient => check_frame(&bytes, &t, DecodeMode::Lenient).map(|f| f.len()),
+        DecodeMode::Strict => check_frame(&bytes, &t).map(|f| f.len()),
+        DecodeMode::Lenient => check_frame_lenient(&bytes, &t).map(|f| f.len()),
     };
     Ok(match result {
         Ok(len) => json!({ "accepted": true, "frame_len": len }),

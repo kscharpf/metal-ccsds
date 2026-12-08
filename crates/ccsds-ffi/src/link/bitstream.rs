@@ -11,12 +11,11 @@
 use metal_ccsds::core::Result;
 use metal_ccsds::core::ids::VcId;
 use metal_ccsds::link::bitstream::{
-    BITSTREAM_GENERATOR_MAX_ACTIONS, BitstreamGenerator, BitstreamGeneratorBuffers,
-    BitstreamGeneratorConfig, BitstreamGeneratorHead, BitstreamInput, BitstreamOutput,
-    BitstreamStatus,
+    BitstreamField, BitstreamGenerator, BitstreamGeneratorBuffers, BitstreamGeneratorConfig,
+    BitstreamGeneratorHead, BitstreamStatus,
 };
 
-use super::common::{fill_actions, range};
+use super::common::range;
 use crate::abi::{self, Out};
 use crate::capacities::CCSDS_LINK_PACKET_QUEUE_OCTETS;
 use crate::handle::{self, Storage};
@@ -32,7 +31,6 @@ const Q: usize = CCSDS_LINK_PACKET_QUEUE_OCTETS;
 
 /// The most actions one `ccsds_bitstream_generator_step` returns (LNK-074).
 pub const CCSDS_BITSTREAM_GENERATOR_MAX_ACTIONS: usize = 1;
-const _: () = assert!(CCSDS_BITSTREAM_GENERATOR_MAX_ACTIONS == BITSTREAM_GENERATOR_MAX_ACTIONS);
 
 /// 64-bit words of one `ccsds_bitstream_generator_t` (CABI-031).
 pub const CCSDS_BITSTREAM_GENERATOR_WORDS: usize = 1037;
@@ -170,15 +168,13 @@ fn bg_config(c: &ccsds_bitstream_generator_config_t) -> Result<BitstreamGenerato
     )
 }
 
-fn bg_action(output: &BitstreamOutput) -> ccsds_bitstream_generator_action_t {
-    match output {
-        BitstreamOutput::DataField(f) => ccsds_bitstream_generator_action_t {
-            kind: CCSDS_BITSTREAM_GENERATOR_ACTION_DATA_FIELD,
-            vc_id: f.vc.into(),
-            field: range(f.field),
-            pointer: f.pointer.to_raw(),
-            octets: 0,
-        },
+fn bg_action(f: &BitstreamField) -> ccsds_bitstream_generator_action_t {
+    ccsds_bitstream_generator_action_t {
+        kind: CCSDS_BITSTREAM_GENERATOR_ACTION_DATA_FIELD,
+        vc_id: f.vc.into(),
+        field: range(f.field),
+        pointer: f.pointer.to_raw(),
+        octets: 0,
     }
 }
 
@@ -189,19 +185,20 @@ fn bg_run(
     data: &[u8],
     area: &mut crate::abi::UninitBuf<'_>,
 ) -> Result<ccsds_bitstream_generator_actions_t> {
-    let input = match parse::<ccsds_bitstream_generator_input>(input.kind)? {
+    let mut result = ccsds_bitstream_generator_actions_t::default();
+    match parse::<ccsds_bitstream_generator_input>(input.kind)? {
         ccsds_bitstream_generator_input::CCSDS_BITSTREAM_GENERATOR_INPUT_SUBMIT_BITS => {
-            BitstreamInput::SubmitBits {
-                bits: data,
-                bit_len: input.bit_len,
-            }
+            engine.submit_bits(data, input.bit_len)?;
         }
         ccsds_bitstream_generator_input::CCSDS_BITSTREAM_GENERATOR_INPUT_RELEASE => {
-            BitstreamInput::Release
+            let f = engine.release(area)?;
+            if let Some(slot) = result.items.first_mut() {
+                result.count = 1;
+                *slot = bg_action(&f);
+            }
         }
         ccsds_bitstream_generator_input::CCSDS_BITSTREAM_GENERATOR_INPUT_RECONFIGURE => {
             let octets = engine.reconfigure(bg_config(&input.config)?);
-            let mut result = ccsds_bitstream_generator_actions_t::default();
             if octets > 0
                 && let Some(slot) = result.items.first_mut()
             {
@@ -212,12 +209,8 @@ fn bg_run(
                     ..ccsds_bitstream_generator_action_t::default()
                 };
             }
-            return Ok(result);
         }
-    };
-    let list = engine.step(input, area)?;
-    let mut result = ccsds_bitstream_generator_actions_t::default();
-    result.count = fill_actions(&list, &mut result.items, bg_action);
+    }
     Ok(result)
 }
 

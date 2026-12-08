@@ -18,9 +18,8 @@ use ccsds_cop1::{
     fop1_max_actions,
 };
 use ccsds_core::ids::FrameSeqNum;
-use ccsds_core::security::{NoSecurity, SecurityLayout};
+use ccsds_core::security::SecurityLayout;
 use ccsds_core::time::{Duration, Instant};
-use ccsds_core::{DecodeMode, SecuritySlices};
 use ccsds_tc::{
     Clcw, ClcwStatus, PhysicalChannelConfig, SegmentHeaderUse, TcSpacecraftId, TcVcId, VcConfig,
     VcTable, check_frame,
@@ -183,9 +182,9 @@ fn run(u: &mut Unstructured<'_>) -> Result<()> {
                     let bit = u.int_in_range(0..=bytes.len() * 8 - 1)?;
                     bytes[bit / 8] ^= 1 << (bit % 8);
                 }
-                let input = match check_frame(&bytes, &channels, DecodeMode::Strict) {
+                let input = match check_frame(&bytes, &channels) {
                     Ok(valid) => {
-                        let plain = valid.into_view().into_plain(NoSecurity).unwrap();
+                        let plain = valid.into_plain_unsecured().unwrap();
                         Farm1Input::from_tc(&plain, buffer_free)
                     }
                     Err(_) => Farm1Input::InvalidFrame,

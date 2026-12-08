@@ -257,31 +257,6 @@ pub struct Offer<'a> {
     pub meta: MuxOfferMeta,
 }
 
-/// An input of the `ChannelMux` (docs/04-engines.md §4).
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum MuxInput<'a> {
-    /// A data field for a VC (LNK-076).
-    Offer(Offer<'a>),
-    /// Replace the OCF slot of the MC or a VC (LNK-033).
-    SetOcf {
-        /// Whose slot.
-        scope: ChannelScope,
-        /// The four octets of the OCF.
-        ocf: [u8; OCF_LEN],
-    },
-    /// Replace the Secondary Header slot of the MC or a VC (TM, LNK-033).
-    SetFsh {
-        /// Whose slot.
-        scope: ChannelScope,
-        /// The data octets, of the configured length.
-        data: &'a [u8],
-    },
-    /// Replace the `IN_SDU` of the Insert Zone slot (AOS, USLP; LNK-034).
-    SetInsert(&'a [u8]),
-    /// Build the next frame (LNK-030).
-    Opportunity,
-}
-
 /// Whether a frame carries data of a VC or only idle data (LNK-030).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum FrameClass {
@@ -763,6 +738,83 @@ impl VcConfig {
     #[must_use]
     pub const fn params(&self) -> &MuxVcParams {
         &self.params
+    }
+}
+
+#[cfg(feature = "tm")]
+impl From<TmChannel> for MuxChannel {
+    fn from(ch: TmChannel) -> Self {
+        Self::Tm(ch)
+    }
+}
+
+#[cfg(feature = "aos")]
+impl From<AosChannel> for MuxChannel {
+    fn from(ch: AosChannel) -> Self {
+        Self::Aos(ch)
+    }
+}
+
+#[cfg(feature = "uslp")]
+impl From<UslpChannel> for MuxChannel {
+    fn from(ch: UslpChannel) -> Self {
+        Self::Uslp(ch)
+    }
+}
+
+#[cfg(feature = "tm")]
+impl From<TmVc> for MuxVcParams {
+    fn from(vc: TmVc) -> Self {
+        Self::Tm(vc)
+    }
+}
+
+#[cfg(feature = "aos")]
+impl From<AosVc> for MuxVcParams {
+    fn from(vc: AosVc) -> Self {
+        Self::Aos(vc)
+    }
+}
+
+#[cfg(feature = "uslp")]
+impl From<UslpVc> for MuxVcParams {
+    fn from(vc: UslpVc) -> Self {
+        Self::Uslp(vc)
+    }
+}
+
+#[cfg(feature = "tm")]
+impl From<TmVc> for VcConfig {
+    fn from(vc: TmVc) -> Self {
+        Self::new(MuxVcParams::Tm(vc))
+    }
+}
+
+#[cfg(feature = "tm")]
+impl From<ccsds_tm::VcConfig> for VcConfig {
+    fn from(vc: ccsds_tm::VcConfig) -> Self {
+        Self::new(MuxVcParams::Tm(TmVc::new(vc)))
+    }
+}
+
+#[cfg(feature = "aos")]
+impl From<AosVc> for VcConfig {
+    fn from(vc: AosVc) -> Self {
+        Self::new(MuxVcParams::Aos(vc))
+    }
+}
+
+#[cfg(feature = "aos")]
+impl From<ccsds_aos::VcConfig> for VcConfig {
+    fn from(vc: ccsds_aos::VcConfig) -> Self {
+        Self::new(MuxVcParams::Aos(AosVc::new(vc)))
+    }
+}
+
+#[cfg(feature = "uslp")]
+impl From<UslpVc> for VcConfig {
+    fn from(vc: UslpVc) -> Self {
+        Self::new(MuxVcParams::Uslp(vc))
     }
 }
 
@@ -1355,29 +1407,76 @@ impl<const V: usize, const F: usize> ChannelMux<V, F> {
         error
     }
 
-    /// Runs one input (API-057).
+    /// Offers a data field for a VC (LNK-076).
     ///
-    /// An input that fails leaves the slots, the counts, the policy, and the OID generator as
-    /// they were and writes no action (API-058); the housekeeping counters of the status count
-    /// a refusal.
+    /// On error, the slots, counts, policy, and OID generator are left unchanged (API-058); the
+    /// housekeeping counters of the status count a refusal.
     ///
     /// # Errors
-    /// - `Offer`: `UnknownChannel` for a VCID not configured, (`map_id`) for a MAP
-    ///   the VC does not have; `InvalidField` (`first_header_pointer`, `map_id`,
-    ///   `cop_in_effect`, `qos`) for a pointer, route, or COP
-    ///   block the VC cannot have; `OutOfRange` (`vcf_count`); `LengthMismatch` (`field_len`);
-    ///   `WouldBlock` when the VC's slot is occupied (LNK-076).
-    /// - `SetOcf`, `SetFsh`: `UnknownChannel`; `InvalidField` (`ocf_flag`,
-    ///   `fsh_flag`) for a slot the configuration lacks; `LengthMismatch` (`fsh_len`).
-    /// - `SetInsert`: `InvalidField` (`insert_zone_len`) without an Insert Zone, `LengthMismatch`
-    ///   (`insert_zone_len`).
-    /// - `Opportunity`: `BufferTooSmall` if `out` is shorter than the frame (LNK-075).
-    pub fn step(
+    /// - `UnknownChannel` for a VCID not configured, (`map_id`) for a MAP the VC does not have;
+    /// - `InvalidField` (`first_header_pointer`, `map_id`, `cop_in_effect`, `qos`) for a pointer,
+    ///   route, or COP block the VC cannot have;
+    /// - `OutOfRange` (`vcf_count`);
+    /// - `LengthMismatch` (`field_len`);
+    /// - `WouldBlock` when the VC's slot is occupied (LNK-076).
+    pub fn offer(&mut self, offer: Offer<'_>) -> Result<()> {
+        let res = self.try_offer(&offer);
+        self.head.kernel.record_offer(res)
+    }
+
+    /// Replaces the OCF slot of the MC or a VC (LNK-033).
+    ///
+    /// On error, the slots are left unchanged (API-058).
+    ///
+    /// # Errors
+    /// - `UnknownChannel` for an unconfigured VC;
+    /// - `InvalidField` (`ocf_flag`) for a slot the configuration lacks.
+    pub fn set_ocf(&mut self, scope: ChannelScope, ocf: [u8; OCF_LEN]) -> Result<()> {
+        let pos = self.scope_pos(scope)?;
+        self.head.kernel.set_ocf(&mut self.head.vc_ocf, pos, ocf)
+    }
+
+    /// Replaces the Secondary Header slot of the MC or a VC (TM, LNK-033).
+    ///
+    /// On error, the slots are left unchanged (API-058).
+    ///
+    /// # Errors
+    /// - `UnknownChannel` for an unconfigured VC;
+    /// - `InvalidField` (`fsh_flag`) for a slot the configuration lacks;
+    /// - `LengthMismatch` (`fsh_len`) if `data` does not match the configured length.
+    pub fn set_fsh(&mut self, scope: ChannelScope, data: &[u8]) -> Result<()> {
+        let pos = self.scope_pos(scope)?;
+        self.head.kernel.set_fsh(&mut self.head.vc_fsh, pos, data)
+    }
+
+    /// Replaces the `IN_SDU` of the Insert Zone slot (AOS, USLP; LNK-034).
+    ///
+    /// On error, the slot is left unchanged (API-058).
+    ///
+    /// # Errors
+    /// - `InvalidField` (`insert_zone_len`) without an Insert Zone;
+    /// - `LengthMismatch` (`insert_zone_len`) if `data` does not match the configured length.
+    pub fn set_insert(&mut self, data: &[u8]) -> Result<()> {
+        let len = self.head.config.insert_zone_len();
+        self.head
+            .kernel
+            .set_insert(&mut self.bufs.insert, len, data)
+    }
+
+    /// Builds the next frame into `out` (LNK-030…LNK-036, API-057).
+    ///
+    /// On error, the slots, counts, policy, and OID generator are left unchanged and no action is
+    /// returned (API-058).
+    ///
+    /// # Errors
+    /// - `BufferTooSmall` if `out` is shorter than the frame (LNK-075).
+    pub fn opportunity(
         &mut self,
-        input: MuxInput<'_>,
         out: &mut (impl ccsds_core::OutputBuffer + ?Sized),
     ) -> Result<MuxActions> {
-        self.step_inner(input, out.as_target())
+        let mut actions = MuxActions::new();
+        self.opportunity_inner(out.as_target(), &mut actions)?;
+        Ok(actions)
     }
 
     /// Replaces the configuration between data units, discarding any offered fields and returning
@@ -1410,36 +1509,6 @@ impl<const V: usize, const F: usize> ChannelMux<V, F> {
         self.init_slots();
         self.head.kernel.record_reconfigure(octets);
         Ok(octets)
-    }
-
-    fn step_inner<B: ccsds_core::OutputBuffer + ?Sized>(
-        &mut self,
-        input: MuxInput<'_>,
-        out: &mut B,
-    ) -> Result<MuxActions> {
-        let mut actions = MuxActions::new();
-        match input {
-            MuxInput::Offer(offer) => {
-                let res = self.try_offer(&offer);
-                self.head.kernel.record_offer(res)?;
-            }
-            MuxInput::SetOcf { scope, ocf } => {
-                let pos = self.scope_pos(scope)?;
-                self.head.kernel.set_ocf(&mut self.head.vc_ocf, pos, ocf)?;
-            }
-            MuxInput::SetFsh { scope, data } => {
-                let pos = self.scope_pos(scope)?;
-                self.head.kernel.set_fsh(&mut self.head.vc_fsh, pos, data)?;
-            }
-            MuxInput::SetInsert(data) => {
-                let len = self.head.config.insert_zone_len();
-                self.head
-                    .kernel
-                    .set_insert(&mut self.bufs.insert, len, data)?;
-            }
-            MuxInput::Opportunity => self.opportunity(out, &mut actions)?,
-        }
-        Ok(actions)
     }
 
     fn held_octets(&self) -> usize {
@@ -1501,7 +1570,7 @@ impl<const V: usize, const F: usize> ChannelMux<V, F> {
     }
 
     /// `Opportunity` (LNK-030…LNK-036).
-    fn opportunity<B: ccsds_core::OutputBuffer + ?Sized>(
+    fn opportunity_inner<B: ccsds_core::OutputBuffer + ?Sized>(
         &mut self,
         out: &mut B,
         actions: &mut MuxActions,
@@ -1742,8 +1811,8 @@ mod tests {
     use ccsds_core::ids::{SpacecraftId, VcId};
 
     use super::{
-        AosChannel, AosVc, ChannelMux, ChannelMuxConfig, MuxChannel, MuxInput, MuxOfferMeta,
-        MuxVcParams, Offer, VcConfig, VcCounts,
+        AosChannel, AosVc, ChannelMux, ChannelMuxConfig, MuxChannel, MuxOfferMeta, MuxVcParams,
+        Offer, VcConfig, VcCounts,
     };
     use crate::policy::MuxPolicy;
 
@@ -1773,17 +1842,13 @@ mod tests {
     fn next(mux: &mut ChannelMux<2, 32>) -> (u32, u8) {
         let mut out = [0_u8; 32];
         let field = [0_u8; 20];
-        let _offer = mux
-            .step(
-                MuxInput::Offer(Offer {
-                    vc: 1,
-                    field: &field,
-                    meta: MuxOfferMeta::Aos,
-                }),
-                &mut out,
-            )
-            .unwrap();
-        let _opp = mux.step(MuxInput::Opportunity, &mut out).unwrap();
+        mux.offer(Offer {
+            vc: 1,
+            field: &field,
+            meta: MuxOfferMeta::Aos,
+        })
+        .unwrap();
+        let _opp = mux.opportunity(&mut out).unwrap();
         (u32::from_be_bytes([0, out[2], out[3], out[4]]), out[5])
     }
 
@@ -1927,14 +1992,11 @@ mod tests {
         let d0 = g.digest();
         g.try_update(|mux| {
             let field = [0_u8; 20];
-            let _offer = mux.step(
-                MuxInput::Offer(Offer {
-                    vc: 1,
-                    field: &field,
-                    meta: MuxOfferMeta::Aos,
-                }),
-                &mut out,
-            )?;
+            mux.offer(Offer {
+                vc: 1,
+                field: &field,
+                meta: MuxOfferMeta::Aos,
+            })?;
             assert!(mux.is_slot_occupied(1));
             Ok(())
         })
@@ -1942,7 +2004,7 @@ mod tests {
         assert_ne!(g.digest(), d0);
         assert!(g.verify().is_ok());
         g.try_update(|mux| {
-            let _opp = mux.step(MuxInput::Opportunity, &mut out)?;
+            let _opp = mux.opportunity(&mut out)?;
             Ok(())
         })
         .unwrap();
