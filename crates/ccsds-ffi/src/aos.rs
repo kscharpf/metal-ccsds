@@ -39,7 +39,6 @@ use metal_ccsds::aos::{
     PacketPointer, PduHeader, PhysicalChannelConfig, ValidBitCount, VcConfig, VcFrameCount,
     VcTable, encode, encode_oid,
 };
-use metal_ccsds::core::Check;
 use metal_ccsds::core::field;
 use metal_ccsds::core::ids::{SpacecraftId, VcId};
 use metal_ccsds::core::layout::{FrameLayout, OCF_LEN};
