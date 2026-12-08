@@ -62,12 +62,21 @@ impl RandomizerSequence {
             Self::Period255 | Self::Tc => 255,
         }
     }
+}
 
+/// TM/AOS/USLP pseudo-random sequences (131.0 §10.4.1, §10.4.2; SYNC-005, SYNC-020).
+#[derive(Copy, Clone)]
+enum TmSequence {
+    Period131071,
+    Period255,
+}
+
+impl TmSequence {
     /// The register at the start of a unit: bit 0 is the oldest bit, the next to leave.
     const fn seed(self) -> u32 {
         match self {
             Self::Period131071 => SEED_131071,
-            Self::Period255 | Self::Tc => SEED_255,
+            Self::Period255 => SEED_255,
         }
     }
 
@@ -79,7 +88,7 @@ impl RandomizerSequence {
     const fn feedback(self, reg: u32) -> u32 {
         match self {
             Self::Period131071 => (reg ^ (reg >> 14)) & 1,
-            Self::Period255 | Self::Tc => (reg ^ (reg >> 3) ^ (reg >> 5) ^ (reg >> 7)) & 1,
+            Self::Period255 => (reg ^ (reg >> 3) ^ (reg >> 5) ^ (reg >> 7)) & 1,
         }
     }
 
@@ -87,7 +96,7 @@ impl RandomizerSequence {
     const fn width(self) -> u32 {
         match self {
             Self::Period131071 => 17,
-            Self::Period255 | Self::Tc => 8,
+            Self::Period255 => 8,
         }
     }
 }
@@ -101,24 +110,28 @@ impl RandomizerSequence {
 /// restarts at the first octet of every call; a buffer longer than a period runs on into the
 /// next period (SYNC-005, SYNC-025).
 pub fn randomize(sequence: RandomizerSequence, buffer: &mut [u8]) {
-    if matches!(sequence, RandomizerSequence::Tc) {
-        let mut reg = TC_RANDOMIZER_SEED;
-        for octet in buffer {
-            let (next_reg, mask) = tc_kernel::tc_btg_step_byte(reg);
-            reg = next_reg;
-            *octet ^= mask;
+    let tm = match sequence {
+        RandomizerSequence::Tc => {
+            let mut reg = TC_RANDOMIZER_SEED;
+            for octet in buffer {
+                let (next_reg, mask) = tc_kernel::tc_btg_step_byte(reg);
+                reg = next_reg;
+                *octet ^= mask;
+            }
+            return;
         }
-        return;
-    }
-    let mut reg = sequence.seed();
-    let top = sequence.width().saturating_sub(1);
+        RandomizerSequence::Period131071 => TmSequence::Period131071,
+        RandomizerSequence::Period255 => TmSequence::Period255,
+    };
+    let mut reg = tm.seed();
+    let top = tm.width().saturating_sub(1);
     for octet in buffer {
         let mut mask = 0_u8;
         for _ in 0..8 {
             // The oldest bit of the register is the next bit of the sequence.
             mask = (mask << 1) | u8::from(reg & 1 == 1);
             // wrap: cannot overflow, `top` is `width - 1` (7 for 255-bit or 16 for 131071-bit LFSR < 32)
-            reg = (reg >> 1) | sequence.feedback(reg).wrapping_shl(top);
+            reg = (reg >> 1) | tm.feedback(reg).wrapping_shl(top);
         }
         *octet ^= mask;
     }
