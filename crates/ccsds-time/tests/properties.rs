@@ -16,9 +16,8 @@ use ccsds_testkit::strategies::time::{
     ascii_parser_input, ccs, cds_in, cuc_coarse, cuc_format, nanos, time_code_decoder_input,
 };
 use ccsds_time::{
-    AsciiFormat, AsciiOptions, AsciiSubset, AsciiTime, Ccs, CcsFormat, CcsVariation, CdsDayLen,
-    CdsEpoch, CdsFormat, CdsSubMs, Cuc, MAX_ASCII_LEN, TimeCode, TimeFormat, UtcInstant,
-    decode_implicit, decode_implicit_lenient, decode_with_pfield, decode_with_pfield_lenient,
+    AsciiFormat, AsciiSubset, AsciiTime, Ccs, CcsFormat, CcsVariation, CdsDayLen, CdsFormat,
+    CdsSubMs, Cuc, Epoch, MAX_ASCII_LEN, TimeCode, TimeFormat, UtcInstant,
 };
 
 /// Failing cases are saved here and replayed first.
@@ -30,21 +29,21 @@ const REGRESSIONS: &str = concat!(
 /// Neither ASCII parser panics; an accepted complete code formats back to the same text and is
 /// an accepted subset (GEN-020, TIME-031, TIME-032).
 fn ascii_text_property(bytes: &[u8]) -> Result<(), TestCaseError> {
-    if let Ok(t) = AsciiTime::parse(bytes, &AsciiOptions::DEFAULT) {
+    if let Ok(t) = AsciiTime::parse(bytes) {
         let mut out = [0_u8; MAX_ASCII_LEN];
         let n = t.encode(&mut out).unwrap();
         prop_assert_eq!(&out[..n], bytes);
-        prop_assert!(AsciiSubset::parse(bytes, &AsciiOptions::DEFAULT).is_ok());
+        prop_assert!(AsciiSubset::parse(bytes).is_ok());
     }
-    let _subset = AsciiSubset::parse(bytes, &AsciiOptions::DEFAULT);
+    let _subset = AsciiSubset::parse(bytes);
     Ok(())
 }
 
 /// Strict accepts a subset of what lenient accepts, and a lenient decode re-encodes to a code
 /// that decodes the same (GEN-020, API-010, API-020, API-030).
 fn pfield_decode_property(bytes: &[u8]) -> Result<(), TestCaseError> {
-    let strict = decode_with_pfield(bytes);
-    let lenient = decode_with_pfield_lenient(bytes);
+    let strict = TimeCode::decode_with_pfield(bytes);
+    let lenient = TimeCode::decode_with_pfield_lenient(bytes);
     match (&strict, &lenient) {
         (Ok(s), Ok(l)) => {
             prop_assert_eq!(s, &**l);
@@ -65,7 +64,7 @@ fn pfield_decode_property(bytes: &[u8]) -> Result<(), TestCaseError> {
         // day-of-year high nibble is written as zero.
         let mut out = [0_u8; 32];
         let n = d.code().encode(true, &mut out).unwrap();
-        let again = decode_with_pfield_lenient(&out[..n]).unwrap();
+        let again = TimeCode::decode_with_pfield_lenient(&out[..n]).unwrap();
         prop_assert_eq!(again.code(), d.code());
         prop_assert_eq!(again.len(), n);
     }
@@ -136,16 +135,16 @@ proptest! {
         let mut t = [0_u8; 32];
         let n = TimeCode::Ccs(c).encode(false, &mut t).unwrap();
         prop_assert_eq!(n, format.t_len());
-        let d = decode_implicit(&t[..n], &TimeFormat::Ccs(format)).unwrap();
+        let d = TimeCode::decode_implicit(&t[..n], &TimeFormat::Ccs(format)).unwrap();
         prop_assert_eq!(d.code(), TimeCode::Ccs(c));
-        let lenient = decode_implicit_lenient(&t[..n], &TimeFormat::Ccs(format)).unwrap();
+        let lenient = TimeCode::decode_implicit_lenient(&t[..n], &TimeFormat::Ccs(format)).unwrap();
         prop_assert!(lenient.anomalies().is_empty());
         prop_assert_eq!(t[2] >> 4 == 0 || format.variation() == CcsVariation::MonthDay, true);
     }
 
     #[test]
     fn cds_round_trips(
-        code in cds_in(CdsFormat::new(CdsEpoch::Ccsds1958, CdsDayLen::Bits16, CdsSubMs::Picos))
+        code in cds_in(CdsFormat::new(Epoch::Ccsds1958, CdsDayLen::Bits16, CdsSubMs::Picos))
     ) {
         // req: TIME-033, VER-023
         let fmt = code.format();
@@ -156,7 +155,7 @@ proptest! {
         prop_assert_eq!(UtcInstant::from_ccs(&ccs), inst);
         let agency_cds = inst.to_ascii(AsciiFormat::new(CcsVariation::MonthDay, 12, true).unwrap()).unwrap();
         prop_assert_eq!(UtcInstant::from_ascii(&agency_cds), inst);
-        prop_assert_eq!(Ccs::new(ccs.format(), ccs.value()), Ok(ccs));
+        prop_assert_eq!(Ccs::new(ccs.format().subsecond_octets(), ccs.value()), Ok(ccs));
     }
 }
 
@@ -174,8 +173,8 @@ proptest! {
     #[test]
     fn strict_equals_lenient_without_anomalies(bytes in time_code_decoder_input()) {
         // req: API-030, API-031, API-032, TIME-002
-        let strict = decode_with_pfield(&bytes);
-        let lenient = decode_with_pfield_lenient(&bytes);
+        let strict = TimeCode::decode_with_pfield(&bytes);
+        let lenient = TimeCode::decode_with_pfield_lenient(&bytes);
         if let Ok(s) = strict {
             let l = lenient.expect("lenient accepts what strict accepts");
             prop_assert!(l.anomalies().is_empty());

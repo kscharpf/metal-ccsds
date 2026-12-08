@@ -12,11 +12,11 @@ Bit-by-bit layouts of the first P-field octet of the [CUC](../reference/header-l
 
 ```
 TimeCode = Cuc(CucFormat, CucValue) | Cds(CdsFormat, CdsValue) | Ccs(CcsFormat, CcsValue) | Ascii(AsciiFormat, AsciiValue)
-decode_with_pfield(bytes)            -> Decoded (TimeCode, consumed)     // P-field present in data, strict
-decode_with_pfield_lenient(bytes)    -> Lenient<Decoded, TimeAnomaly>    // lenient (API-030, API-032)
-decode_implicit(bytes, &Format)      -> Decoded                          // P-field known from management, strict
-decode_implicit_lenient(bytes, &Format) -> Lenient<Decoded, TimeAnomaly>
-encode(&TimeCode, include_pfield, out) -> len
+TimeCode::decode_with_pfield(bytes)              -> Decoded (TimeCode, consumed)     // P-field present in data, strict
+TimeCode::decode_with_pfield_lenient(bytes)      -> Lenient<Decoded, TimeAnomaly>    // lenient (API-030, API-032)
+TimeCode::decode_implicit(bytes, &Format)        -> Decoded                          // P-field known from management, strict
+TimeCode::decode_implicit_lenient(bytes, &Format) -> Lenient<Decoded, TimeAnomaly>
+TimeCode::encode(&self, include_pfield, out)     -> len
 TimeFormat::encoded_len(include_pfield) -> len                  // const; the length encode writes (TIME-007)
 Cuc::from_instant(format, epoch_offset, Instant) -> Cuc         // TIME-015
 Cuc::to_instant(&self, epoch_offset) -> Result<Instant>        // TIME-016

@@ -28,11 +28,11 @@ pub mod view;
 pub mod writer;
 
 pub use anomaly::EppAnomaly;
-pub use config::{CheckedDataLen, DataUnit, EpiSet, EppConfig, ExtendedEpiSet};
+pub use config::{EpiSet, EppConfig, ExtendedEpiSet};
 pub use header::{
     EncapsulationFields, EncapsulationHeader, Epi, EpiExtension, HeaderLen, HeaderSize, UserDefined,
 };
-pub use view::{EncapsulationPacket, ValidatedEncapsulationPacket};
+pub use view::EncapsulationPacket;
 pub use writer::{EncapsulationWriter, encode, idle};
 
 /// Compiles and runs the examples in `README.md` as doctests; not part of the API.

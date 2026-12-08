@@ -20,27 +20,24 @@ use libfuzzer_sys::fuzz_target;
 fn check_packet(config: SppConfig, fields: PacketFields, sec: &[u8], user: &[u8], cap: usize) {
     let mut out = vec![0xA5_u8; cap];
     let mut two = vec![0x5A_u8; cap];
-    let Ok(packet) = config.packet(fields, sec, user) else {
-        let total = 6 + sec.len() + user.len();
-        assert!(
-            total == 6
-                || total > config.max_packet_len()
-                || (fields.apid.is_idle() && !sec.is_empty())
-        );
-        assert!(
-            SpacePacketWriter::begin(&mut two, &config, fields, sec.len(), user.len()).is_err()
-        );
-        assert!(
-            two.iter().all(|&b| b == 0x5A),
-            "rejected begin wrote output"
-        );
-        return;
-    };
-    let Ok(len) = encode(&packet, out.as_mut_slice()) else {
+    let Ok(len) = encode(&config, fields, sec, user, out.as_mut_slice()) else {
         assert!(
             out.iter().all(|&b| b == 0xA5),
             "rejected encode wrote output"
         );
+        let total = 6 + sec.len() + user.len();
+        if total == 6
+            || total > config.max_packet_len()
+            || (fields.apid.is_idle() && !sec.is_empty())
+        {
+            assert!(
+                SpacePacketWriter::begin(&mut two, &config, fields, sec.len(), user.len()).is_err()
+            );
+            assert!(
+                two.iter().all(|&b| b == 0x5A),
+                "rejected begin wrote output"
+            );
+        }
         return;
     };
     let decoded = SpacePacket::decode(&out).unwrap();

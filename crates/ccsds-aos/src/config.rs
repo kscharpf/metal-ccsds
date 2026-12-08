@@ -344,7 +344,7 @@ pub(crate) fn unknown_channel<
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct VcTable<const N: usize> {
     pc: PhysicalChannelConfig,
-    vcs: [Option<VcConfig>; N],
+    pub(crate) vcs: [Option<VcConfig>; N],
 }
 
 impl<const N: usize> VcTable<N> {

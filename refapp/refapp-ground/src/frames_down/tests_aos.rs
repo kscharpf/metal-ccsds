@@ -47,9 +47,8 @@ fn idle_packet(len: usize) -> Vec<u8> {
         sequence_count: SeqCount::new(0).unwrap(),
     };
     let user = vec![0; len - 6];
-    let data = SppConfig::DEFAULT.packet(fields, &[], &user).unwrap();
-    let mut out = vec![0; data.packet_len()];
-    let n = spp_encode(&data, out.as_mut_slice()).unwrap();
+    let mut out = vec![0; len];
+    let n = spp_encode(&SppConfig::DEFAULT, fields, &[], &user, out.as_mut_slice()).unwrap();
     out.truncate(n);
     out
 }

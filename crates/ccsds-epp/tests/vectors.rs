@@ -157,18 +157,13 @@ fn run(case: &CodecCase) -> Result<Value, Error> {
             let data = hex::decode(param(case, "data_hex").as_str().unwrap()).unwrap();
             let mut out = vec![0_u8; data.len() + 8];
             let cfg = any_config();
-            let unit = cfg.data_unit(fields(case)?, &data)?;
-            let n = encode(&unit, header_size(case), out.as_mut_slice())?;
+            let f = fields(case)?;
+            let n = encode(&cfg, f, header_size(case), &data, out.as_mut_slice())?;
             // The two-phase writer must produce the same octets (API-020).
             let mut two = vec![0_u8; data.len() + 8];
-            let mut w = EncapsulationWriter::begin(
-                &mut two,
-                &cfg,
-                unit.fields(),
-                header_size(case),
-                data.len(),
-            )
-            .unwrap();
+            let mut w =
+                EncapsulationWriter::begin(&mut two, &cfg, f, header_size(case), data.len())
+                    .unwrap();
             w.data_mut().copy_from_slice(&data);
             assert_eq!(w.finish(data.len()), Ok(n), "{}", case.id);
             assert_eq!(two[..n], out[..n], "{}: two-phase writer differs", case.id);
@@ -196,7 +191,7 @@ fn run(case: &CodecCase) -> Result<Value, Error> {
             let cfg = config(case)?;
             let bytes = input(case);
             let packet = EncapsulationPacket::decode(&bytes)?;
-            packet.validate(&cfg).map(|_| json!({}))
+            packet.validate(&cfg).map(|()| json!({}))
         }
         "config" => config(case).map(|_| json!({})),
         op => panic!("{}: unsupported operation {op}", case.id),

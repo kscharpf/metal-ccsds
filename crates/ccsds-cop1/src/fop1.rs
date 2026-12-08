@@ -1349,8 +1349,7 @@ impl<const Q: usize, const F: usize, const N: usize, P: Fop1Format> Fop1<Q, F, N
         now: Instant,
         out: &mut (impl ccsds_core::OutputBuffer + ?Sized),
     ) -> Result<Fop1Actions<N>> {
-        let decision = self.decide_inner(input, now, out.as_target())?;
-        Ok(decision.commit())
+        self.step_with(input, now, out, Clone::clone)
     }
 
     /// Steps one input in place, passing the resulting actions by reference to `f` without moving
@@ -1377,21 +1376,6 @@ impl<const Q: usize, const F: usize, const N: usize, P: Fop1Format> Fop1<Q, F, N
         Ok(f(&decision.draft.actions))
     }
 
-    fn decide_inner<'e, 'a, B: ccsds_core::OutputBuffer + ?Sized>(
-        &'e mut self,
-        input: Fop1Input<'a, P::Fdu<'a>>,
-        now: Instant,
-        out: &mut B,
-    ) -> Result<Fop1Decision<'e, 'a, Q, F, N, P>> {
-        let classified = self.classify(input, now)?;
-        let fdu = classified.as_ref().map_or(&[][..], |(_, ctx)| ctx.fdu);
-        let mut decision = Fop1Decision::start(self, fdu);
-        if let Some((event, ctx)) = &classified {
-            decision.run(*event, ctx, out)?;
-        }
-        Ok(decision)
-    }
-
     /// Steps the cell of `event` in the current state with the parameters of `input` (the handle,
     /// the FDU, the directive, N(R)), without classifying it (COP-005, API-058).
     ///
@@ -1410,17 +1394,6 @@ impl<const Q: usize, const F: usize, const N: usize, P: Fop1Format> Fop1<Q, F, N
         now: Instant,
         out: &mut (impl ccsds_core::OutputBuffer + ?Sized),
     ) -> Result<Fop1Actions<N>> {
-        let decision = self.decide_event_inner(event, input, now, out.as_target())?;
-        Ok(decision.commit())
-    }
-
-    fn decide_event_inner<'e, 'a, B: ccsds_core::OutputBuffer + ?Sized>(
-        &'e mut self,
-        event: Fop1Event,
-        input: Fop1Input<'a, P::Fdu<'a>>,
-        now: Instant,
-        out: &mut B,
-    ) -> Result<Fop1Decision<'e, 'a, Q, F, N, P>> {
         let mut ctx = Context {
             event,
             now,
@@ -1448,8 +1421,8 @@ impl<const Q: usize, const F: usize, const N: usize, P: Fop1Format> Fop1<Q, F, N
             Fop1Input::InvalidClcw | Fop1Input::Timeout => {}
         }
         let mut decision = Fop1Decision::start(self, ctx.fdu);
-        decision.run(event, &ctx, out)?;
-        Ok(decision)
+        decision.run(event, &ctx, out.as_target())?;
+        Ok(decision.commit())
     }
 }
 
@@ -1785,9 +1758,14 @@ mod tests {
         };
         let before = f.clone();
         let mut out = [0u8; F];
-        let _decision = f
-            .decide_inner(request(0), Instant::from_micros(1), &mut out)
-            .unwrap();
+        {
+            let classified = f.classify(request(0), Instant::from_micros(1)).unwrap();
+            let fdu = classified.as_ref().map_or(&[][..], |(_, ctx)| ctx.fdu);
+            let mut decision = super::Fop1Decision::start(&mut f, fdu);
+            if let Some((event, ctx)) = &classified {
+                decision.run(*event, ctx, &mut out).unwrap();
+            }
+        }
         assert_eq!(f, before);
         let first = frames_of(&mut f, request(0), 1);
         frames_of(&mut f, done, 2);
@@ -1901,6 +1879,40 @@ mod tests {
         )
         .unwrap_err();
         assert_eq!(err.kind(), ErrorKind::InvalidField);
+        // Exercise the exact same four paths through `Fop1::step` directly.
+        assert_eq!(
+            f.step(Fop1Input::Timeout, Instant::from_micros(2), &mut out)
+                .unwrap()
+                .len(),
+            0
+        );
+        assert_eq!(
+            f.step(
+                Fop1Input::RequestAd {
+                    handle: 2,
+                    fdu: &[]
+                },
+                Instant::from_micros(3),
+                &mut out,
+            )
+            .unwrap_err()
+            .kind(),
+            ErrorKind::InvalidField
+        );
+        let mut g = active();
+        assert_eq!(
+            g.step(
+                Fop1Input::RequestAd {
+                    handle: 2,
+                    fdu: &fdu
+                },
+                Instant::from_micros(3),
+                &mut [],
+            )
+            .unwrap_err()
+            .kind(),
+            ErrorKind::BufferTooSmall
+        );
         assert_eq!(f, before);
         // Error inside `decision.run` (buffer too small): state is unchanged.
         let mut tiny = [0u8; 2];

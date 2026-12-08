@@ -1,7 +1,5 @@
 //! Zero-copy Encapsulation Packet view (133.1 §4.1; EPP-001…EPP-007, EPP-011, API-010, API-011,
-//! API-013, API-014, API-016, GEN-013, GEN-043).
-
-use core::ops::Deref;
+//! API-013, API-014, GEN-013, GEN-043).
 
 use ccsds_core::{AnomalySet, DecodeMode, Error, ErrorDetail, ErrorKind, FieldId, Lenient, Result};
 
@@ -59,7 +57,7 @@ impl<'a> EncapsulationPacket<'a> {
     }
 
     fn decode_in(bytes: &'a [u8], mode: DecodeMode) -> Result<(Self, AnomalySet<EppAnomaly>)> {
-        let header = EncapsulationHeader::parse(bytes)?;
+        let header = EncapsulationHeader::decode(bytes)?;
         let total = usize::try_from(header.packet_len()).unwrap_or(usize::MAX);
         let data = bytes
             .get(header.header_len().octets()..total)
@@ -94,18 +92,17 @@ impl<'a> EncapsulationPacket<'a> {
     /// `InvalidField` (EPP-004, EPP-005, EPP-012), or `LengthMismatch` as for
     /// [`decode`](Self::decode).
     pub fn peek_length(prefix: &[u8]) -> Result<usize> {
-        let header = EncapsulationHeader::parse(prefix)?;
+        let header = EncapsulationHeader::decode(prefix)?;
         Ok(usize::try_from(header.packet_len()).unwrap_or(usize::MAX))
     }
 
-    /// Checks the packet against the managed parameters (133.1 §4.3.1.1.3, §5 Table 5-1, EPP-010,
-    /// API-016) and returns it as a [`ValidatedEncapsulationPacket`]; see [`EppConfig::check`].
+    /// Checks the packet against the managed parameters (133.1 §4.3.1.1.3, §5 Table 5-1, EPP-010);
+    /// see [`EppConfig::check`].
     ///
     /// # Errors
     /// As for [`EppConfig::check`].
-    pub fn validate(self, config: &EppConfig) -> Result<ValidatedEncapsulationPacket<'a>> {
-        config.check(self.epi(), self.extension(), self.data.len())?;
-        Ok(ValidatedEncapsulationPacket { packet: self })
+    pub fn validate(&self, config: &EppConfig) -> Result<()> {
+        config.check(self.epi(), self.extension(), self.data.len())
     }
 
     /// The header as plain values (133.1 §4.1.2, API-014).
@@ -168,32 +165,6 @@ impl<'a> EncapsulationPacket<'a> {
     #[must_use]
     pub const fn is_empty(&self) -> bool {
         false
-    }
-}
-
-/// An [`EncapsulationPacket`] that matches the managed parameters (133.1 §4.3.1.1.3, §5 Table
-/// 5-1; EPP-010, API-016).
-///
-/// [`EncapsulationPacket::validate`] returns it. It dereferences to the packet (RS-023
-/// `Checked`).
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct ValidatedEncapsulationPacket<'a> {
-    packet: EncapsulationPacket<'a>,
-}
-
-impl<'a> ValidatedEncapsulationPacket<'a> {
-    /// The packet, without the proof.
-    #[must_use]
-    pub const fn into_packet(self) -> EncapsulationPacket<'a> {
-        self.packet
-    }
-}
-
-impl<'a> Deref for ValidatedEncapsulationPacket<'a> {
-    type Target = EncapsulationPacket<'a>;
-
-    fn deref(&self) -> &EncapsulationPacket<'a> {
-        &self.packet
     }
 }
 
@@ -271,8 +242,8 @@ mod tests {
     }
 
     #[test]
-    fn strict_decode_has_no_anomalies_and_validate_yields_a_validated_packet() {
-        // req: API-031, API-016, EPP-010
+    fn strict_decode_has_no_anomalies_and_validate_checks_managed_parameters() {
+        // req: API-031, EPP-010
         let bytes = [0xE7, 0x01, 0x00, 0x01, 0, 0, 0, 9, 0xAB];
         assert!(EncapsulationPacket::decode(&bytes).is_err());
         let l = EncapsulationPacket::decode_lenient(&bytes).unwrap();
@@ -285,12 +256,10 @@ mod tests {
             ExtendedEpiSet::from_bits(0xFFFF),
         )
         .unwrap();
-        let v = EncapsulationPacket::decode(&packet)
-            .unwrap()
-            .validate(&accepts)
-            .unwrap();
-        assert!(v.is_idle());
-        assert_eq!(v.into_packet().len(), 1);
+        let p = EncapsulationPacket::decode(&packet).unwrap();
+        assert_eq!(p.validate(&accepts), Ok(()));
+        assert!(p.is_idle());
+        assert_eq!(p.len(), 1);
         let rejects =
             EppConfig::new(0, 8, EpiSet::from_bits(0), ExtendedEpiSet::from_bits(0)).unwrap();
         assert!(

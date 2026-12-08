@@ -3,7 +3,7 @@
 #![cfg(all(feature = "spp-time", feature = "core"))]
 
 use metal_ccsds::spp::{SecondaryHeaderLayout, SpacePacket, TimeHeaderLayout};
-use metal_ccsds::time::{CucEpoch, CucFormat, TimeCode, TimeFormat};
+use metal_ccsds::time::{CucFormat, Epoch, TimeCode, TimeFormat};
 
 #[test]
 fn time_secondary_header_through_the_facade() {
@@ -13,7 +13,7 @@ fn time_secondary_header_through_the_facade() {
     let packet = [
         0x09, 0x23, 0xC0, 0x00, 0x00, 0x04, 0x01, 0x02, 0x03, 0x04, 0xAA,
     ];
-    let format = TimeFormat::Cuc(CucFormat::new(CucEpoch::Tai1958, 4, 0).unwrap());
+    let format = TimeFormat::Cuc(CucFormat::new(Epoch::Ccsds1958, 4, 0).unwrap());
     let layout = SecondaryHeaderLayout::Time(TimeHeaderLayout::new(format, false, 0).unwrap());
     let split = SpacePacket::decode(&packet)
         .unwrap()

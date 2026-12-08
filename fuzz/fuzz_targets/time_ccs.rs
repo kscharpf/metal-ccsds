@@ -7,7 +7,6 @@
 
 use ccsds_time::{
     CalendarDate, CcsFormat, CcsVariation, Hour, Minute, Second, TimeAnomaly, TimeCode, TimeFormat,
-    decode_implicit, decode_implicit_lenient,
 };
 use libfuzzer_sys::fuzz_target;
 
@@ -21,8 +20,8 @@ fuzz_target!(|data: &[u8]| {
         CcsVariation::DayOfYear
     };
     let format = CcsFormat::new(variation, (selector >> 1) % 7).unwrap();
-    let strict = decode_implicit(t, &TimeFormat::Ccs(format));
-    let Ok(lenient) = decode_implicit_lenient(t, &TimeFormat::Ccs(format)) else {
+    let strict = TimeCode::decode_implicit(t, &TimeFormat::Ccs(format));
+    let Ok(lenient) = TimeCode::decode_implicit_lenient(t, &TimeFormat::Ccs(format)) else {
         assert!(strict.is_err());
         return;
     };

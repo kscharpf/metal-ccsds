@@ -202,11 +202,13 @@ impl ReassemblerKernel {
         map: &ReassemblerMap,
         buf: &mut [u8],
         unit: Unit<'_>,
+        #[cfg_attr(
+            not(feature = "uslp"),
+            expect(unused_variables, reason = "only USLP StreamData carries after_gap")
+        )]
         gap: bool,
         cx: &mut Cx<'_, B>,
     ) -> Result<()> {
-        #[cfg(not(feature = "uslp"))]
-        let _ = gap;
         // Only an octet stream (and an idle TFDF) has no maximum, and uses none.
         let max = match unit {
             #[cfg(feature = "uslp")]

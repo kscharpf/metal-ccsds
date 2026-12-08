@@ -23,10 +23,8 @@ fn main() -> Result<(), metal_ccsds::core::Error> {
         sequence_flags: SequenceFlags::Unsegmented,
         sequence_count: SeqCount::try_from(42)?,
     };
-    let packet = SppConfig::DEFAULT.packet(fields, &[], b"hello")?;
-
     let mut buf = [0_u8; 64];
-    let len = encode(&packet, &mut buf)?;
+    let len = encode(&SppConfig::DEFAULT, fields, &[], b"hello", &mut buf)?;
     assert_eq!(len, PRIMARY_HEADER_LEN + 5);
 
     let decoded = SpacePacket::decode(&buf[..len])?;

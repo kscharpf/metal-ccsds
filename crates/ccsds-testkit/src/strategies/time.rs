@@ -9,9 +9,9 @@
 
 use ccsds_time::{
     Agency, AgencyFormat, AsciiFormat, AsciiTime, CalendarDate, Ccs, CcsFormat, CcsValue,
-    CcsVariation, Cds, CdsDayLen, CdsEpoch, CdsFormat, CdsSubMs, CdsValue, Cuc, CucEpoch,
-    CucFormat, CucValue, Fraction, Hour, MAX_FRACTION_DIGITS, Micros, Minute, Month, MsOfDay,
-    PFieldTail, Picos, Second, SubMillis, TimeCode, TimeCodeId, TimeFormat, Year,
+    CcsVariation, Cds, CdsDayLen, CdsFormat, CdsSubMs, CdsValue, Cuc, CucFormat, CucValue, Epoch,
+    Fraction, Hour, MAX_FRACTION_DIGITS, Micros, Minute, Month, MsOfDay, PFieldTail, Picos, Second,
+    SubMillis, TimeCode, TimeCodeId, TimeFormat, Year,
 };
 use proptest::prelude::*;
 
@@ -67,16 +67,16 @@ fn above_u64(max: u64) -> BoxedStrategy<u64> {
 
 // ----- CUC (301.0 §3.2) -----
 
-/// Level 1 (1958 TAI) or Level 2 (agency) epoch (301.0 §3.2.2, TIME-010).
-pub fn cuc_epoch() -> impl Strategy<Value = CucEpoch> {
-    prop_oneof![Just(CucEpoch::Tai1958), Just(CucEpoch::Agency)]
+/// Level 1 (1958) or Level 2 (agency) epoch (301.0 §3.2.2, §3.3.2; TIME-010, TIME-020).
+pub fn epoch() -> impl Strategy<Value = Epoch> {
+    prop_oneof![Just(Epoch::Ccsds1958), Just(Epoch::Agency)]
 }
 
 /// A conformant CUC format: 1–7 coarse and 0–10 fine octets, P-field octet 2 forced or not, and
 /// mission bits 0–3 (301.0 §3.2.2; TIME-010, TIME-013).
 pub fn cuc_format() -> impl Strategy<Value = CucFormat> {
     (
-        cuc_epoch(),
+        epoch(),
         1_u8..=CucFormat::MAX_COARSE,
         0_u8..=CucFormat::MAX_FINE,
         0_u8..3,
@@ -160,11 +160,6 @@ pub fn nanos() -> impl Strategy<Value = u32> {
 
 // ----- CDS (301.0 §3.3) -----
 
-/// The 1958 or an agency-defined epoch (301.0 §3.3.2, TIME-020).
-pub fn cds_epoch() -> impl Strategy<Value = CdsEpoch> {
-    prop_oneof![Just(CdsEpoch::Ccsds1958), Just(CdsEpoch::Agency)]
-}
-
 /// A 16- or 24-bit day segment (301.0 §3.3.2, TIME-020).
 pub fn cds_day_len() -> impl Strategy<Value = CdsDayLen> {
     prop_oneof![Just(CdsDayLen::Bits16), Just(CdsDayLen::Bits24)]
@@ -181,7 +176,7 @@ pub fn cds_sub_ms() -> impl Strategy<Value = CdsSubMs> {
 
 /// A conformant CDS format: every epoch, day length, and resolution (301.0 §3.3.2, TIME-020).
 pub fn cds_format() -> impl Strategy<Value = CdsFormat> {
-    (cds_epoch(), cds_day_len(), cds_sub_ms()).prop_map(|(e, d, s)| CdsFormat::new(e, d, s))
+    (epoch(), cds_day_len(), cds_sub_ms()).prop_map(|(e, d, s)| CdsFormat::new(e, d, s))
 }
 
 /// A CDS format with 1–7 undefined P-field octets (TIME-005).
@@ -250,7 +245,11 @@ pub fn cds() -> impl Strategy<Value = Cds> {
 
 /// A CDS code in `format` (301.0 §3.3; TIME-020, TIME-021).
 pub fn cds_in(format: CdsFormat) -> impl Strategy<Value = Cds> {
-    cds_value(format).prop_filter_map("value fits", move |v| Cds::new(format, v).ok())
+    cds_value(format).prop_filter_map("value fits", move |v| {
+        Cds::new(format.epoch(), format.day_len(), v)
+            .ok()
+            .map(|c| c.with_tail(format.tail()))
+    })
 }
 
 // ----- Calendar fields and CCS (301.0 §3.4, Annex A) -----
@@ -342,7 +341,11 @@ pub fn ccs() -> impl Strategy<Value = Ccs> {
 
 /// A CCS code in `format` (301.0 §3.4, TIME-030).
 pub fn ccs_in(format: CcsFormat) -> impl Strategy<Value = Ccs> {
-    ccs_value(format).prop_filter_map("value fits", move |v| Ccs::new(format, v).ok())
+    ccs_value(format).prop_filter_map("value fits", move |v| {
+        Ccs::new(format.subsecond_octets(), v)
+            .ok()
+            .map(|c| c.with_tail(format.tail()))
+    })
 }
 
 /// Sub-second values with more digits than `format`'s sub-second octets hold, `10^(2n)` drawn
@@ -605,8 +608,7 @@ mod tests {
     use crate::strategies::config;
     use ccsds_core::ErrorKind;
     use ccsds_time::{
-        AsciiOptions, AsciiTime, Ccs, CcsValue, CdsDayLen, Cuc, CucValue, Fraction, MsOfDay, Picos,
-        TimeCode, decode_with_pfield, decode_with_pfield_lenient,
+        AsciiTime, Ccs, CcsValue, CdsDayLen, Cuc, CucValue, Fraction, MsOfDay, Picos, TimeCode,
     };
     use proptest::prelude::*;
 
@@ -627,7 +629,7 @@ mod tests {
         fn conformant_codes_decode_strictly(code in time_code()) {
             // req: VER-054, TIME-001, TIME-003
             let octets = encode_with_pfield(&code);
-            prop_assert!(is(&decode_with_pfield(&octets).unwrap(), &octets, &code));
+            prop_assert!(is(&TimeCode::decode_with_pfield(&octets).unwrap(), &octets, &code));
         }
 
         #[test]
@@ -635,18 +637,18 @@ mod tests {
             // req: VER-054, TIME-005
             let octets = encode_with_pfield(&code);
             prop_assert_eq!(
-                decode_with_pfield(&octets).map_err(|e| e.kind()).err(),
+                TimeCode::decode_with_pfield(&octets).map_err(|e| e.kind()).err(),
                 Some(ErrorKind::ReservedValue)
             );
-            prop_assert!(is(&decode_with_pfield_lenient(&octets).unwrap(), &octets, &code));
+            prop_assert!(is(&TimeCode::decode_with_pfield_lenient(&octets).unwrap(), &octets, &code));
         }
 
         #[test]
         fn boundary_inputs_never_panic(a in time_code_near_boundary(), b in time_code_decoder_input()) {
             // req: VER-054, GEN-020
             for bytes in [a, b] {
-                let _ = decode_with_pfield(&bytes);
-                let _ = decode_with_pfield_lenient(&bytes);
+                let _ = TimeCode::decode_with_pfield(&bytes);
+                let _ = TimeCode::decode_with_pfield_lenient(&bytes);
             }
         }
 
@@ -676,15 +678,15 @@ mod tests {
             prop_assert!(Cuc::new(f, CucValue::new(ok.coarse(), fine)).is_err());
             prop_assert!(Cuc::new(f, ok).is_ok());
             let v = CcsValue { subsecond: sub, ..c.value() };
-            prop_assert!(Ccs::new(c.format(), v).is_err());
+            prop_assert!(Ccs::new(c.format().subsecond_octets(), v).is_err());
         }
 
         #[test]
         fn ascii_times_parse_back(t in ascii_time(), noise in ascii_parser_input()) {
             // req: VER-054, TIME-031
             let text = ascii_text(&t);
-            prop_assert_eq!(AsciiTime::parse(&text, &AsciiOptions::DEFAULT), Ok(t));
-            let _ = AsciiTime::parse(&noise, &AsciiOptions::DEFAULT);
+            prop_assert_eq!(AsciiTime::parse(&text), Ok(t));
+            let _ = AsciiTime::parse(&noise);
         }
     }
 }

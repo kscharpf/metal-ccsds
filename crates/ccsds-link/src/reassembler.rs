@@ -725,9 +725,10 @@ fn check_packets(unit: Unit<'_>, gap: bool, buf: &[u8], max_sdu_len: usize) -> R
                 single_packet(buf, data)?;
             }
         }
-        Unit::Last(_) | Unit::First(_) | Unit::Continuing(_) => {}
         #[cfg(feature = "uslp")]
-        Unit::Stream(_) | Unit::Idle => {}
+        Unit::Last(_) | Unit::First(_) | Unit::Continuing(_) | Unit::Stream(_) | Unit::Idle => {}
+        #[cfg(not(feature = "uslp"))]
+        Unit::Last(_) | Unit::First(_) | Unit::Continuing(_) => {}
     }
     Ok(())
 }

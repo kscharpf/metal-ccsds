@@ -7,7 +7,7 @@ use metal_ccsds::spp::{
     PacketFields, PacketType, Segmenter, SegmenterState, SequenceCounter, SequenceFlags,
     SpacePacketWriter, SppConfig,
 };
-use metal_ccsds::time::{Cuc, CucEpoch, CucFormat, TimeCode, TimeFormat};
+use metal_ccsds::time::{Cuc, CucFormat, Epoch, TimeCode, TimeFormat};
 use refapp_scenario::generated::{apid, time};
 use refapp_scenario::{Instant, Output};
 
@@ -54,7 +54,7 @@ impl Stream {
 /// The CUC format of every on-board time code: Level 1, 4 coarse and 2 fractional octets (§5).
 const fn cuc_format() -> Result<CucFormat> {
     CucFormat::new(
-        CucEpoch::Tai1958,
+        Epoch::Ccsds1958,
         time::CUC_COARSE_OCTETS,
         time::CUC_FINE_OCTETS,
     )

@@ -147,9 +147,8 @@ mod spp {
         let data = vec![0_u8; data_len];
         let (secondary, user) = data.split_at(usize::from(flag(p.secondary)?));
         let config = SppConfig::new(MAX_PACKET_LEN).ok()?;
-        let packet = config.packet(fields, secondary, user).ok()?;
         let mut out = vec![0_u8; data_len + PRIMARY_HEADER_LEN];
-        let n = encode(&packet, out.as_mut_slice()).ok()?;
+        let n = encode(&config, fields, secondary, user, out.as_mut_slice()).ok()?;
         out.truncate(n);
         Some(out)
     }
@@ -1574,8 +1573,8 @@ mod time {
 
     use ccsds_core::field;
     use ccsds_time::{
-        CcsFormat, CcsVariation, CdsDayLen, CdsEpoch, CdsFormat, CdsSubMs, CucEpoch, CucFormat,
-        PField, PFieldTail, TimeCodeId,
+        CcsFormat, CcsVariation, CdsDayLen, CdsFormat, CdsSubMs, CucFormat, Epoch, PField,
+        PFieldTail, TimeCodeId,
     };
 
     use super::{Header, encoded, flag, rejected, small};
@@ -1607,9 +1606,9 @@ mod time {
 
     fn cuc(u: U) -> Option<Vec<u8>> {
         let epoch = if flag(u.epoch)? {
-            CucEpoch::Agency
+            Epoch::Agency
         } else {
-            CucEpoch::Tai1958
+            Epoch::Ccsds1958
         };
         let mut format = CucFormat::new(
             epoch,
@@ -1684,9 +1683,9 @@ epoch selects, is read by `PField::parse`",
     fn cds(d: D) -> Option<Vec<u8>> {
         let mut format = CdsFormat::new(
             if flag(d.epoch)? {
-                CdsEpoch::Agency
+                Epoch::Agency
             } else {
-                CdsEpoch::Ccsds1958
+                Epoch::Ccsds1958
             },
             if flag(d.day)? {
                 CdsDayLen::Bits24

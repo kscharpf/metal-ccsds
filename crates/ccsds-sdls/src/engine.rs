@@ -11,8 +11,39 @@ use crate::aad::{MAX_AAD_LEN, build_aad};
 use crate::header::{HeaderFormat, SecurityHeaderView, decode_spi, encode_header};
 use crate::provider::{AeadProvider, FreshNonce};
 use crate::types::{
-    AntiReplayWindow, KeyId, MacLen, SequenceNumber, ServiceType, Spi, VerificationStatus,
+    AntiReplayWindow, IvLen, KeyId, MacLen, SequenceNumber, ServiceType, SnLen, Spi,
+    VerificationStatus,
 };
+
+/// Cryptographic service configuration of a Security Association (355.0-B-2 §4.2.2.4–6,
+/// Table 6-1; RS-020, OI-85).
+///
+/// Carries only the parameters valid for each service so illegal combinations (such as AEAD with
+/// a separate SN field, or Clear Mode with a key) are unrepresentable.
+#[non_exhaustive]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ServiceConfig {
+    /// Authenticated Encryption with Associated Data (CCSDS 352.0-B-2 / 355.0-B-2 Annex E).
+    ///
+    /// Uses the IV as the anti-replay counter (no separate SN field). `iv_len` must be in
+    /// `1..=16` and `mac_len` must be non-zero (`8..=64`).
+    AuthenticatedEncryption {
+        /// Opaque cryptographic key handle passed to the [`AeadProvider`] (§4.2.2.5; OI-84).
+        key: KeyId,
+        /// Transmitted IV length in octets (`1..=16`; Annex E).
+        iv_len: IvLen,
+        /// Transmitted MAC (Security Trailer) length in octets (`8..=64`; §4.1.2).
+        mac_len: MacLen,
+    },
+    /// Clear mode (no-op cryptographic transform for development/testing, 355.0-B-2 §4.2.2.4
+    /// Note).
+    ClearMode {
+        /// Security Header field lengths (§4.1.1).
+        header: HeaderFormat,
+        /// Security Trailer (MAC) length (§4.1.2).
+        mac_len: MacLen,
+    },
+}
 
 /// Validated static and initial dynamic parameters of one Security Association
 /// (355.0-B-2 §4.2.2, Table 6-1; RS-020).
@@ -21,7 +52,7 @@ pub struct SaConfig {
     spi: Spi,
     ctx: FrameCtx,
     service: ServiceType,
-    key: KeyId,
+    key: Option<KeyId>,
     header: HeaderFormat,
     mac_len: MacLen,
     window: AntiReplayWindow,
@@ -57,49 +88,49 @@ impl SaConfig {
     /// # Errors
     /// `InvalidConfig` if:
     /// - `ctx` addresses the Only Idle Data VCID 63 on AOS or USLP (`vc_id`; 355.0-B-2 §4.2.2.2.3);
-    /// - `header.pl_len() > 0` (`pl_len`; block-cipher padding is not supported in this phase);
-    /// - `header.sn_len() == 0` and `header.iv_len() > 16` (`iv_len`; counter-mode IV exceeds the
-    ///   128-bit [`SequenceNumber`] width);
-    /// - `service` is [`ServiceType::AuthenticatedEncryption`] and `mac_len == 0`
-    ///   (`security_trailer_len`), `iv_len == 0` (`iv_len`), or `sn_len > 0` (`sn_len`; Annex E
-    ///   AEAD uses the IV as the anti-replay counter);
+    /// - `service` is [`ServiceConfig::AuthenticatedEncryption`] and `mac_len == 0`
+    ///   (`security_trailer_len`) or `iv_len` is `0` or `> 16` (`iv_len`);
+    /// - `service` is [`ServiceConfig::ClearMode`] with `sn_len == 0` and `iv_len > 16` (`iv_len`;
+    ///   counter-mode IV exceeds the 128-bit [`SequenceNumber`] width);
     /// - `initial_sn` does not fit within the active counter width (`initial_sn`; `RS-020`).
-    #[expect(
-        clippy::too_many_arguments,
-        reason = "complete SA parameter set (Table 6-1)"
-    )]
     pub const fn new(
         spi: Spi,
         ctx: FrameCtx,
-        service: ServiceType,
-        key: KeyId,
-        header: HeaderFormat,
-        mac_len: MacLen,
+        service: ServiceConfig,
         window: AntiReplayWindow,
         initial_sn: SequenceNumber,
     ) -> Result<Self> {
         if is_oid_channel(ctx) {
             return Err(Error::new(ErrorKind::InvalidConfig).with_field(field::VC_ID));
         }
-        if header.pl_len().get() > 0 {
-            return Err(Error::new(ErrorKind::InvalidConfig).with_field(field::PL_LEN));
-        }
-        if header.sn_len().get() == 0 && header.iv_len().get() > SequenceNumber::MAX_OCTETS {
-            return Err(Error::new(ErrorKind::InvalidConfig).with_field(field::IV_LEN));
-        }
-        if matches!(service, ServiceType::AuthenticatedEncryption) {
-            if mac_len.get() == 0 {
-                return Err(
-                    Error::new(ErrorKind::InvalidConfig).with_field(field::SECURITY_TRAILER_LEN)
-                );
+        let (service_type, key, header, mac_len) = match service {
+            ServiceConfig::AuthenticatedEncryption {
+                key,
+                iv_len,
+                mac_len,
+            } => {
+                if mac_len.get() == 0 {
+                    return Err(Error::new(ErrorKind::InvalidConfig)
+                        .with_field(field::SECURITY_TRAILER_LEN));
+                }
+                if iv_len.get() == 0 || iv_len.get() > SequenceNumber::MAX_OCTETS {
+                    return Err(Error::new(ErrorKind::InvalidConfig).with_field(field::IV_LEN));
+                }
+                (
+                    ServiceType::AuthenticatedEncryption,
+                    Some(key),
+                    HeaderFormat::new(iv_len, SnLen::NONE),
+                    mac_len,
+                )
             }
-            if header.iv_len().get() == 0 {
-                return Err(Error::new(ErrorKind::InvalidConfig).with_field(field::IV_LEN));
+            ServiceConfig::ClearMode { header, mac_len } => {
+                if header.sn_len().get() == 0 && header.iv_len().get() > SequenceNumber::MAX_OCTETS
+                {
+                    return Err(Error::new(ErrorKind::InvalidConfig).with_field(field::IV_LEN));
+                }
+                (ServiceType::ClearMode, None, header, mac_len)
             }
-            if header.sn_len().get() > 0 {
-                return Err(Error::new(ErrorKind::InvalidConfig).with_field(field::SN_LEN));
-            }
-        }
+        };
         let counter_len = if header.sn_len().get() > 0 {
             header.sn_len().get()
         } else {
@@ -111,7 +142,7 @@ impl SaConfig {
         Ok(Self {
             spi,
             ctx,
-            service,
+            service: service_type,
             key,
             header,
             mac_len,
@@ -134,10 +165,11 @@ impl SaConfig {
         Self::new(
             spi,
             ctx,
-            ServiceType::AuthenticatedEncryption,
-            key,
-            HeaderFormat::BASELINE_GCM,
-            MacLen::BASELINE_GCM,
+            ServiceConfig::AuthenticatedEncryption {
+                key,
+                iv_len: IvLen::BASELINE_GCM,
+                mac_len: MacLen::BASELINE_GCM,
+            },
             window,
             SequenceNumber::ZERO,
         )
@@ -146,8 +178,8 @@ impl SaConfig {
     /// Clear Mode SA (355.0-B-2 §4.2.2.4; API-070, RS-020) with no cryptographic transformation.
     ///
     /// # Errors
-    /// `InvalidConfig` if `ctx` addresses OID VCID 63 (`vc_id`), `header.pl_len() > 0` (`pl_len`),
-    /// or `header.sn_len() == 0` and `header.iv_len() > 16` (`iv_len`).
+    /// `InvalidConfig` if `ctx` addresses OID VCID 63 (`vc_id`), or `header.sn_len() == 0` and
+    /// `header.iv_len() > 16` (`iv_len`).
     pub const fn clear_mode(
         spi: Spi,
         ctx: FrameCtx,
@@ -158,10 +190,7 @@ impl SaConfig {
         Self::new(
             spi,
             ctx,
-            ServiceType::ClearMode,
-            KeyId::new(0),
-            header,
-            mac_len,
+            ServiceConfig::ClearMode { header, mac_len },
             window,
             SequenceNumber::ZERO,
         )
@@ -198,9 +227,10 @@ impl SaConfig {
         self.service
     }
 
-    /// Opaque cryptographic key handle passed to the [`AeadProvider`] (355.0-B-2 §4.2.2.5; OI-84).
+    /// Opaque cryptographic key handle passed to the [`AeadProvider`], or `None` for Clear Mode
+    /// (355.0-B-2 §4.2.2.5; OI-84).
     #[must_use]
-    pub const fn key(self) -> KeyId {
+    pub const fn key(self) -> Option<KeyId> {
         self.key
     }
 
@@ -315,9 +345,8 @@ impl<P: AeadProvider, const N: usize> SecurityHook for SdlsEngine<P, N> {
         let tag_out = trailer_and_after
             .get_mut(..fields.trailer().len())
             .unwrap_or_default();
-        if let Some(nonce) = plan.fresh_nonce {
-            self.provider
-                .seal_in_place(plan.key, nonce, aad, data, tag_out)
+        if let Some((key, nonce)) = plan.aead {
+            self.provider.seal_in_place(key, nonce, aad, data, tag_out)
         } else {
             tag_out.fill(0);
             Ok(())
@@ -353,12 +382,12 @@ impl<P: AeadProvider, const N: usize> SecurityHook for SdlsEngine<P, N> {
             .unwrap_or_default();
 
         // §4.2.4.4 a–e: verify MAC / AEAD tag before checking or advancing anti-replay.
-        let open_res = if matches!(plan.service, ServiceType::AuthenticatedEncryption) {
+        let open_res = if let Some(key) = plan.key {
             // Invariant: `IvLen` is bounded by `iv_buf.len() == 32` and `build_aad` guarantees
             // `plan.aad_len <= MAX_AAD_LEN == aad_buf.len()`.
             let iv = iv_buf.get(..plan.iv_len).unwrap_or_default();
             let aad = aad_buf.get(..plan.aad_len).unwrap_or_default();
-            self.provider.open_in_place(plan.key, iv, aad, data, tag)
+            self.provider.open_in_place(key, iv, aad, data, tag)
         } else {
             Ok(())
         };
@@ -378,15 +407,13 @@ impl<P: AeadProvider, const N: usize> SecurityHook for SdlsEngine<P, N> {
 }
 
 struct ProtectPlan {
-    key: KeyId,
-    fresh_nonce: Option<FreshNonce>,
+    aead: Option<(KeyId, FreshNonce)>,
     aad_len: usize,
 }
 
 struct VerifyPlan {
     spi: Spi,
-    key: KeyId,
-    service: ServiceType,
+    key: Option<KeyId>,
     iv_len: usize,
     aad_len: usize,
     managed_sn: SequenceNumber,
@@ -455,46 +482,36 @@ fn prepare_protect(
         sa.sn
     };
 
-    let fresh_nonce = {
+    let aead = {
         let Some(sh_dst) = frame.get_mut(fields.header()) else {
             return Err(Error::new(ErrorKind::InvalidField).with_field(field::SECURED_FIELDS));
         };
-        match config.service {
-            ServiceType::AuthenticatedEncryption => {
-                // Mint a single-use FreshNonce from the incremented counter (355.0-B-2 Annex E).
-                let nonce = FreshNonce::from_counter(next_sn, config.header.iv_len().as_u8())?;
-                encode_header(
-                    sh_dst,
-                    config.header,
-                    config.spi,
-                    nonce.as_bytes(),
-                    &[],
-                    &[],
-                )?;
-                Some(nonce)
+        if let Some(key) = config.key {
+            // Mint a single-use FreshNonce from the incremented counter (355.0-B-2 Annex E).
+            let nonce = FreshNonce::from_counter(next_sn, config.header.iv_len().as_u8())?;
+            let _ = encode_header(config.header, config.spi, nonce.as_bytes(), &[], sh_dst)?;
+            Some((key, nonce))
+        } else {
+            let mut iv_buf = [0_u8; 32];
+            let mut sn_buf = [0_u8; 8];
+            let iv_len = config.header.iv_len().get();
+            let sn_len = config.header.sn_len().get();
+            // Invariant: `IvLen` <= 32 (`iv_buf.len()`) and `SnLen` <= 8 (`sn_buf.len()`).
+            let iv_slice = iv_buf.get_mut(..iv_len).unwrap_or_default();
+            let sn_slice = sn_buf.get_mut(..sn_len).unwrap_or_default();
+            if sn_len > 0 {
+                next_sn.encode_be(sn_slice)?;
+            } else if iv_len > 0 {
+                next_sn.encode_be(iv_slice)?;
+            } else {
+                // ClearMode SA with neither IV nor SN.
             }
-            ServiceType::ClearMode => {
-                let mut iv_buf = [0_u8; 32];
-                let mut sn_buf = [0_u8; 8];
-                let iv_len = config.header.iv_len().get();
-                let sn_len = config.header.sn_len().get();
-                // Invariant: `IvLen` <= 32 (`iv_buf.len()`) and `SnLen` <= 8 (`sn_buf.len()`).
-                let iv_slice = iv_buf.get_mut(..iv_len).unwrap_or_default();
-                let sn_slice = sn_buf.get_mut(..sn_len).unwrap_or_default();
-                if sn_len > 0 {
-                    next_sn.encode_be(sn_slice)?;
-                } else if iv_len > 0 {
-                    next_sn.encode_be(iv_slice)?;
-                } else {
-                    // ClearMode SA with neither IV nor SN.
-                }
-                encode_header(sh_dst, config.header, config.spi, iv_slice, sn_slice, &[])?;
-                None
-            }
+            let _ = encode_header(config.header, config.spi, iv_slice, sn_slice, sh_dst)?;
+            None
         }
     };
 
-    let aad_len = build_aad(&ctx, frame, fields, config.header.iv_range(), aad_buf)?;
+    let aad_len = build_aad(&ctx, frame, fields, config.header, aad_buf)?;
     let trailer_range = fields.trailer();
     if trailer_range.start > frame.len() || trailer_range.end > frame.len() {
         return Err(Error::new(ErrorKind::InvalidField).with_field(field::SECURED_FIELDS));
@@ -509,11 +526,7 @@ fn prepare_protect(
         }
     }
 
-    Ok(ProtectPlan {
-        key: config.key,
-        fresh_nonce,
-        aad_len,
-    })
+    Ok(ProtectPlan { aead, aad_len })
 }
 
 fn prepare_verify(
@@ -569,7 +582,7 @@ fn prepare_verify(
         None
     };
 
-    let aad_len = build_aad(&ctx, frame, fields, config.header.iv_range(), aad_buf)?;
+    let aad_len = build_aad(&ctx, frame, fields, config.header, aad_buf)?;
     let trailer_range = fields.trailer();
     if trailer_range.start > frame.len() || trailer_range.end > frame.len() {
         return Err(Error::new(ErrorKind::InvalidField).with_field(field::SECURED_FIELDS));
@@ -578,7 +591,6 @@ fn prepare_verify(
     Ok(VerifyPlan {
         spi,
         key: config.key,
-        service: config.service,
         iv_len,
         aad_len,
         managed_sn,
@@ -637,7 +649,7 @@ impl<P, const N: usize> StateIntegrity for SdlsEngine<P, N> {
                 Some(entry) => {
                     h.update_u8(1);
                     h.update_u16(entry.config.spi.get());
-                    h.update_u32(entry.config.key.get());
+                    h.update_u32(entry.config.key.map_or(0, KeyId::get));
                     h.update_usize(entry.config.mac_len.get());
                     h.update_u64(entry.config.window.get());
                     h.update_u128(entry.sn.get());

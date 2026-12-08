@@ -244,7 +244,6 @@ fn decode_tc(scenario: &Scenario, level: Level, octets: &[u8]) -> Result<Decoded
 /// An AOS frame of the downlink (§4.3.1): FHEC corrected, FECF checked, the channel one of the
 /// configured VCs and no OID frame, the `VC_OCF` a CLCW (APP-169, APP-170, APP-173, APP-174).
 fn decode_aos(scenario: &Scenario, octets: &[u8]) -> Result<DecodedFrame, String> {
-    use metal_ccsds::core::Check as _;
     let scid = scenario.spacecraft_id.get();
     let a = &scenario.aos;
     let id_err = |what: &str, e: &dyn std::fmt::Debug| format!("AOS {what} of the scenario: {e:?}");

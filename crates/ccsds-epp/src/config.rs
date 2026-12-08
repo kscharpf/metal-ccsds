@@ -8,7 +8,7 @@ use ccsds_core::{Error, ErrorDetail, ErrorKind, Result};
 
 use crate::field;
 use crate::header::{
-    EncapsulationFields, EncapsulationHeader, Epi, EpiExtension, HeaderSize, invalid, len_u64,
+    EncapsulationFields, EncapsulationHeader, Epi, EpiExtension, HeaderSize, len_u64,
 };
 
 /// Widens `u32` to `u64` in `const` context (`From` is not yet `const`).
@@ -167,30 +167,19 @@ impl EppConfig {
 
     /// Checks a data unit's protocol identifiers and length against the managed parameters
     /// (EPP-010). Used at the receiving end by
-    /// [`EncapsulationPacket::validate`](crate::view::EncapsulationPacket::validate); the
-    /// sending end goes through [`data_unit`](Self::data_unit) or [`header`](Self::header),
-    /// which encoders require (133.1 §4.2.1.1.2). An Idle Packet carries no data unit for a user
-    /// (133.1 §4.1.3.1.3, §4.3.1.1.3) and always passes.
-    ///
-    /// The result is a [`CheckedDataLen`], which only this function and the crate-internal length
-    /// check build (RS-020).
+    /// [`EncapsulationPacket::validate`](crate::view::EncapsulationPacket::validate) and at the
+    /// sending end by [`encode`](crate::writer::encode) and [`header`](Self::header) (133.1
+    /// §4.2.1.1.2). An Idle Packet carries no data unit for a user (133.1 §4.1.3.1.3, §4.3.1.1.3)
+    /// and always passes.
     ///
     /// # Errors
     /// - `UnknownChannel` (`epi`) if the EPI is not in the valid set.
     /// - `UnknownChannel` (`epi_extension`) if the EPI is `110` and the extension is absent or
     ///   not in the valid extended set.
     /// - `OutOfRange` (`data_len`) if `data_len` is outside `min_data_len..=max_data_len`.
-    pub fn check(
-        &self,
-        epi: Epi,
-        extension: Option<EpiExtension>,
-        data_len: usize,
-    ) -> Result<CheckedDataLen> {
+    pub fn check(&self, epi: Epi, extension: Option<EpiExtension>, data_len: usize) -> Result<()> {
         if epi.is_idle() {
-            return Ok(CheckedDataLen {
-                len: data_len,
-                limits: false,
-            });
+            return Ok(());
         }
         self.check_ids(epi, extension)?;
         self.check_len(data_len)
@@ -210,7 +199,7 @@ impl EppConfig {
     }
 
     /// The length part of [`check`](Self::check) for a non-idle EPI.
-    pub(crate) fn check_len(&self, data_len: usize) -> Result<CheckedDataLen> {
+    pub(crate) fn check_len(&self, data_len: usize) -> Result<()> {
         let len = len_u64(data_len);
         if len < u64::from(self.min_data_len) {
             return Err(Error::out_of_range(
@@ -226,10 +215,7 @@ impl EppConfig {
                 len,
             ));
         }
-        Ok(CheckedDataLen {
-            len: data_len,
-            limits: true,
-        })
+        Ok(())
     }
 
     /// Checks the identifiers in `fields` for the sending end (133.1 §4.2.1.1.2); idle fields
@@ -239,24 +225,6 @@ impl EppConfig {
             return Ok(());
         }
         self.check_ids(fields.epi(), Some(fields.extension()))
-    }
-
-    /// A data unit ready for encoding: `fields` and `data` checked once against the managed
-    /// parameters at the sending end (133.1 §4.2.1.1.2, EPP-010, RS-020).
-    ///
-    /// # Errors
-    /// The errors of [`check`](Self::check), and `InvalidField` (`epi`) for an empty data field
-    /// with a non-idle EPI (EPP-005).
-    pub fn data_unit<'a>(
-        &self,
-        fields: EncapsulationFields,
-        data: &'a [u8],
-    ) -> Result<DataUnit<'a>> {
-        let len = self.check(fields.epi(), Some(fields.extension()), data.len())?;
-        if data.is_empty() && !fields.epi().is_idle() {
-            return Err(invalid(field::EPI));
-        }
-        Ok(DataUnit { fields, data, len })
     }
 
     /// The header for a checked data unit of `data_len` octets, without the data: for streaming
@@ -274,73 +242,8 @@ impl EppConfig {
         size: HeaderSize,
         data_len: usize,
     ) -> Result<EncapsulationHeader> {
-        let data_len = self
-            .check(fields.epi(), Some(fields.extension()), data_len)?
-            .get();
+        self.check(fields.epi(), Some(fields.extension()), data_len)?;
         EncapsulationHeader::for_data(fields, size, data_len)
-    }
-}
-
-/// A data field length that [`EppConfig::check`] returned for a configuration (133.1 §5
-/// Table 5-1, EPP-010, RS-020), with the guarantee it carries.
-///
-/// For a non-idle EPI, [`within_limits`](Self::within_limits) is `true`: the length is within the
-/// managed parameters `min_data_len..=max_data_len`. For an Idle EPI it is `false`: an Idle Packet
-/// carries no user data unit and is exempt from Table 5-1 (133.1 §4.1.3.1.3, OI-17 (3)), so
-/// `check` carries its length through unchecked and the format limit of
-/// `EncapsulationHeader::for_data` is the only bound. The fields are private and only the checks
-/// in this module build one, so a caller that needs the managed-parameter guarantee tests
-/// `within_limits` instead of knowing the EPI.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub struct CheckedDataLen {
-    len: usize,
-    limits: bool,
-}
-
-impl CheckedDataLen {
-    /// The data field length in octets.
-    #[must_use]
-    pub const fn get(self) -> usize {
-        self.len
-    }
-
-    /// Whether the length was checked against `min_data_len..=max_data_len`: `true` for a
-    /// non-idle EPI, `false` for an Idle EPI (133.1 §4.1.3.1.3, OI-17 (3)).
-    #[must_use]
-    pub const fn within_limits(self) -> bool {
-        self.limits
-    }
-}
-
-/// A user data unit checked against the managed parameters (133.1 §4.2.1.1.2, EPP-010).
-///
-/// Built only by [`EppConfig::data_unit`], so holding one proves its EPI, extended EPI, and length
-/// are valid for the configuration (RS-020). [`encode`](crate::writer::encode) requires one.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub struct DataUnit<'a> {
-    fields: EncapsulationFields,
-    data: &'a [u8],
-    len: CheckedDataLen,
-}
-
-impl<'a> DataUnit<'a> {
-    /// The length of [`data`](Self::data), as the proof that the configuration accepted it
-    /// (133.1 §5 Table 5-1, EPP-010, RS-020).
-    #[must_use]
-    pub const fn data_len(&self) -> CheckedDataLen {
-        self.len
-    }
-
-    /// The header fields (133.1 §4.1.2, EPP-008).
-    #[must_use]
-    pub const fn fields(&self) -> EncapsulationFields {
-        self.fields
-    }
-
-    /// The data to encapsulate (133.1 §4.1.3, EPP-010).
-    #[must_use]
-    pub const fn data(&self) -> &'a [u8] {
-        self.data
     }
 }
 
@@ -357,7 +260,7 @@ pub(crate) const ANY: EppConfig = EppConfig {
 #[cfg(test)]
 #[cfg_attr(coverage_nightly, coverage(off))]
 mod tests {
-    use super::{CheckedDataLen, EpiSet, EppConfig, ExtendedEpiSet, MAX_DATA_LEN};
+    use super::{EpiSet, EppConfig, ExtendedEpiSet, MAX_DATA_LEN};
     use crate::field;
     use crate::header::{Epi, EpiExtension};
     use ccsds_core::{ErrorDetail, ErrorKind};
@@ -418,7 +321,7 @@ mod tests {
     }
 
     #[test]
-    fn data_units_and_headers_are_checked_at_the_sending_end() {
+    fn headers_are_checked_at_the_sending_end() {
         // req: EPP-010, EPP-005, RS-020
         use crate::header::{EncapsulationFields, HeaderLen, HeaderSize};
         let cfg = EppConfig::new(
@@ -431,39 +334,31 @@ mod tests {
         )
         .unwrap();
         let mission = EncapsulationFields::new(Epi::MISSION_SPECIFIC);
-        let unit = cfg.data_unit(mission, &[1, 2]).unwrap();
-        assert_eq!((unit.fields(), unit.data()), (mission, &[1, 2][..]));
-        assert_eq!(unit.data_len().get(), unit.data().len());
+        let h = cfg.header(mission, HeaderSize::Auto, 2).unwrap();
+        assert_eq!((h.header_len(), h.packet_len()), (HeaderLen::Two, 4));
         let idle = EncapsulationFields::new(Epi::IDLE);
         assert!(
-            cfg.data_unit(idle, &[0; 9]).is_ok(),
+            cfg.header(idle, HeaderSize::Auto, 9).is_ok(),
             "idle data is not a user data unit"
         );
-        assert!(cfg.data_unit(idle, &[]).is_ok());
-        let idle_unit = cfg.data_unit(idle, &[0; 9]).unwrap();
-        assert_eq!(idle_unit.data_len().get(), idle_unit.data().len());
-        for (fields, data, kind, field) in [
+        assert!(cfg.header(idle, HeaderSize::Auto, 0).is_ok());
+        for (fields, len, kind, field) in [
             (
                 EncapsulationFields::new(Epi::new(1).unwrap()),
-                &[1][..],
+                1,
                 ErrorKind::UnknownChannel,
                 field::EPI,
             ),
             (
                 EncapsulationFields::new(Epi::EXTENDED),
-                &[1][..],
+                1,
                 ErrorKind::UnknownChannel,
                 field::EPI_EXTENSION,
             ),
-            (
-                mission,
-                &[1, 2, 3, 4, 5][..],
-                ErrorKind::OutOfRange,
-                field::DATA_LEN,
-            ),
-            (mission, &[][..], ErrorKind::OutOfRange, field::DATA_LEN),
+            (mission, 5, ErrorKind::OutOfRange, field::DATA_LEN),
+            (mission, 0, ErrorKind::OutOfRange, field::DATA_LEN),
         ] {
-            let e = cfg.data_unit(fields, data).unwrap_err();
+            let e = cfg.header(fields, HeaderSize::Auto, len).unwrap_err();
             assert_eq!((e.kind(), e.field()), (kind, Some(field)));
         }
         let any_len = EppConfig::new(
@@ -473,7 +368,7 @@ mod tests {
             ExtendedEpiSet::EMPTY,
         )
         .unwrap();
-        let e = any_len.data_unit(mission, &[]).unwrap_err();
+        let e = any_len.header(mission, HeaderSize::Auto, 0).unwrap_err();
         assert_eq!(
             (e.kind(), e.field()),
             (ErrorKind::InvalidField, Some(field::EPI))
@@ -504,25 +399,8 @@ mod tests {
             ExtendedEpiSet::EMPTY.with(EXT9),
         )
         .unwrap();
-        assert_eq!(
-            cfg.check(Epi::IDLE, None, 100).map(CheckedDataLen::get),
-            Ok(100)
-        );
-        assert_eq!(
-            cfg.check(Epi::IDLE, None, 100)
-                .map(CheckedDataLen::within_limits),
-            Ok(false)
-        );
-        assert_eq!(
-            cfg.check(Epi::EXTENDED, Some(EXT9), 3)
-                .map(CheckedDataLen::within_limits),
-            Ok(true)
-        );
-        assert_eq!(
-            cfg.check(Epi::EXTENDED, Some(EXT9), 3)
-                .map(CheckedDataLen::get),
-            Ok(3)
-        );
+        assert_eq!(cfg.check(Epi::IDLE, None, 100), Ok(()));
+        assert_eq!(cfg.check(Epi::EXTENDED, Some(EXT9), 3), Ok(()));
         let e = cfg.check(Epi::MISSION_SPECIFIC, None, 3).unwrap_err();
         assert_eq!(
             (e.kind(), e.field()),

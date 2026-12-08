@@ -18,8 +18,8 @@ use ccsds_core::plain::Plain;
 use ccsds_core::security::{FrameCtx, NoSecurity, SecuredFields, SecurityHook, SecurityLayout};
 use ccsds_sdls::{
     AeadProvider, AntiReplayWindow, FreshNonce, HeaderFormat, IvLen, KeyId, MAX_AAD_LEN, MacLen,
-    NoOpProvider, PlLen, SaConfig, SdlsEngine, SecurityHeaderView, SequenceNumber, ServiceType,
-    SnLen, Spi, VerificationStatus, build_aad, encode_header,
+    NoOpProvider, SaConfig, SdlsEngine, SecurityHeaderView, SequenceNumber, ServiceConfig,
+    ServiceType, SnLen, Spi, VerificationStatus, build_aad, encode_header,
 };
 use ccsds_tc::{
     FrameFields as TcFrameFields, FrameType, MapConfig as TcMapConfig,
@@ -424,9 +424,7 @@ fn sdls_header_vectors_and_edge_cases() {
                 IvLen::new(u8::try_from(cfg["iv_len"].as_u64().unwrap()).unwrap()).unwrap();
             let sn_len =
                 SnLen::new(u8::try_from(cfg["sn_len"].as_u64().unwrap()).unwrap()).unwrap();
-            let pl_len =
-                PlLen::new(u8::try_from(cfg["pl_len"].as_u64().unwrap()).unwrap()).unwrap();
-            let fmt = HeaderFormat::new(iv_len, sn_len, pl_len);
+            let fmt = HeaderFormat::new(iv_len, sn_len);
             let input = hex::decode(case.input_hex.as_deref().unwrap()).unwrap();
             match SecurityHeaderView::decode(&input, fmt) {
                 Ok(v) => Outcome::Ok(
@@ -434,7 +432,6 @@ fn sdls_header_vectors_and_edge_cases() {
                         "spi": v.spi().get(),
                         "iv_hex": hex::encode(v.iv()),
                         "sn_hex": hex::encode(v.sn()),
-                        "pad_len_hex": hex::encode(v.pad_len()),
                     })
                     .as_object()
                     .unwrap()
@@ -467,28 +464,18 @@ fn sdls_header_vectors_and_edge_cases() {
     assert!(sn.accepts(SequenceNumber::new(14), win));
     assert!(!sn.accepts(SequenceNumber::new(15), win));
 
-    // Header encode/decode round-trip with IV + SN + Pad Length.
-    let fmt = HeaderFormat::new(
-        IvLen::new(4).unwrap(),
-        SnLen::new(4).unwrap(),
-        PlLen::new(1).unwrap(),
-    );
+    // Header encode/decode round-trip with IV + SN.
+    let fmt = HeaderFormat::new(IvLen::new(4).unwrap(), SnLen::new(4).unwrap());
     let spi = Spi::new(0x0102).unwrap();
-    let mut out = [0_u8; 11];
-    encode_header(
-        &mut out,
-        fmt,
-        spi,
-        &[0xAA, 0xBB, 0xCC, 0xDD],
-        &[0, 0, 0, 7],
-        &[3],
-    )
-    .unwrap();
+    let mut out = [0_u8; 10];
+    assert_eq!(
+        encode_header(fmt, spi, &[0xAA, 0xBB, 0xCC, 0xDD], &[0, 0, 0, 7], &mut out),
+        Ok(10)
+    );
     let view = SecurityHeaderView::decode(&out, fmt).unwrap();
     assert_eq!(view.spi(), spi);
     assert_eq!(view.iv(), &[0xAA, 0xBB, 0xCC, 0xDD]);
     assert_eq!(view.sn(), &[0, 0, 0, 7]);
-    assert_eq!(view.pad_len(), &[3]);
 
     // ClearMode SA + NoOpProvider + duplicate SA rejection + capacity exceeded.
     let ctx = FrameCtx::Tm {
@@ -506,7 +493,7 @@ fn sdls_header_vectors_and_edge_cases() {
     assert_eq!(cfg.spi(), spi);
     assert_eq!(cfg.ctx(), ctx);
     assert_eq!(cfg.service(), ServiceType::ClearMode);
-    assert_eq!(cfg.key(), KeyId::new(0));
+    assert_eq!(cfg.key(), None);
     assert_eq!(cfg.header(), HeaderFormat::BASELINE_GCM);
     assert_eq!(cfg.mac_len(), MacLen::BASELINE_GCM);
     assert_eq!(cfg.window(), win);
@@ -539,10 +526,11 @@ fn sdls_header_vectors_and_edge_cases() {
         SaConfig::new(
             spi,
             ctx,
-            ServiceType::AuthenticatedEncryption,
-            KeyId::new(1),
-            HeaderFormat::BASELINE_GCM,
-            MacLen::NONE,
+            ServiceConfig::AuthenticatedEncryption {
+                key: KeyId::new(1),
+                iv_len: IvLen::BASELINE_GCM,
+                mac_len: MacLen::NONE,
+            },
             win,
             SequenceNumber::ZERO,
         )
@@ -556,14 +544,21 @@ fn sdls_header_vectors_and_edge_cases() {
     let frame = [0_u8; 40];
     let fields = SecuredFields::adjacent(6, 14, 4, 16);
     assert_eq!(
+        build_aad(&ctx, &frame, &fields, HeaderFormat::BASELINE_GCM, &mut aad),
+        Ok(20)
+    );
+    // Short caller slice returns BufferTooSmall.
+    assert_eq!(
         build_aad(
             &ctx,
             &frame,
             &fields,
-            HeaderFormat::BASELINE_GCM.iv_range(),
-            &mut aad
-        ),
-        Ok(20)
+            HeaderFormat::BASELINE_GCM,
+            &mut aad[..10]
+        )
+        .unwrap_err()
+        .kind(),
+        ErrorKind::BufferTooSmall
     );
 }
 
@@ -577,12 +572,11 @@ fn sdls_exhaustive_error_and_branch_coverage() {
     // req: API-070, API-071, API-073, API-074
     use ccsds_sdls::header::decode_spi;
 
-    // KeyId, IvLen, SnLen, PlLen, MacLen, AntiReplayWindow bounds
+    // KeyId, IvLen, SnLen, MacLen, AntiReplayWindow bounds
     assert_eq!(KeyId::new(7).get(), 7);
     assert_eq!(IvLen::new(33).unwrap_err().kind(), ErrorKind::InvalidConfig);
     assert_eq!(SnLen::new(1).unwrap_err().kind(), ErrorKind::InvalidConfig);
     assert_eq!(SnLen::new(9).unwrap_err().kind(), ErrorKind::InvalidConfig);
-    assert_eq!(PlLen::new(3).unwrap_err().kind(), ErrorKind::InvalidConfig);
     assert_eq!(MacLen::new(1).unwrap_err().kind(), ErrorKind::InvalidConfig);
     assert_eq!(
         MacLen::new(65).unwrap_err().kind(),
@@ -646,33 +640,23 @@ fn sdls_exhaustive_error_and_branch_coverage() {
         decode_spi(&[0]).unwrap_err().kind(),
         ErrorKind::LengthMismatch
     );
-    let fmt = HeaderFormat::new(
-        IvLen::new(4).unwrap(),
-        SnLen::new(4).unwrap(),
-        PlLen::new(1).unwrap(),
-    );
+    let fmt = HeaderFormat::new(IvLen::new(4).unwrap(), SnLen::new(4).unwrap());
     let spi = Spi::new(5).unwrap();
-    let mut sh = [0_u8; 11];
+    let mut sh = [0_u8; 10];
     assert_eq!(
-        encode_header(&mut sh[..10], fmt, spi, &[0; 4], &[0; 4], &[0])
+        encode_header(fmt, spi, &[0; 4], &[0; 4], &mut sh[..9])
+            .unwrap_err()
+            .kind(),
+        ErrorKind::BufferTooSmall
+    );
+    assert_eq!(
+        encode_header(fmt, spi, &[0; 3], &[0; 4], &mut sh)
             .unwrap_err()
             .kind(),
         ErrorKind::LengthMismatch
     );
     assert_eq!(
-        encode_header(&mut sh, fmt, spi, &[0; 3], &[0; 4], &[0])
-            .unwrap_err()
-            .kind(),
-        ErrorKind::LengthMismatch
-    );
-    assert_eq!(
-        encode_header(&mut sh, fmt, spi, &[0; 4], &[0; 3], &[0])
-            .unwrap_err()
-            .kind(),
-        ErrorKind::LengthMismatch
-    );
-    assert_eq!(
-        encode_header(&mut sh, fmt, spi, &[0; 4], &[0; 4], &[])
+        encode_header(fmt, spi, &[0; 4], &[0; 3], &mut sh)
             .unwrap_err()
             .kind(),
         ErrorKind::LengthMismatch
@@ -775,16 +759,28 @@ fn sdls_exhaustive_error_and_branch_coverage() {
     };
     let huge = SecuredFields::adjacent(250, 14, 4, 16);
     assert_eq!(
-        build_aad(&tm_ctx, &[0; 300], &huge, 2..14, &mut aad)
-            .unwrap_err()
-            .kind(),
+        build_aad(
+            &tm_ctx,
+            &[0; 300],
+            &huge,
+            HeaderFormat::BASELINE_GCM,
+            &mut aad
+        )
+        .unwrap_err()
+        .kind(),
         ErrorKind::BufferTooSmall
     );
     let ok_f = SecuredFields::adjacent(6, 14, 4, 16);
     assert_eq!(
-        build_aad(&tm_ctx, &[0; 10], &ok_f, 2..14, &mut aad)
-            .unwrap_err()
-            .kind(),
+        build_aad(
+            &tm_ctx,
+            &[0; 10],
+            &ok_f,
+            HeaderFormat::BASELINE_GCM,
+            &mut aad
+        )
+        .unwrap_err()
+        .kind(),
         ErrorKind::InvalidField
     );
     assert_eq!(
@@ -792,7 +788,7 @@ fn sdls_exhaustive_error_and_branch_coverage() {
             &tm_ctx,
             &[0; 40],
             &SecuredFields::adjacent(5, 14, 4, 16),
-            2..14,
+            HeaderFormat::BASELINE_GCM,
             &mut aad
         )
         .unwrap_err()
@@ -804,7 +800,7 @@ fn sdls_exhaustive_error_and_branch_coverage() {
             &tc_ctx,
             &[0; 40],
             &SecuredFields::adjacent(4, 14, 4, 16),
-            2..14,
+            HeaderFormat::BASELINE_GCM,
             &mut aad
         )
         .unwrap_err()
@@ -817,7 +813,7 @@ fn sdls_exhaustive_error_and_branch_coverage() {
             &tc_ctx,
             &[0; 40],
             &SecuredFields::adjacent(5, 14, 4, 16),
-            2..14,
+            HeaderFormat::BASELINE_GCM,
             &mut aad
         ),
         Ok(19)
@@ -827,7 +823,7 @@ fn sdls_exhaustive_error_and_branch_coverage() {
             &aos_ctx,
             &[0; 40],
             &SecuredFields::adjacent(5, 14, 4, 16),
-            2..14,
+            HeaderFormat::BASELINE_GCM,
             &mut aad
         )
         .unwrap_err()
@@ -839,15 +835,16 @@ fn sdls_exhaustive_error_and_branch_coverage() {
             &uslp_ctx,
             &[0; 40],
             &SecuredFields::adjacent(3, 14, 4, 16),
-            2..14,
+            HeaderFormat::BASELINE_GCM,
             &mut aad
         )
         .unwrap_err()
         .kind(),
         ErrorKind::InvalidField
     );
+    let wide_iv = HeaderFormat::new(IvLen::new(18).unwrap(), SnLen::NONE);
     assert_eq!(
-        build_aad(&tm_ctx, &[0; 40], &ok_f, 2..20, &mut aad)
+        build_aad(&tm_ctx, &[0; 40], &ok_f, wide_iv, &mut aad)
             .unwrap_err()
             .kind(),
         ErrorKind::InvalidField
@@ -865,10 +862,11 @@ fn sdls_exhaustive_error_and_branch_coverage() {
         SaConfig::new(
             spi,
             tm_ctx,
-            ServiceType::AuthenticatedEncryption,
-            KeyId::new(1),
-            HeaderFormat::BASELINE_GCM,
-            MacLen::BASELINE_GCM,
+            ServiceConfig::AuthenticatedEncryption {
+                key: KeyId::new(1),
+                iv_len: IvLen::BASELINE_GCM,
+                mac_len: MacLen::BASELINE_GCM,
+            },
             win,
             SequenceNumber::ZERO,
         )
@@ -880,10 +878,11 @@ fn sdls_exhaustive_error_and_branch_coverage() {
         SaConfig::new(
             spi,
             tm_ctx,
-            ServiceType::AuthenticatedEncryption,
-            KeyId::new(1),
-            HeaderFormat::new(IvLen::NONE, SnLen::NONE, PlLen::NONE),
-            MacLen::BASELINE_GCM,
+            ServiceConfig::AuthenticatedEncryption {
+                key: KeyId::new(1),
+                iv_len: IvLen::NONE,
+                mac_len: MacLen::BASELINE_GCM,
+            },
             win,
             SequenceNumber::ZERO,
         )
@@ -891,41 +890,12 @@ fn sdls_exhaustive_error_and_branch_coverage() {
         .kind(),
         ErrorKind::InvalidConfig
     );
-    // AEAD with sn_len > 0 (Annex E AEAD uses IV as counter; separate SN would leave IV zero)
-    assert_eq!(
-        SaConfig::new(
-            spi,
-            tm_ctx,
-            ServiceType::AuthenticatedEncryption,
-            KeyId::new(1),
-            HeaderFormat::new(IvLen::BASELINE_GCM, SnLen::new(4).unwrap(), PlLen::NONE),
-            MacLen::BASELINE_GCM,
-            win,
-            SequenceNumber::ZERO,
-        )
-        .unwrap_err()
-        .kind(),
-        ErrorKind::InvalidConfig
-    );
-    // pl_len > 0 rejected for both AEAD and ClearMode
+    // sn_len == 0 && iv_len > 16 rejected for ClearMode
     assert_eq!(
         SaConfig::clear_mode(
             spi,
             tm_ctx,
-            HeaderFormat::new(IvLen::BASELINE_GCM, SnLen::NONE, PlLen::new(1).unwrap()),
-            MacLen::NONE,
-            win,
-        )
-        .unwrap_err()
-        .kind(),
-        ErrorKind::InvalidConfig
-    );
-    // sn_len == 0 && iv_len > 16 rejected for both AEAD and ClearMode
-    assert_eq!(
-        SaConfig::clear_mode(
-            spi,
-            tm_ctx,
-            HeaderFormat::new(IvLen::new(17).unwrap(), SnLen::NONE, PlLen::NONE),
+            HeaderFormat::new(IvLen::new(17).unwrap(), SnLen::NONE),
             MacLen::NONE,
             win,
         )
@@ -938,7 +908,7 @@ fn sdls_exhaustive_error_and_branch_coverage() {
         SaConfig::clear_mode(
             spi,
             tm_ctx,
-            HeaderFormat::new(IvLen::new(17).unwrap(), SnLen::new(4).unwrap(), PlLen::NONE),
+            HeaderFormat::new(IvLen::new(17).unwrap(), SnLen::new(4).unwrap()),
             MacLen::NONE,
             win,
         )
@@ -965,7 +935,7 @@ fn sdls_exhaustive_error_and_branch_coverage() {
     let cm_sn = SaConfig::clear_mode(
         spi,
         tm_ctx,
-        HeaderFormat::new(IvLen::NONE, SnLen::new(4).unwrap(), PlLen::NONE),
+        HeaderFormat::new(IvLen::NONE, SnLen::new(4).unwrap()),
         MacLen::NONE,
         win,
     )
@@ -975,7 +945,7 @@ fn sdls_exhaustive_error_and_branch_coverage() {
     let dup_ctx = SaConfig::clear_mode(
         Spi::new(99).unwrap(),
         tm_ctx,
-        HeaderFormat::new(IvLen::NONE, SnLen::new(4).unwrap(), PlLen::NONE),
+        HeaderFormat::new(IvLen::NONE, SnLen::new(4).unwrap()),
         MacLen::NONE,
         win,
     )
@@ -1091,7 +1061,7 @@ fn sdls_exhaustive_error_and_branch_coverage() {
     let cm_bare = SaConfig::clear_mode(
         Spi::new(6).unwrap(),
         aos_ctx,
-        HeaderFormat::new(IvLen::NONE, SnLen::NONE, PlLen::NONE),
+        HeaderFormat::new(IvLen::NONE, SnLen::NONE),
         MacLen::BASELINE_GCM,
         win,
     )

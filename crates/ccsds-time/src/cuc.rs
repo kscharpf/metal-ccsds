@@ -9,7 +9,7 @@ use ccsds_core::{Error, ErrorKind, FieldId, Result};
 
 use crate::cuc_kernel;
 use crate::field;
-use crate::pfield::{PField, PFieldTail, TimeCodeId};
+use crate::pfield::{Epoch, PField, PFieldTail, TimeCodeId};
 use crate::util::wide8;
 
 /// Nanoseconds per second.
@@ -18,20 +18,11 @@ const NANOS: u32 = 1_000_000_000;
 /// Microseconds per second.
 const MICROS: u64 = 1_000_000;
 
-/// The epoch of a CUC code (301.0 §3.2.2, TIME-010, TIME-014).
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub enum CucEpoch {
-    /// 1958 January 1 TAI, Level 1 (time code ID `001`) (301.0 §3.2.2, TIME-014).
-    Tai1958,
-    /// Agency-defined epoch, Level 2 (time code ID `010`) (301.0 §3.2.2).
-    Agency,
-}
-
 /// CUC layout: epoch, coarse and fine octet counts, and the P-field details (301.0 §3.2.2;
 /// TIME-010, TIME-013).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct CucFormat {
-    epoch: CucEpoch,
+    epoch: Epoch,
     coarse: u8,
     fine: u8,
     mission: u8,
@@ -56,7 +47,7 @@ impl CucFormat {
     /// # Errors
     /// `OutOfRange` (`coarse_octets` or `fine_octets`) outside those ranges (301.0 §3.2.2,
     /// TIME-010).
-    pub const fn new(epoch: CucEpoch, coarse_octets: u8, fine_octets: u8) -> Result<Self> {
+    pub const fn new(epoch: Epoch, coarse_octets: u8, fine_octets: u8) -> Result<Self> {
         if coarse_octets == 0 || coarse_octets > Self::MAX_COARSE {
             // Report the violated bound: 1 for zero, the maximum otherwise (GEN-041).
             let limit = if coarse_octets == 0 {
@@ -132,7 +123,7 @@ impl CucFormat {
 
     /// The epoch (301.0 §3.2.2, TIME-010).
     #[must_use]
-    pub const fn epoch(&self) -> CucEpoch {
+    pub const fn epoch(&self) -> Epoch {
         self.epoch
     }
 
@@ -204,8 +195,8 @@ impl CucFormat {
     #[must_use]
     pub fn pfield(&self) -> PField {
         let id = match self.epoch {
-            CucEpoch::Tai1958 => TimeCodeId::CucLevel1,
-            CucEpoch::Agency => TimeCodeId::CucLevel2,
+            Epoch::Ccsds1958 => TimeCodeId::CucLevel1,
+            Epoch::Agency => TimeCodeId::CucLevel2,
         };
         let c1 = self.coarse.min(4);
         let f1 = self.fine.min(3);
@@ -224,14 +215,14 @@ impl CucFormat {
     pub(crate) fn from_pfield(pfield: &PField) -> Self {
         let first = pfield.first();
         let epoch = match pfield.id() {
-            TimeCodeId::CucLevel1 => CucEpoch::Tai1958,
+            TimeCodeId::CucLevel1 => Epoch::Ccsds1958,
             TimeCodeId::CucLevel2
             | TimeCodeId::Cds
             | TimeCodeId::Ccs
             | TimeCodeId::Agency
             | TimeCodeId::Reserved000
             | TimeCodeId::Reserved011
-            | TimeCodeId::Reserved111 => CucEpoch::Agency,
+            | TimeCodeId::Reserved111 => Epoch::Agency,
         };
         let coarse = ((first >> 2) & 0b11).saturating_add(1);
         let fine = first & 0b11;
@@ -294,7 +285,7 @@ impl CucValue {
     /// nanoseconds back if they are a multiple of 1 953 125 (2⁻⁹ s) and one fewer otherwise.
     ///
     /// The basic time unit is taken to be the second, the unit 301.0 §1.2 gives the CCSDS codes and
-    /// §3.2.1 recommends; for a Level 2 code ([`CucEpoch::Agency`]) the result is the time in
+    /// §3.2.1 recommends; for a Level 2 code ([`Epoch::Agency`]) the result is the time in
     /// seconds only if the agency's unit is the second (TIME-011).
     #[must_use]
     pub const fn to_seconds_nanos(&self) -> (u64, u32) {
@@ -349,7 +340,7 @@ impl Cuc {
     /// (RS-020).
     ///
     /// The basic time unit is taken to be the second, the unit 301.0 §1.2 gives the CCSDS codes and
-    /// §3.2.1 recommends; for a Level 2 code ([`CucEpoch::Agency`]) `seconds` and `nanos` give the
+    /// §3.2.1 recommends; for a Level 2 code ([`Epoch::Agency`]) `seconds` and `nanos` give the
     /// time only if the agency's unit is the second (TIME-011).
     ///
     /// # Errors
@@ -497,12 +488,12 @@ impl Cuc {
 #[cfg(test)]
 #[cfg_attr(coverage_nightly, coverage(off))]
 mod tests {
-    use super::{Cuc, CucEpoch, CucFormat, CucValue};
-    use crate::pfield::PFieldTail;
+    use super::{Cuc, CucFormat, CucValue};
+    use crate::pfield::{Epoch, PFieldTail};
     use ccsds_core::ErrorKind;
 
     fn fmt(co: u8, fo: u8) -> CucFormat {
-        CucFormat::new(CucEpoch::Tai1958, co, fo).unwrap()
+        CucFormat::new(Epoch::Ccsds1958, co, fo).unwrap()
     }
 
     #[test]
@@ -550,7 +541,7 @@ mod tests {
         // req: TIME-010, TIME-013
         for (co, fo) in [(0, 0), (8, 0), (1, 11)] {
             assert_eq!(
-                CucFormat::new(CucEpoch::Agency, co, fo).unwrap_err().kind(),
+                CucFormat::new(Epoch::Agency, co, fo).unwrap_err().kind(),
                 ErrorKind::OutOfRange
             );
         }
@@ -577,7 +568,7 @@ mod tests {
                 f.fine_octets(),
                 f.mission_bits()
             ),
-            (CucEpoch::Tai1958, 3, 2, 2)
+            (Epoch::Ccsds1958, 3, 2, 2)
         );
         assert!(f.has_octet2() && f.tail().is_empty());
         assert_eq!(f.t_len(), 5);
@@ -597,7 +588,7 @@ mod tests {
         // req: TIME-010, GEN-041
         use ccsds_core::ErrorDetail;
         for (co, fo, expected, found) in [(0, 0, 1, 0), (8, 0, 7, 8), (1, 11, 10, 11)] {
-            let e = CucFormat::new(CucEpoch::Tai1958, co, fo).unwrap_err();
+            let e = CucFormat::new(Epoch::Ccsds1958, co, fo).unwrap_err();
             assert_eq!(
                 e.detail(),
                 ErrorDetail::Expected { expected, found },
@@ -610,7 +601,7 @@ mod tests {
     fn pfield_round_trip() {
         // req: TIME-001, TIME-010, TIME-013
         let tail = PFieldTail::new(&[0x80, 0x05]).unwrap();
-        for epoch in [CucEpoch::Tai1958, CucEpoch::Agency] {
+        for epoch in [Epoch::Ccsds1958, Epoch::Agency] {
             for co in 1..=7 {
                 for fo in 0..=10 {
                     let f = CucFormat::new(epoch, co, fo).unwrap();

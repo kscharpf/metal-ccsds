@@ -11,9 +11,9 @@ use metal_ccsds::cop1::Directive;
 use metal_ccsds::core::Error;
 use metal_ccsds::core::ids::{Apid, FrameSeqNum, SeqCount};
 use metal_ccsds::spp::{
-    PacketFields, PacketType, SequenceCounter, SequenceFlags, SppConfig, encode,
+    PRIMARY_HEADER_LEN, PacketFields, PacketType, SequenceCounter, SequenceFlags, SppConfig, encode,
 };
-use metal_ccsds::time::{Cuc, CucEpoch, CucFormat, TimeCode};
+use metal_ccsds::time::{Cuc, CucFormat, Epoch, TimeCode};
 use refapp_scenario::generated::{apid, tc, time};
 use refapp_scenario::{Crc16, Duration, Instant, TableId, TableLength};
 use schemars::JsonSchema;
@@ -300,7 +300,7 @@ fn table_data(table_id: TableId, length: TableLength) -> Vec<u8> {
 /// `OutOfRange` if the time does not fit 4 coarse octets (TIME-015).
 fn on_board_time(offset: Duration) -> Result<[u8; T_FIELD_LEN], Error> {
     let format = CucFormat::new(
-        CucEpoch::Tai1958,
+        Epoch::Ccsds1958,
         time::CUC_COARSE_OCTETS,
         time::CUC_FINE_OCTETS,
     )?;
@@ -320,9 +320,9 @@ fn build(apid: Apid, count: SeqCount, data: &[u8]) -> Result<Built, Error> {
         sequence_flags: SequenceFlags::Unsegmented,
         sequence_count: count,
     };
-    let packet = SppConfig::new(usize::from(tc::MAX_PACKET_LENGTH))?.packet(fields, &[], data)?;
-    let mut octets = vec![0_u8; packet.packet_len()];
-    let len = encode(&packet, octets.as_mut_slice())?;
+    let cfg = SppConfig::new(usize::from(tc::MAX_PACKET_LENGTH))?;
+    let mut octets = vec![0_u8; PRIMARY_HEADER_LEN.saturating_add(data.len())];
+    let len = encode(&cfg, fields, &[], data, octets.as_mut_slice())?;
     octets.truncate(len);
     Ok(Built { apid, octets })
 }
