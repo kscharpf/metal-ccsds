@@ -44,6 +44,15 @@ impl UslpChannel {
         }
     }
 
+    /// Constructs a `UslpChannel` from a `PhysicalChannelConfig` already validated by a codec
+    /// `VcTable`.
+    pub(super) const fn from_validated(
+        physical: UslpPhysicalChannelConfig,
+        ocf: DeliveryService,
+    ) -> Self {
+        Self { physical, ocf }
+    }
+
     /// The managed parameters of the physical channel.
     #[must_use]
     pub const fn physical(&self) -> &UslpPhysicalChannelConfig {
