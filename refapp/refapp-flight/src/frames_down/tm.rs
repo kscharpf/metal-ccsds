@@ -15,7 +15,8 @@ use metal_ccsds::link::mux::{
 use metal_ccsds::link::policy::MuxPolicy;
 use metal_ccsds::link::protocol::PacketChannel;
 use metal_ccsds::tm::{
-    DataFieldContent, FirstHeaderPointer, TmPhysicalChannelConfig, TmVirtualChannelConfig,
+    DataFieldContent, FirstHeaderPointer, PhysicalChannelConfig as TmPhysicalChannelConfig,
+    VcConfig as TmVirtualChannelConfig,
 };
 use refapp_scenario::generated::{SPACECRAFT_ID, tm};
 

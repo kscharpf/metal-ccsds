@@ -385,12 +385,13 @@ fn encode_case(case: &Case, out: &mut Out, scratch: &mut Scratch) -> Run {
             .checked_add(sec.len())
             .and_then(|l| l.checked_add(user.len())),
     )?;
+    let cap = len.min(scratch.a.len());
     let n = encode(
         &cfg,
         packet_fields(p)?,
         bb(sec),
         bb(user),
-        bb(fresh(&mut scratch.a, len)?),
+        bb(fresh(&mut scratch.a, cap)?),
     )?;
     // The two-phase writer must produce the same octets (API-020).
     let mut w = SpacePacketWriter::begin(

@@ -7,14 +7,17 @@
 //! AOS FHEC is not checked either). What the receiver refuses is then the receiver's own refusal; what the codec refuses is
 //! returned as the codec's error.
 
-use ccsds_aos::{AosEdition, AosFrame, AosPhysicalChannelConfig, AosVirtualChannelConfig};
+use ccsds_aos::{
+    AosEdition, AosFrame, PhysicalChannelConfig as AosPhysicalChannelConfig,
+    VcConfig as AosVirtualChannelConfig,
+};
 use ccsds_core::Result;
 use ccsds_core::SecuritySlices;
 use ccsds_core::ids::{SpacecraftId, VcId};
 use ccsds_core::security::NoSecurity;
 use ccsds_link::receiver::{FrameReceiverConfig, PlainFrame, ReceiverChannel};
 use ccsds_tc::{MapConfig, PhysicalChannelConfig as TcPhysical, TcFrame, TcSpacecraftId, TcVcId};
-use ccsds_tm::{TmFrame, TmPhysicalChannelConfig};
+use ccsds_tm::{PhysicalChannelConfig as TmPhysicalChannelConfig, TmFrame};
 use ccsds_uslp::{
     PhysicalChannelConfig as UslpPhysical, TransferFrameType, UslpFrame, UslpMapId,
     UslpSpacecraftId, UslpVcId,

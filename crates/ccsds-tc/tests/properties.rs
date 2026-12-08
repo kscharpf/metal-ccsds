@@ -9,7 +9,7 @@
 use ccsds_core::security::{FrameCtx, PreFilledSecurity};
 use ccsds_core::{DecodeMode, ErrorKind};
 use ccsds_tc::{
-    Clcw, Delimited, FrameDelimiter, Reason, TcAnomaly, TcFrame, TcPlan, check_frame, encode,
+    Clcw, Delimited, FrameDelimiter, Reason, TcAnomaly, TcFrame, begin, check_frame, encode,
     next_frame,
 };
 use ccsds_testkit::strategies::proptest::prelude::*;
@@ -56,7 +56,7 @@ proptest! {
         prop_assume!(f.control.is_none());
         let t = &f.channels.table;
         let mut two = vec![fill; f.octets.len()];
-        let mut w = TcPlan::begin(two.as_mut_slice(), t, f.fields, f.segment_header, f.user_data.len()).unwrap();
+        let mut w = begin(two.as_mut_slice(), t, f.fields, f.segment_header, f.user_data.len()).unwrap();
         w.data_mut().copy_from_slice(&f.user_data);
         let ctx = FrameCtx::Tc { scid: f.fields.spacecraft_id, vcid: f.fields.vc_id, map_id: None };
         let done = w.protect(f.user_data.len(), &mut PreFilledSecurity, &ctx).unwrap().finalize();

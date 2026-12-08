@@ -23,7 +23,8 @@
 
 #[cfg(feature = "aos")]
 use metal_ccsds::aos::{
-    AosEdition, AosPhysicalChannelConfig, AosVirtualChannelConfig, DataFieldContent as AosContent,
+    AosEdition, DataFieldContent as AosContent, PhysicalChannelConfig as AosPhysicalChannelConfig,
+    VcConfig as AosVirtualChannelConfig,
 };
 use metal_ccsds::core::ids::{MapId, SpacecraftId, VcId};
 use metal_ccsds::core::layout::OCF_LEN;
@@ -55,7 +56,8 @@ use metal_ccsds::link::policy::{MuxPolicy, Weight};
 use metal_ccsds::link::protocol::{LinkProtocol, Route};
 #[cfg(feature = "tm")]
 use metal_ccsds::tm::{
-    DataFieldContent, FirstHeaderPointer, TmPhysicalChannelConfig, TmVirtualChannelConfig,
+    DataFieldContent, FirstHeaderPointer, PhysicalChannelConfig as TmPhysicalChannelConfig,
+    VcConfig as TmVirtualChannelConfig,
 };
 #[cfg(feature = "uslp")]
 use metal_ccsds::uslp::{
@@ -742,6 +744,11 @@ fn build_vc(channel: &MuxChannel, vc: &ccsds_channel_mux_vc_t) -> Result<VcConfi
 }
 
 /// The mux configuration of `c`.
+#[expect(
+    clippy::inline_always,
+    reason = "eliminates duplicate ChannelMuxConfig<V> stack frame on riscv32imac/riscv64gc (VER-011)"
+)]
+#[inline(always)]
 fn mx_config(c: &ccsds_channel_mux_config_t) -> Result<ChannelMuxConfig<V>> {
     let proto = parse::<ccsds_link_protocol>(c.protocol)?;
     if matches!(proto, ccsds_link_protocol::CCSDS_LINK_PROTOCOL_TC) {
@@ -923,15 +930,11 @@ fn mx_action(output: &MuxOutput) -> ccsds_channel_mux_action_t {
             kind: CCSDS_CHANNEL_MUX_ACTION_INSERT_SDU_REPEATED,
             ..ccsds_channel_mux_action_t::default()
         },
-        MuxOutput::Discarded { octets } => ccsds_channel_mux_action_t {
-            kind: CCSDS_CHANNEL_MUX_ACTION_DISCARDED,
-            octets: *octets,
-            ..ccsds_channel_mux_action_t::default()
-        },
     }
 }
 
 /// One step of `engine` (API-057, CABI-040): the actions in their C form.
+#[inline(never)]
 fn mx_run(
     engine: &mut ChannelMuxState,
     input: &ccsds_channel_mux_input_t,
@@ -964,12 +967,18 @@ fn mx_run(
             engine.step(MuxInput::Opportunity, area)?
         }
         ccsds_channel_mux_input::CCSDS_CHANNEL_MUX_INPUT_RECONFIGURE => {
-            engine.step(MuxInput::Reconfigure(mx_config(&input.config)?), area)?
+            return Err(Error::new(ErrorKind::InternalError));
         }
     };
     let mut result = ccsds_channel_mux_actions_t::default();
     result.count = fill_actions(&list, &mut result.items, mx_action);
     Ok(result)
+}
+
+#[inline(never)]
+fn mx_reconfigure(engine: &mut ChannelMuxState, cfg: &ccsds_channel_mux_config_t) -> Result<usize> {
+    let config = mx_config(cfg)?;
+    engine.reconfigure(config)
 }
 
 /// Places a `ChannelMux` with no field offered in `storage` (LNK-030, LNK-036; CABI-031,
@@ -1034,6 +1043,22 @@ impl handle::Step for ccsds_channel_mux_t {
         area: &mut crate::abi::UninitBuf<'_>,
         actions: Out<'_, ccsds_channel_mux_actions_t>,
     ) -> Result<()> {
+        if input.kind == CCSDS_CHANNEL_MUX_INPUT_RECONFIGURE {
+            let octets = mx_reconfigure(state, &input.config)?;
+            let mut result = ccsds_channel_mux_actions_t::default();
+            if octets > 0
+                && let Some(slot) = result.items.first_mut()
+            {
+                result.count = 1;
+                *slot = ccsds_channel_mux_action_t {
+                    kind: CCSDS_CHANNEL_MUX_ACTION_DISCARDED,
+                    octets,
+                    ..ccsds_channel_mux_action_t::default()
+                };
+            }
+            actions.set(result);
+            return Ok(());
+        }
         actions.set(mx_run(state, input, data, area)?);
         Ok(())
     }

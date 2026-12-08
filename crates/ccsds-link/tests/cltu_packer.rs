@@ -11,8 +11,6 @@
 //! within the same CLTU"). Each case below states the frames given and the units the rules give.
 #![expect(
     clippy::unwrap_used,
-    clippy::panic,
-    clippy::panic_in_result_fn,
     unused_must_use,
     reason = "tests fail loudly by design, and many steps are run for their effect on the state"
 )]
@@ -70,7 +68,6 @@ fn add<const U: usize>(
         .iter()
         .map(|o| match o {
             CltuOutput::DataUnit(u) => (*u, u.unit.slice(&out).unwrap().to_vec()),
-            other @ CltuOutput::Discarded { .. } => panic!("{other:?}"),
         })
         .collect())
 }
@@ -82,7 +79,6 @@ fn flush<const U: usize>(p: &mut CltuPacker<U>) -> Vec<(DataUnit, Vec<u8>)> {
         .iter()
         .map(|o| match o {
             CltuOutput::DataUnit(u) => (*u, u.unit.slice(&out).unwrap().to_vec()),
-            other @ CltuOutput::Discarded { .. } => panic!("{other:?}"),
         })
         .collect()
 }
@@ -170,7 +166,6 @@ fn the_worst_case_is_two_units() {
         .iter()
         .map(|o| match o {
             CltuOutput::DataUnit(u) => *u,
-            other @ CltuOutput::Discarded { .. } => panic!("{other:?}"),
         })
         .collect();
     assert_eq!((units[0].unit.start(), units[0].unit.len()), (0, 6));
@@ -307,18 +302,17 @@ fn reconfigure_discards_the_unit_in_progress() {
     let mut p = Packer::new(tc_config(4, 40)).unwrap();
     add(&mut p, &frame(7, 1, SC, 1, false)).unwrap();
     add(&mut p, &frame(8, 2, SC, 1, false)).unwrap();
-    let mut out = [0_u8; 128];
-    let new = CltuInput::Reconfigure(tc_config(2, 20));
-    let a = p.step(new, &mut out).unwrap();
-    assert_eq!(a.get(0), Some(&CltuOutput::Discarded { octets: 15 }));
+    let new = tc_config(2, 20);
+    let octets = p.reconfigure(new).unwrap();
+    assert_eq!(octets, 15);
     assert_eq!(p.status().discarded_octets.get(), 15);
     assert_eq!(p.status().pending.current(), 0);
     assert_eq!(p.status().pending.high_water(), 15);
-    assert!(p.step(new, &mut out).unwrap().is_empty());
+    assert_eq!(p.reconfigure(new).unwrap(), 0);
     assert_eq!(flush(&mut p), Vec::new());
     // A configuration that does not fit changes nothing.
     add(&mut p, &frame(3, 3, SC, 1, false)).unwrap();
-    let r = p.step(CltuInput::Reconfigure(tc_config(2, 65)), &mut out);
+    let r = p.reconfigure(tc_config(2, 65));
     assert_eq!(r.err().map(|e| e.kind()), Some(ErrorKind::CapacityExceeded));
     assert_eq!(p.status().pending.current(), 3);
 }

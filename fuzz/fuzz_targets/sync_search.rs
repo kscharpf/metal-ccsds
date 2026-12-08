@@ -10,8 +10,8 @@
 
 use ccsds_core::ErrorKind;
 use ccsds_sync::{
-    ASM, AsmErrors, AsmSearch, RandomizerSequence, SearchInput, SyncConfig, SyncProtocol,
-    attach_asm, max_actions, randomize,
+    ASM, AsmErrors, AsmSearch, RandomizerSequence, SyncConfig, SyncProtocol, attach_asm,
+    max_actions, randomize,
 };
 use libfuzzer_sys::arbitrary::{Result, Unstructured};
 use libfuzzer_sys::fuzz_target;
@@ -33,7 +33,7 @@ fn run(config: SyncConfig, stream: &[u8], cuts: &[usize]) -> Vec<Unit> {
         let end = stream.len().min(at + want);
         let mut out = [0_u8; Engine::MAX_OUT_LEN];
         let before = engine.clone();
-        let step = engine.step(SearchInput::Chunk(&stream[at..end]), &mut out);
+        let step = engine.step(&stream[at..end], &mut out);
         let actions = step.unwrap();
         // An area one octet short of what the chunk needs is refused and changes nothing.
         assert!(actions.len() <= max_actions(CHUNK));
@@ -41,7 +41,7 @@ fn run(config: SyncConfig, stream: &[u8], cuts: &[usize]) -> Vec<Unit> {
         if needed > 0 {
             let mut probe = before.clone();
             let e = probe
-                .step(SearchInput::Chunk(&stream[at..end]), &mut out[..needed - 1])
+                .step(&stream[at..end], &mut out[..needed - 1])
                 .unwrap_err();
             assert_eq!(e.kind(), ErrorKind::BufferTooSmall);
             assert_eq!(probe, before);

@@ -65,15 +65,11 @@ impl Length for Variable {}
 ///
 /// Codec-facing tier (GEN-082): only an metal-ccsds crate implements it, and a minor release may add a
 /// required item; implementing it outside the metal-ccsds crates is not supported.
+#[doc(hidden)]
 pub trait FramePlan: Debug {
     /// The field an error names when [`FrameWriter::set_ocf`] finds no OCF in the frame: the
     /// `ocf_flag` of TM, the `ocf` of AOS.
     const OCF_FIELD: FieldId = field::OCF_FLAG;
-
-    /// The octets at the start of the secondary slot that the plan writes itself: the TM Secondary
-    /// Header Identification Field (132.0 §4.1.3.2), 0 for the others. See
-    /// [`FrameWriter::secondary_data_mut`].
-    const SECONDARY_ID_LEN: usize = 0;
 }
 
 /// The finishing half of the plan of one frame (RS-023, RS-021).
@@ -164,6 +160,7 @@ pub trait FramePlan: Debug {
 ///
 /// Codec-facing tier (GEN-082): only an metal-ccsds crate implements it, and a minor release may add a
 /// required item; implementing it outside the metal-ccsds crates is not supported.
+#[doc(hidden)]
 pub trait FinishPlan: FramePlan {
     /// The proof, which only the plan's crate can build, that the caller is a one-shot encoder:
     /// [`FrameWriter::taken_as_given`] takes it and so cannot be called from outside the codec
@@ -180,6 +177,7 @@ pub trait FinishPlan: FramePlan {
 ///
 /// Codec-facing tier (GEN-082): only an metal-ccsds crate implements it, and a minor release may add a
 /// required item; implementing it outside the metal-ccsds crates is not supported.
+#[doc(hidden)]
 pub trait VariablePlan: FinishPlan {
     /// Writes the Primary Header, and whatever else depends on the frame length (the USLP OCF at
     /// the end of the frame), for a frame of `total` octets: its final form when `finished`, the
@@ -201,6 +199,7 @@ pub trait VariablePlan: FinishPlan {
 /// The `ChannelMux` builds its frames with it and ends them with [`FrameWriter::leave_unsealed`],
 /// which only this plan has. It is a [`FramePlan`] and no [`FinishPlan`], so `protect`,
 /// `unsecured`, and `finalize` do not exist for it: they would compute a FECF and no FHEC.
+#[doc(hidden)]
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Unsealed;
 
@@ -302,14 +301,6 @@ impl<'b, L: Length, P: FramePlan> FrameWriter<'b, L, P, Unprotected> {
         self.field_mut(self.layout.secondary())
     }
 
-    /// The secondary slot after the octets the plan writes itself ([`FramePlan::SECONDARY_ID_LEN`]):
-    /// the TM Secondary Header Data Field to fill in place; empty if the slot is absent (CMN-040).
-    pub fn secondary_data_mut(&mut self) -> &mut [u8] {
-        self.secondary_mut()
-            .get_mut(P::SECONDARY_ID_LEN..)
-            .unwrap_or_default()
-    }
-
     /// The Security Header to fill in place; empty without SDLS (API-072).
     pub fn security_header_mut(&mut self) -> &mut [u8] {
         self.field_mut(self.layout.security_header())
@@ -347,6 +338,7 @@ impl<'b, P: FramePlan> FrameWriter<'b, Fixed, P, Unprotected> {
     /// # Errors
     /// `BufferTooSmall` (`needed` = the frame length) if `out` is shorter than the frame; `out`
     /// is then unchanged.
+    #[doc(hidden)]
     pub fn reserve_fixed(out: &'b mut [u8], layout: FrameLayout, plan: P) -> Result<Self> {
         let writer = FrameWriter::take(out, layout, plan)?;
         writer.frame.fill(0);
@@ -360,6 +352,7 @@ impl<'b, P: FramePlan> FrameWriter<'b, Fixed, P, Unprotected> {
     /// # Errors
     /// `BufferTooSmall` (`needed` = the frame length) if `out` is shorter than the frame; `out`
     /// is then unchanged.
+    #[doc(hidden)]
     pub fn reserve_fixed_buf<B: crate::output::OutputBuffer + ?Sized>(
         out: &'b mut B,
         layout: FrameLayout,
@@ -447,6 +440,7 @@ impl<'b, P: FinishPlan> FrameWriter<'b, Fixed, P, Unprotected> {
     /// (API-072). The two-phase path is [`protect`](Self::protect) or
     /// [`unsecured`](Self::unsecured). The [`FinishPlan::OneShot`] proof only the codec crate can
     /// build keeps every other caller from skipping the SDLS step (RS-023, API-073).
+    #[doc(hidden)]
     #[must_use = "the protected frame"]
     pub fn taken_as_given(self, _: P::OneShot) -> FrameWriter<'b, Fixed, P, Protected> {
         self.into_state()
@@ -519,6 +513,7 @@ impl<'b, P: VariablePlan> FrameWriter<'b, Variable, P, Unprotected> {
     /// # Errors
     /// `BufferTooSmall` (`needed` = the frame length) if `out` cannot hold the longest frame;
     /// `out` is then unchanged.
+    #[doc(hidden)]
     pub fn reserve_variable(out: &'b mut [u8], layout: FrameLayout, plan: P) -> Result<Self> {
         Ok(Self::finish_reserve_variable(FrameWriter::take(
             out, layout, plan,
@@ -532,6 +527,7 @@ impl<'b, P: VariablePlan> FrameWriter<'b, Variable, P, Unprotected> {
     /// # Errors
     /// `BufferTooSmall` (`needed` = the frame length) if `out` cannot hold the longest frame;
     /// `out` is then unchanged.
+    #[doc(hidden)]
     pub fn reserve_variable_buf<B: crate::output::OutputBuffer + ?Sized>(
         out: &'b mut B,
         layout: FrameLayout,
@@ -616,6 +612,7 @@ impl<'b, P: VariablePlan> FrameWriter<'b, Variable, P, Unprotected> {
     /// As [`unsecured`](Self::unsecured), without the SDLS check. The [`FinishPlan::OneShot`] proof
     /// only the codec crate can build keeps every other caller from skipping the SDLS step
     /// (RS-023, API-073).
+    #[doc(hidden)]
     pub fn taken_as_given(
         self,
         data_len: usize,
@@ -926,27 +923,6 @@ mod tests {
         let done = w.taken_as_given(3, ()).unwrap().finalize();
         assert_eq!(done.len(), 10);
         assert_eq!(done.octets()[3], 6);
-    }
-
-    #[test]
-    fn the_secondary_data_follows_the_identification_octets() {
-        // req: CMN-040
-        #[derive(Debug)]
-        struct Id;
-        impl FramePlan for Id {
-            const SECONDARY_ID_LEN: usize = 1;
-        }
-        let l = layout(spec(SecurityLayout::NONE, false, false, 3), 2);
-        let mut out = [0_u8; 20];
-        let mut w = FrameWriter::reserve_fixed(&mut out, l, Id).unwrap();
-        assert_eq!(w.secondary_data_mut().len(), 2);
-        let mut w = FrameWriter::reserve_fixed(
-            &mut out,
-            layout(spec(SecurityLayout::NONE, false, false, 0), 2),
-            Id,
-        )
-        .unwrap();
-        assert_eq!(w.secondary_data_mut().len(), 0);
     }
 
     #[test]

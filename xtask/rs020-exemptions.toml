@@ -101,20 +101,8 @@ reason = "relation: the VCF Count, whose range is set by the VC's VCF Count Leng
 # ccsds-link
 
 [[exemption]]
-item = "ccsds_link::access::AccessOutput::Discarded.octets"
-reason = "output: the octets of SDUs not yet released that Reconfigure discarded; any usize up to the buffer is meaningful, and no function takes it back (LNK-003)"
-
-[[exemption]]
 item = "ccsds_link::bitstream::BitstreamInput::SubmitBits.bit_len"
 reason = "relation: how many bits of `bits` to take; its only bound is the slice (at most 8 times its length, and not 0), which the generator checks on submit (LNK-021)"
-
-[[exemption]]
-item = "ccsds_link::bitstream::BitstreamOutput::Discarded.octets"
-reason = "output: the octets that held the queued bits that Reconfigure discarded; any usize up to the buffer is meaningful, and no function takes it back (LNK-003)"
-
-[[exemption]]
-item = "ccsds_link::cltu::CltuOutput::Discarded.octets"
-reason = "output: the octets of the frames held in the unit in progress that Reconfigure discarded; any usize up to the buffer is meaningful, and no function takes it back (LNK-003)"
 
 [[exemption]]
 item = "ccsds_link::access::AccessField.pointer"
@@ -153,16 +141,8 @@ item = "ccsds_link::generator::DataField.vc"
 reason = "output: raw VCID (3-bit for TM, 6-bit for AOS/USLP) copied from the generator's validated PacketChannel; width depends on the active protocol variant (LNK-001, LNK-010)"
 
 [[exemption]]
-item = "ccsds_link::generator::GeneratorOutput::Discarded.octets"
-reason = "output: the octets of the started field and the queue that Reconfigure discarded; any usize up to the buffer is meaningful, and no function takes it back (LNK-003)"
-
-[[exemption]]
 item = "ccsds_link::mux::Cop::TypeAd.vcf_count"
 reason = "relation: the VCF Count (the Frame Sequence Number) of a Type-AD frame; its bound is the VC's VCF Count Length, a configuration value, which the USLP admission checks (OutOfRange) before the mux takes it (LNK-076)"
-
-[[exemption]]
-item = "ccsds_link::mux::MuxOutput::Discarded.octets"
-reason = "output: the octets of the offered fields that Reconfigure discarded; any usize up to the buffer is meaningful, and no function takes it back (LNK-003)"
 
 [[exemption]]
 item = "ccsds_link::mux::Offer.vc"
@@ -175,10 +155,6 @@ reason = "output: raw VCID (3-bit for TM, 6-bit for AOS/USLP) of the transmitted
 [[exemption]]
 item = "ccsds_link::reassembler::FduIn.map"
 reason = "relation: raw MAP ID (6-bit for TC, 4-bit for USLP) checked against the active protocol's maximum (OutOfRange) and the reassembler's validated MAP table (LNK-001, LNK-070)"
-
-[[exemption]]
-item = "ccsds_link::reassembler::ReassemblerOutput::Discarded.octets"
-reason = "output: the octets of the partial SDUs that Reconfigure discarded; any usize up to the buffer is meaningful, and no function takes it back (LNK-003)"
 
 [[exemption]]
 item = "ccsds_link::reassembler::ReassemblerOutput::Event.map"
@@ -243,7 +219,3 @@ reason = "relation: raw MAP ID (6-bit for TC, 4-bit for USLP) checked against th
 [[exemption]]
 item = "ccsds_link::segmenter::SegmenterInput::SubmitSdu.map"
 reason = "relation: raw MAP ID (6-bit for TC, 4-bit for USLP) checked against the active protocol's maximum (OutOfRange) and the segmenter's validated MAP table (LNK-001, LNK-040)"
-
-[[exemption]]
-item = "ccsds_link::segmenter::SegmenterOutput::Discarded.octets"
-reason = "output: the octets of the SDU in progress that Reconfigure discarded; any usize up to the buffer is meaningful, and no function takes it back (LNK-003)"

@@ -19,8 +19,8 @@ use ccsds_core::ids::FrameSeqNum;
 use ccsds_core::security::{FrameCtx, PreFilledSecurity, SecurityLayout};
 use ccsds_tc::{
     ControlCommand, FrameData, FrameFields, FrameType, MapConfig, PhysicalChannelConfig,
-    SegmentHeader, SegmentHeaderUse, SequenceFlags, TcFrame, TcMapId, TcPlan, TcSpacecraftId,
-    TcVcId, VcConfig, VcTable, check_frame, encode,
+    SegmentHeader, SegmentHeaderUse, SequenceFlags, TcFrame, TcMapId, TcSpacecraftId, TcVcId,
+    VcConfig, VcTable, begin, check_frame, encode,
 };
 
 /// Channels with the FECF: VC 1 without Segment Headers, VC 2 with them and MAP 3, and VC 4
@@ -201,7 +201,7 @@ fn begin_and_finish_write_only_the_reservation() {
         for user_len in [max_user, 25, 1] {
             let before = pattern(BUFFER);
             let mut out = before.clone();
-            let mut w = TcPlan::begin(out.as_mut_slice(), &t, f, None, max_user).unwrap();
+            let mut w = begin(out.as_mut_slice(), &t, f, None, max_user).unwrap();
             let reserved = w.data_mut().len();
             assert_eq!(reserved, max_user);
             let security = w.security_header_mut().len() + w.security_trailer_mut().len();
@@ -228,7 +228,7 @@ fn begin_and_finish_write_only_the_reservation() {
         let before = pattern(BUFFER);
         let mut out = before.clone();
         let total = {
-            let mut w = TcPlan::begin(out.as_mut_slice(), &t, f, None, max_user).unwrap();
+            let mut w = begin(out.as_mut_slice(), &t, f, None, max_user).unwrap();
             5 + w.security_header_mut().len() + max_user + w.security_trailer_mut().len() + 2
         };
         assert_eq!(out[total..], before[total..]);
@@ -246,17 +246,17 @@ fn a_failed_begin_or_finish_changes_nothing_of_the_frame() {
     let before = pattern(BUFFER);
     // Too small for the reservation (5 + 40 + 2 = 47).
     let mut out = before[..46].to_vec();
-    let e = TcPlan::begin(out.as_mut_slice(), &t, f, None, 40).unwrap_err();
+    let e = begin(out.as_mut_slice(), &t, f, None, 40).unwrap_err();
     assert_eq!(e.kind(), ErrorKind::BufferTooSmall);
     assert_eq!(out, before[..46]);
     // An unknown VC.
     let mut out = before.clone();
-    TcPlan::begin(out.as_mut_slice(), &t, fields(FrameType::Ad, 5), None, 40).unwrap_err();
+    begin(out.as_mut_slice(), &t, fields(FrameType::Ad, 5), None, 40).unwrap_err();
     assert_eq!(out, before);
     // A failed finish.
     for user_len in [0, 41] {
         let mut out = before.clone();
-        let w = TcPlan::begin(out.as_mut_slice(), &t, f, None, 40).unwrap();
+        let w = begin(out.as_mut_slice(), &t, f, None, 40).unwrap();
         let begun = {
             // The writer borrows the buffer: compare after it is gone.
             let ctx = FrameCtx::Tc {
@@ -270,7 +270,7 @@ fn a_failed_begin_or_finish_changes_nothing_of_the_frame() {
         };
         let mut again = before.clone();
         {
-            let _begun = TcPlan::begin(again.as_mut_slice(), &t, f, None, 40).unwrap();
+            let _begun = begin(again.as_mut_slice(), &t, f, None, 40).unwrap();
         }
         assert_eq!(begun, again, "user_len {user_len}");
         assert_eq!(begun[47..], before[47..]);

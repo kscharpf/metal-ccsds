@@ -42,6 +42,7 @@ pub trait FrameState: sealed::Sealed {}
 /// `InvalidField` (`security_header_len`, or `security_trailer_len`) if the hook's layout
 /// differs from the channel's, such as `NoSecurity` on a channel that reserves Security Header
 /// or Trailer octets: they need a hook that fills them (API-074).
+#[doc(hidden)]
 pub const fn require_layout(hook: HookLayout, header_len: usize, trailer_len: usize) -> Result<()> {
     let HookLayout::Exact(layout) = hook else {
         return Ok(());
@@ -60,6 +61,7 @@ pub const fn require_layout(hook: HookLayout, header_len: usize, trailer_len: us
 ///
 /// # Errors
 /// As [`require_layout`] with the layout 0/0.
+#[doc(hidden)]
 pub const fn require_unsecured(header_len: usize, trailer_len: usize) -> Result<()> {
     require_layout(
         HookLayout::Exact(SecurityLayout::NONE),

@@ -18,8 +18,8 @@ use ccsds_uslp::{
     ChannelFields, ConstructionRule, Delimited, FirstHeaderPointer, FrameContent, FrameDelimiter,
     FrameFields, FrameKind, LastValidOctet, MapConfig, OcfUse, PhysicalChannelConfig,
     SecurityScope, SourceOrDestination, TfdfHeader, TfdzRule, TransferFrameType, TruncatedFrameLen,
-    Upid, UslpAnomaly, UslpFrame, UslpMapId, UslpPlan, UslpSpacecraftId, UslpVcId, VcConfig,
-    VcParams, VcTable, VcfCountLen, check_frame, encode, encode_oid, encode_truncated,
+    Upid, UslpAnomaly, UslpFrame, UslpMapId, UslpSpacecraftId, UslpVcId, VcConfig, VcParams,
+    VcTable, VcfCountLen, begin, check_frame, encode, encode_oid, encode_truncated,
 };
 use serde_json::{Map, Value, json};
 
@@ -271,8 +271,7 @@ fn encode_case(case: &CodecCase) -> Result<Value, Error> {
     let len = encode(&tbl, frame_fields, content, &tfdz, out.as_mut_slice())?;
     // The two-phase writer produces the same octets (API-020).
     let mut two = vec![0xA5_u8; len];
-    let mut writer =
-        UslpPlan::begin(two.as_mut_slice(), &tbl, frame_fields, content, tfdz.len()).unwrap();
+    let mut writer = begin(two.as_mut_slice(), &tbl, frame_fields, content, tfdz.len()).unwrap();
     writer.data_mut().copy_from_slice(&tfdz);
     let ctx = FrameCtx::Uslp {
         scid: frame_fields.spacecraft_id,

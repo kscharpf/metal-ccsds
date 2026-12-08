@@ -3,15 +3,7 @@
 //! The writer has a finishing typestate (232.0 §4.1, §6.3; TC-004, TC-007, TC-008, API-020…API-023, API-070, API-072,
 //! API-074, RS-023, GEN-014, GEN-052).
 
-use crate::config::MapConfig;
-use crate::config::PhysicalChannelConfig;
-use crate::config::VcConfig;
-use crate::header::TcMapId;
-use crate::header::TcSpacecraftId;
-use crate::header::TcVcId;
-use ccsds_core::lookup::ChannelLookup;
-use ccsds_core::lookup::MapLookup;
-use ccsds_core::lookup::PhysicalLookup;
+use crate::config::TcChannels;
 
 use ccsds_core::finishing::Unprotected;
 use ccsds_core::layout::{FECF_LEN, FrameLayout, LayoutSpec};
@@ -63,12 +55,7 @@ impl Plan {
     /// `InvalidField` (`segment_header`) when a Segment Header is given on a Virtual Channel
     /// without them or missing on one with them; `InvalidField` (`frame_data_field`) for no
     /// data; `OutOfRange` (`frame_len`) above the channel's Maximum Transfer Frame Length.
-    fn new<
-        L: ChannelLookup<TcSpacecraftId, TcVcId, Vc = VcConfig>
-            + MapLookup<TcSpacecraftId, TcVcId, TcMapId, Map = MapConfig>
-            + PhysicalLookup<Physical = PhysicalChannelConfig>
-            + ?Sized,
-    >(
+    fn new<L: TcChannels + ?Sized>(
         channels: &L,
         fields: FrameFields,
         segment_header: Option<SegmentHeader>,
@@ -147,12 +134,7 @@ impl Plan {
 /// - `BufferTooSmall` if `out` is shorter than the frame.
 ///
 /// On error `out` is unchanged (API-022).
-pub fn encode<
-    L: ChannelLookup<TcSpacecraftId, TcVcId, Vc = VcConfig>
-        + MapLookup<TcSpacecraftId, TcVcId, TcMapId, Map = MapConfig>
-        + PhysicalLookup<Physical = PhysicalChannelConfig>
-        + ?Sized,
->(
+pub fn encode<L: TcChannels + ?Sized>(
     channels: &L,
     fields: FrameFields,
     data: FrameData<'_>,
@@ -161,13 +143,7 @@ pub fn encode<
     encode_inner(channels, fields, data, out.as_target())
 }
 
-fn encode_inner<
-    L: ChannelLookup<TcSpacecraftId, TcVcId, Vc = VcConfig>
-        + MapLookup<TcSpacecraftId, TcVcId, TcMapId, Map = MapConfig>
-        + PhysicalLookup<Physical = PhysicalChannelConfig>
-        + ?Sized,
-    B: ccsds_core::OutputBuffer + ?Sized,
->(
+fn encode_inner<L: TcChannels + ?Sized, B: ccsds_core::OutputBuffer + ?Sized>(
     channels: &L,
     fields: FrameFields,
     data: FrameData<'_>,
@@ -205,13 +181,15 @@ fn encode_inner<
 /// ```compile_fail
 /// let _ = ccsds_tc::writer::TcOneShot(());
 /// ```
+#[doc(hidden)]
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct TcOneShot(());
 
 /// The plan of a TC frame for [`FrameWriter`] (232.0 §4.1, §6.3; TC-007).
 ///
 /// Variable-length: its Primary Header is rewritten with the Frame Length when the User Data
-/// length is fixed (232.0 §4.1.2.7). Its associated functions start the writer.
+/// length is fixed (232.0 §4.1.2.7).
+#[doc(hidden)]
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct TcPlan {
     fields: FrameFields,
@@ -245,7 +223,7 @@ impl VariablePlan for TcPlan {
 
 /// Two-phase writer of a Type-D frame (232.0 §4.1, §6.3; API-020…API-023, API-072, API-074, RS-023).
 ///
-/// [`TcPlan::begin`] reserves the frame for up to a maximum of User Data and returns the writer
+/// [`begin`] reserves the frame for up to a maximum of User Data and returns the writer
 /// [`Unprotected`]; the caller fills the User Data (`data_mut`) and, with SDLS, the Security
 /// Header and Trailer in place. `protect` (or `unsecured` without SDLS) fixes the length of the
 /// User Data, which decides where the Security Trailer lies and the Frame Length, writes the
@@ -259,55 +237,43 @@ impl VariablePlan for TcPlan {
 /// `UnsupportedVersion`, so an unfinished frame cannot be mistaken for a valid one (API-023).
 pub type TcFrameWriter<'b, S = Unprotected> = FrameWriter<'b, Variable, TcPlan, S>;
 
-impl TcPlan {
-    /// Reserves a Type-D frame with room for up to `max_user_len` octets of User Data (232.0
-    /// §4.1; TC-004, TC-007, API-020).
-    ///
-    /// # Errors
-    /// The errors of [`encode`] for a frame with `max_user_len` octets of User Data:
-    /// `InvalidField` (`control_command_flag`) for a Type-BC frame; `BufferTooSmall` if `out`
-    /// cannot hold the largest frame. On error `out` is unchanged.
-    pub fn begin<
-        'b,
-        L: ChannelLookup<TcSpacecraftId, TcVcId, Vc = VcConfig>
-            + MapLookup<TcSpacecraftId, TcVcId, TcMapId, Map = MapConfig>
-            + PhysicalLookup<Physical = PhysicalChannelConfig>
-            + ?Sized,
-    >(
-        out: &'b mut [u8],
-        channels: &L,
-        fields: FrameFields,
-        segment_header: Option<SegmentHeader>,
-        max_user_len: usize,
-    ) -> Result<TcFrameWriter<'b>> {
-        let plan = Plan::new(channels, fields, segment_header, false, max_user_len)?;
-        start(out, plan)
-    }
+/// Reserves a Type-D frame with room for up to `max_user_len` octets of User Data (232.0
+/// §4.1; TC-004, TC-007, API-020).
+///
+/// # Errors
+/// The errors of [`encode`] for a frame with `max_user_len` octets of User Data:
+/// `InvalidField` (`control_command_flag`) for a Type-BC frame; `BufferTooSmall` if `out`
+/// cannot hold the largest frame. On error `out` is unchanged.
+pub fn begin<'b, L: TcChannels + ?Sized>(
+    out: &'b mut [u8],
+    channels: &L,
+    fields: FrameFields,
+    segment_header: Option<SegmentHeader>,
+    max_user_len: usize,
+) -> Result<TcFrameWriter<'b>> {
+    let plan = Plan::new(channels, fields, segment_header, false, max_user_len)?;
+    start(out, plan)
+}
 
-    /// Reserves a Type-BC frame for a Control Command of `command_len` octets (232.0 §4.1.3.3;
-    /// TC-004, TC-007, API-020): the frame [`begin`](Self::begin) refuses. The caller writes the
-    /// command octets into the data field and fixes its length with `unsecured`, since a Control
-    /// Command frame has no Segment Header and no SDLS fields.
-    ///
-    /// # Errors
-    /// The errors of [`encode`] for a Control Command frame: `InvalidField`
-    /// (`control_command_flag`) for a Type-AD or Type-BD frame; `BufferTooSmall` if `out` cannot
-    /// hold the frame. On error `out` is unchanged.
-    pub fn begin_control<
-        'b,
-        L: ChannelLookup<TcSpacecraftId, TcVcId, Vc = VcConfig>
-            + MapLookup<TcSpacecraftId, TcVcId, TcMapId, Map = MapConfig>
-            + PhysicalLookup<Physical = PhysicalChannelConfig>
-            + ?Sized,
-    >(
-        out: &'b mut [u8],
-        channels: &L,
-        fields: FrameFields,
-        command_len: usize,
-    ) -> Result<TcFrameWriter<'b>> {
-        let plan = Plan::new(channels, fields, None, true, command_len)?;
-        start(out, plan)
-    }
+/// Reserves a Type-BC frame for a Control Command of `command_len` octets (232.0 §4.1.3.3;
+/// TC-004, TC-007, API-020).
+///
+/// This is the frame [`begin`] refuses. The caller writes the command octets into the data field
+/// and fixes its length with `unsecured`, since a Control Command frame has no Segment Header and
+/// no SDLS fields.
+///
+/// # Errors
+/// The errors of [`encode`] for a Control Command frame: `InvalidField`
+/// (`control_command_flag`) for a Type-AD or Type-BD frame; `BufferTooSmall` if `out` cannot
+/// hold the frame. On error `out` is unchanged.
+pub fn begin_control<'b, L: TcChannels + ?Sized>(
+    out: &'b mut [u8],
+    channels: &L,
+    fields: FrameFields,
+    command_len: usize,
+) -> Result<TcFrameWriter<'b>> {
+    let plan = Plan::new(channels, fields, None, true, command_len)?;
+    start(out, plan)
 }
 
 /// The writer of a checked plan (API-023): writes the unfinished header, the Segment Header, and
@@ -355,7 +321,7 @@ fn finish_start(
 #[cfg(test)]
 #[cfg_attr(coverage_nightly, coverage(off))]
 mod tests {
-    use super::{FrameData, TcPlan, encode};
+    use super::{FrameData, begin, begin_control, encode};
     use crate::config::tests::{mapid, scid, standard, vcid};
     use crate::control::ControlCommand;
     use crate::field;
@@ -518,7 +484,7 @@ mod tests {
             sequence_flags: SequenceFlags::Unsegmented,
             map_id: mapid(9),
         };
-        let mut w = TcPlan::begin(&mut out, &t, fields(FrameType::Ad, 2), Some(sh), 5).unwrap();
+        let mut w = begin(&mut out, &t, fields(FrameType::Ad, 2), Some(sh), 5).unwrap();
         assert_eq!(w.security_header_mut(), [0, 0, 0]);
         assert_eq!(w.security_trailer_mut(), [0]);
         assert_eq!(w.data_mut().len(), 5);
@@ -618,7 +584,7 @@ mod tests {
             map_id: mapid(9),
         };
         let mut out = [0xEE_u8; 32];
-        let w = TcPlan::begin(&mut out, &t, fields(FrameType::Ad, 2), Some(sh), 5).unwrap();
+        let w = begin(&mut out, &t, fields(FrameType::Ad, 2), Some(sh), 5).unwrap();
         let e = w.protect(2, &mut NoSecurity, &ctx).unwrap_err();
         assert_eq!(
             (e.kind(), e.field()),
@@ -631,8 +597,7 @@ mod tests {
         let begun = out;
         let mut again = [0xEE_u8; 32];
         {
-            let _begun =
-                TcPlan::begin(&mut again, &t, fields(FrameType::Ad, 2), Some(sh), 5).unwrap();
+            let _begun = begin(&mut again, &t, fields(FrameType::Ad, 2), Some(sh), 5).unwrap();
         }
         assert_eq!(begun, again);
     }
@@ -651,7 +616,7 @@ mod tests {
             map_id: mapid(9),
         };
         let mut out = [0xEE_u8; 32];
-        let w = TcPlan::begin(&mut out, &t, fields(FrameType::Ad, 2), Some(sh), 5).unwrap();
+        let w = begin(&mut out, &t, fields(FrameType::Ad, 2), Some(sh), 5).unwrap();
         let e = w.protect(2, &mut Refuse, &ctx).unwrap_err();
         assert_eq!(e.kind(), ErrorKind::Security);
         // The buffer holds the unfinished header again, which no decoder accepts (API-023).
@@ -673,7 +638,7 @@ mod tests {
             map_id: mapid(9),
         };
         let mut out = [0xEE_u8; 32];
-        let mut w = TcPlan::begin(&mut out, &t, fields(FrameType::Ad, 2), Some(sh), 5).unwrap();
+        let mut w = begin(&mut out, &t, fields(FrameType::Ad, 2), Some(sh), 5).unwrap();
         w.data_mut()[..2].copy_from_slice(&[1, 2]);
         let octets = w
             .protect(2, &mut OrderHook, &ctx)
@@ -697,7 +662,7 @@ mod tests {
             map_id: mapid(9),
         };
         let mut out = [0xEE_u8; 32];
-        let w = TcPlan::begin(&mut out, &t, fields(FrameType::Ad, 2), Some(sh), 5).unwrap();
+        let w = begin(&mut out, &t, fields(FrameType::Ad, 2), Some(sh), 5).unwrap();
         let e = w.unsecured(2).unwrap_err();
         assert_eq!(
             (e.kind(), e.field()),
@@ -713,7 +678,7 @@ mod tests {
         // req: API-023, TC-007
         let t = standard(false);
         let mut out = [0_u8; 16];
-        let w = TcPlan::begin(&mut out, &t, fields(FrameType::Ad, 1), None, 4).unwrap();
+        let w = begin(&mut out, &t, fields(FrameType::Ad, 1), None, 4).unwrap();
         let e = w.unsecured(5).unwrap_err();
         assert_eq!(
             (e.kind(), e.field()),
@@ -721,12 +686,12 @@ mod tests {
         );
         let e = TcFrame::decode_lenient(&out, &t).unwrap_err();
         assert_eq!(e.kind(), ErrorKind::UnsupportedVersion);
-        let w = TcPlan::begin(&mut out, &t, fields(FrameType::Ad, 1), None, 4).unwrap();
+        let w = begin(&mut out, &t, fields(FrameType::Ad, 1), None, 4).unwrap();
         let e = w.unsecured(0).unwrap_err();
         assert_eq!(e.field(), Some(field::FRAME_DATA_FIELD));
-        let e = TcPlan::begin(&mut out, &t, fields(FrameType::Bc, 1), None, 1).unwrap_err();
+        let e = begin(&mut out, &t, fields(FrameType::Bc, 1), None, 1).unwrap_err();
         assert_eq!(e.field(), Some(field::CONTROL_COMMAND_FLAG));
-        let mut w = TcPlan::begin(&mut out, &t, fields(FrameType::Ad, 1), None, 4).unwrap();
+        let mut w = begin(&mut out, &t, fields(FrameType::Ad, 1), None, 4).unwrap();
         w.data_mut()[0] = 0x42;
         assert_eq!(w.unsecured(1).unwrap().finalize().len(), 6);
         assert_eq!(TcFrame::peek_length(&out), Ok(6));
@@ -739,7 +704,7 @@ mod tests {
         let set = ControlCommand::SetVr(FrameSeqNum::new(3));
         let command = set.to_octets();
         let mut two = [0_u8; 16];
-        let mut w = TcPlan::begin_control(
+        let mut w = begin_control(
             &mut two,
             &t,
             fields(FrameType::Bc, 1),
@@ -761,7 +726,7 @@ mod tests {
         )
         .unwrap();
         assert_eq!((n, &two[..n]), (encoded, &one[..encoded]));
-        let e = TcPlan::begin_control(&mut two, &t, fields(FrameType::Ad, 1), 1).unwrap_err();
+        let e = begin_control(&mut two, &t, fields(FrameType::Ad, 1), 1).unwrap_err();
         assert_eq!(e.field(), Some(field::CONTROL_COMMAND_FLAG));
     }
 }

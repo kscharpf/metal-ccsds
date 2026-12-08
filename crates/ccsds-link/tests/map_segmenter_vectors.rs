@@ -181,9 +181,6 @@ fn output(proto: LinkProtocol, o: &SegmenterOutput, area: &[u8], header: bool) -
             }
             json!({ "fdu": v })
         }
-        SegmenterOutput::Discarded { octets } => {
-            json!({"notify": {"kind": "Discarded", "octets": octets}})
-        }
     }
 }
 
@@ -202,49 +199,63 @@ fn run_scenario(scenario: &ccsds_testkit::ResolvedScenario<'_>) -> Vec<String> {
         let now = Instant::from_micros(step.at_us);
         let (key, v) = step.input.iter().next().unwrap();
         let data;
-        let input = match key.as_str() {
-            "submit_packet" => {
-                data = hex::decode(v["packet_hex"].as_str().unwrap()).unwrap();
-                SegmenterInput::SubmitPacket {
-                    map: map_of(v),
-                    packet: &data,
+        let got: Vec<Value> = if key == "reconfigure" {
+            match engine.reconfigure(config(v["config"].as_object().unwrap())) {
+                Ok(0) => Vec::new(),
+                Ok(octets) => vec![json!({"notify": {"kind": "Discarded", "octets": octets}})],
+                Err(e) => {
+                    let mut v = Map::new();
+                    v.insert("error".to_owned(), json!(e.kind().name()));
+                    if let Some(f) = e.field() {
+                        v.insert("field".to_owned(), json!(f.name()));
+                    }
+                    vec![Value::Object(v)]
                 }
             }
-            "submit_sdu" => {
-                data = hex::decode(v["sdu_hex"].as_str().unwrap()).unwrap();
-                SegmenterInput::SubmitSdu {
-                    map: map_of(v),
-                    sdu: &data,
+        } else {
+            let input = match key.as_str() {
+                "submit_packet" => {
+                    data = hex::decode(v["packet_hex"].as_str().unwrap()).unwrap();
+                    SegmenterInput::SubmitPacket {
+                        map: map_of(v),
+                        packet: &data,
+                    }
                 }
-            }
-            "submit_octets" => {
-                data = hex::decode(v["data_hex"].as_str().unwrap()).unwrap();
-                SegmenterInput::SubmitOctets {
-                    map: map_of(v),
-                    octets: &data,
+                "submit_sdu" => {
+                    data = hex::decode(v["sdu_hex"].as_str().unwrap()).unwrap();
+                    SegmenterInput::SubmitSdu {
+                        map: map_of(v),
+                        sdu: &data,
+                    }
                 }
-            }
-            "next_fdu" => SegmenterInput::NextFdu {
-                handle: u32::try_from(num(&v["handle"])).unwrap(),
-                qos: qos_of(&v["qos"]),
-            },
-            "timeout" => SegmenterInput::Timeout,
-            "reconfigure" => SegmenterInput::Reconfigure(config(v["config"].as_object().unwrap())),
-            other => panic!("unknown input {other}"),
-        };
-        area.fill(0xEE);
-        let got: Vec<Value> = match engine.step(input, now, area.as_mut_slice()) {
-            Ok(actions) => actions
-                .iter()
-                .map(|o| output(proto, o, &area, header))
-                .collect(),
-            Err(e) => {
-                let mut v = Map::new();
-                v.insert("error".to_owned(), json!(e.kind().name()));
-                if let Some(f) = e.field() {
-                    v.insert("field".to_owned(), json!(f.name()));
+                "submit_octets" => {
+                    data = hex::decode(v["data_hex"].as_str().unwrap()).unwrap();
+                    SegmenterInput::SubmitOctets {
+                        map: map_of(v),
+                        octets: &data,
+                    }
                 }
-                vec![Value::Object(v)]
+                "next_fdu" => SegmenterInput::NextFdu {
+                    handle: u32::try_from(num(&v["handle"])).unwrap(),
+                    qos: qos_of(&v["qos"]),
+                },
+                "timeout" => SegmenterInput::Timeout,
+                other => panic!("unknown input {other}"),
+            };
+            area.fill(0xEE);
+            match engine.step(input, now, area.as_mut_slice()) {
+                Ok(actions) => actions
+                    .iter()
+                    .map(|o| output(proto, o, &area, header))
+                    .collect(),
+                Err(e) => {
+                    let mut v = Map::new();
+                    v.insert("error".to_owned(), json!(e.kind().name()));
+                    if let Some(f) = e.field() {
+                        v.insert("field".to_owned(), json!(f.name()));
+                    }
+                    vec![Value::Object(v)]
+                }
             }
         };
         let want: Vec<Value> = step.expect.iter().cloned().map(Value::Object).collect();

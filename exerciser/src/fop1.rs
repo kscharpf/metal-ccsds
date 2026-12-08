@@ -27,17 +27,14 @@ const N: usize = fop1_max_actions(Q);
 type Engine = Fop1<Q, F, N>;
 type UslpEngine = Fop1<Q, F, N, ccsds_uslp::UslpFormat>;
 
-/// Steps `f` in place by `decide` and `commit`; `None` if the input failed.
+/// Steps `f` in place; `None` if the input failed.
 fn step<'a, P: Fop1Format>(
     f: &mut Fop1<Q, F, N, P>,
     input: Fop1Input<'a, P::Fdu<'a>>,
     at: u64,
     out: &mut [u8],
 ) -> Option<()> {
-    let _actions = f
-        .decide(bb(input), Instant::from_micros(at), out)
-        .ok()?
-        .commit();
+    let _actions = f.step(bb(input), Instant::from_micros(at), out).ok()?;
     Some(())
 }
 
@@ -109,10 +106,7 @@ fn inputs(t: &mut Tally, mut f: Engine) -> Option<()> {
         handle: bb(2),
         fdu: &fdu,
     };
-    let actions = f
-        .decide(request, Instant::from_micros(1), &mut out)
-        .ok()?
-        .commit();
+    let actions = f.step(request, Instant::from_micros(1), &mut out).ok()?;
     t.check(matches!(
         actions.get(1),
         Some(Fop1Output::Transmit {
@@ -153,14 +147,14 @@ fn inputs(t: &mut Tally, mut f: Engine) -> Option<()> {
         &mut out,
     )?;
     t.check(f == before);
-    let na = f.decide_event(
+    let na = f.step_event(
         Fop1Event::E31,
         Fop1Input::Timeout,
         Instant::from_micros(8),
         &mut out,
     );
     t.check(na.is_err());
-    // Cells through `decide_event` with an event and input `decide` does not pair.
+    // Cells through `step_event` with an event and input `step` does not pair.
     let limit = Fop1Input::Directive {
         handle: bb(6),
         directive: Directive::SetTransmissionLimit {
@@ -168,23 +162,21 @@ fn inputs(t: &mut Tally, mut f: Engine) -> Option<()> {
         },
     };
     let _actions = f
-        .decide_event(bb(Fop1Event::E38), limit, Instant::from_micros(9), &mut out)
-        .ok()?
-        .commit();
+        .step_event(bb(Fop1Event::E38), limit, Instant::from_micros(9), &mut out)
+        .ok()?;
     t.check(f.transmission_limit().get() == 3);
     let bd_done = Fop1Input::TransmitDone {
         kind: FrameKind::Ad,
         accepted: bb(true),
     };
     let _actions = f
-        .decide_event(
+        .step_event(
             bb(Fop1Event::E45),
             bd_done,
             Instant::from_micros(10),
             &mut out,
         )
-        .ok()?
-        .commit();
+        .ok()?;
     t.check(f.out_flag_ready(FrameKind::Bd));
     step(&mut f, Fop1Input::InvalidClcw, 7, &mut out)?;
     t.check(f.state() == Fop1State::Initial);
@@ -243,7 +235,7 @@ fn uslp_frames(
     let mut out = [0_u8; F];
     // A Type-BC frame with the Unlock command, then a Type-AD and a Type-BD frame.
     let actions = f
-        .decide(
+        .step(
             bb(Fop1Input::Directive {
                 handle: bb(1),
                 directive: Directive::InitiateAdWithUnlock,
@@ -251,8 +243,7 @@ fn uslp_frames(
             Instant::from_micros(0),
             &mut out,
         )
-        .ok()?
-        .commit();
+        .ok()?;
     t.check(actions.iter().any(|a| {
         matches!(
             a,
@@ -274,7 +265,7 @@ fn uslp_frames(
     step(&mut f, clcw(false, false, false, 0)?, 2, &mut out)?;
     let fdu = bb([0xA0_u8, 1]);
     let actions = f
-        .decide(
+        .step(
             bb(Fop1Input::RequestAd {
                 handle: bb(2),
                 fdu: UslpFdu::new(map_id, tfdf, &fdu),
@@ -282,8 +273,7 @@ fn uslp_frames(
             Instant::from_micros(3),
             &mut out,
         )
-        .ok()?
-        .commit();
+        .ok()?;
     t.check(actions.iter().any(|a| {
         matches!(
             a,
@@ -293,8 +283,8 @@ fn uslp_frames(
             }
         )
     }));
-    let decision = f
-        .decide(
+    let actions = f
+        .step(
             bb(Fop1Input::RequestBd {
                 handle: bb(3),
                 fdu: UslpFdu::new(map_id, tfdf, &fdu),
@@ -303,7 +293,7 @@ fn uslp_frames(
             &mut out,
         )
         .ok()?;
-    t.check(decision.actions().iter().any(|a| {
+    t.check(actions.iter().any(|a| {
         matches!(
             a,
             Fop1Output::Transmit {

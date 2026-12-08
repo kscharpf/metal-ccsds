@@ -8,13 +8,13 @@
 )]
 
 use ccsds_aos::{
-    AosFrame, AosFrameContent, AosFrameFields, AosPlan, CorrectedSymbols, DataUnit, PduHeader,
-    encode,
+    AosFrame, AosFrameContent, AosFrameFields, CorrectedSymbols, DataUnit, PduHeader, begin,
+    begin_oid, encode,
 };
+use ccsds_core::ErrorKind;
 use ccsds_core::lookup::ChannelLookup;
 use ccsds_core::oid::OidGenerator;
 use ccsds_core::security::{FrameCtx, PreFilledSecurity};
-use ccsds_core::{Check, ErrorKind};
 use ccsds_testkit::strategies::aos::{
     AosTable, aos_frame, aos_frame_decoder_input, vc_frame_count, vc_table,
 };
@@ -40,12 +40,12 @@ const fn pdu_of(unit: DataUnit<'_>) -> PduHeader {
 /// A strict decode of a data frame with nothing corrected re-encodes to exactly the octets
 /// decoded, and lenient decodes it the same (API-020, API-010, GEN-020).
 fn strict_re_encode_property(table: &AosTable, bytes: &[u8]) -> Result<(), TestCaseError> {
-    let pc = table.physical_channel();
+    let pc = table.physical();
     // Only a frame of a configured channel is re-encoded: the decoder reads any other as opaque
     // octets (API-017).
     let Some(f) = AosFrame::decode(bytes, &pc, table)
         .ok()
-        .and_then(|f| f.check(table.slots()).ok())
+        .and_then(|f| f.check(table).ok())
     else {
         return Ok(());
     };
@@ -57,8 +57,8 @@ fn strict_re_encode_property(table: &AosTable, bytes: &[u8]) -> Result<(), TestC
         return Ok(());
     }
     let fields = AosFrameFields {
-        scid: f.scid(),
-        vcid: f.vcid(),
+        scid: f.spacecraft_id(),
+        vcid: f.vc_id(),
         vc_frame_count: f.vc_frame_count(),
         replay_flag: f.replay_flag(),
         cycle: f.vc_frame_count_cycle(),
@@ -80,7 +80,7 @@ fn strict_re_encode_property(table: &AosTable, bytes: &[u8]) -> Result<(), TestC
 /// Lenient accepts whatever strict accepts, and more only with an anomaly flag; strict and
 /// lenient reject with the same error otherwise (API-030, API-032, GEN-020).
 fn lenient_superset_property(table: &AosTable, bytes: &[u8]) -> Result<(), TestCaseError> {
-    let pc = table.physical_channel();
+    let pc = table.physical();
     let strict = AosFrame::decode(bytes, &pc, table);
     let lenient = AosFrame::decode_lenient(bytes, &pc, table);
     match (strict, lenient) {
@@ -104,7 +104,7 @@ fn lenient_superset_property(table: &AosTable, bytes: &[u8]) -> Result<(), TestC
 /// Every slice of a decoded view lies inside the input, in wire order, the fields cover the
 /// frame exactly, and a pointer lies inside its zone (API-010, CMN-040, AOS-017).
 fn slices_inside_property(table: &AosTable, bytes: &[u8]) -> Result<(), TestCaseError> {
-    let pc = table.physical_channel();
+    let pc = table.physical();
     let Ok(f) = AosFrame::decode_lenient(bytes, &pc, table) else {
         return Ok(());
     };
@@ -141,7 +141,7 @@ proptest! {
         // req: API-020, AOS-019, AOS-010, AOS-012, AOS-015, AOS-017, VER-023
         let pc = f.pc();
         let d = AosFrame::decode(&f.octets, &pc, &f.table).unwrap();
-        prop_assert_eq!((d.scid(), d.vcid()), (f.fields.scid, f.fields.vcid));
+        prop_assert_eq!((d.spacecraft_id(), d.vc_id()), (f.fields.scid, f.fields.vcid));
         prop_assert_eq!(d.vc_frame_count(), f.fields.vc_frame_count);
         prop_assert_eq!(d.replay_flag(), f.fields.replay_flag);
         prop_assert_eq!(d.vc_frame_count_cycle(), f.fields.cycle);
@@ -163,7 +163,7 @@ proptest! {
         // req: API-020, API-023, AOS-019, VER-023
         let pc = f.pc();
         let mut out = vec![0_u8; f.octets.len()];
-        let mut w = AosPlan::begin(&mut out, &pc, &f.table, &f.fields).unwrap();
+        let mut w = begin(&mut out, &pc, &f.table, &f.fields).unwrap();
         w.secondary_mut().copy_from_slice(&f.insert_zone);
         w.security_header_mut().copy_from_slice(&f.security_header);
         w.data_mut().copy_from_slice(&f.zone);
@@ -204,14 +204,14 @@ proptest! {
         prop_assert_eq!(d.corrected_symbols().get(), u8::try_from(hits.len()).unwrap());
         prop_assert_eq!(d.header().to_octets(), good.header().to_octets());
         prop_assert_eq!(d.data_unit(), good.data_unit());
-        prop_assert_eq!(d.as_bytes(), bad.as_slice());
+        prop_assert_eq!(d.octets(), bad.as_slice());
     }
 
     #[test]
     fn oid_frames_decode_as_idle_data(t in vc_table(), count in vc_frame_count(), skip in 0_usize..64) {
         // req: AOS-016, AOS-015, CMN-021, GEN-042
-        let pc = t.physical_channel();
-        let scid = t.vcs().next().unwrap().scid();
+        let pc = t.physical();
+        let scid = t.vcs().next().unwrap().spacecraft_id();
         prop_assert!(t.has_spacecraft(scid));
         let mut oid = OidGenerator::new();
         let mut reference = OidGenerator::new();
@@ -219,7 +219,7 @@ proptest! {
         oid.fill(skipped.as_mut_slice());
         reference.fill(skipped.as_mut_slice());
         let mut out = vec![0_u8; pc.frame_len()];
-        let w = AosPlan::begin_oid(&mut out, &pc, &t, &AosFrameFields::oid(scid, count), &mut oid).unwrap();
+        let w = begin_oid(&mut out, &pc, &t, &AosFrameFields::oid(scid, count), &mut oid).unwrap();
         prop_assert_eq!(w.unsecured().unwrap().finalize().len(), pc.frame_len());
         let d = AosFrame::decode(&out, &pc, &t).unwrap();
         prop_assert!(d.is_oid());
@@ -242,7 +242,7 @@ proptest! {
     #[test]
     fn arbitrary_octets_never_panic((table, _) in aos_frame_decoder_input(), bytes in octets(0..64)) {
         // req: GEN-020, VER-023
-        let pc = table.physical_channel();
+        let pc = table.physical();
         let _a = AosFrame::decode(&bytes, &pc, &table);
         let _b = AosFrame::decode_lenient(&bytes, &pc, &table);
         let _c = ccsds_aos::Mpdu::decode(&bytes, pc.edition());
@@ -260,7 +260,7 @@ proptest! {
     #[test]
     fn strict_equals_lenient_without_anomalies((table, bytes) in aos_frame_decoder_input()) {
         // req: API-030, API-031, API-032, AOS-002
-        let pc = table.physical_channel();
+        let pc = table.physical();
         let strict = AosFrame::decode(&bytes, &pc, &table);
         let lenient = AosFrame::decode_lenient(&bytes, &pc, &table);
         if let Ok(s) = strict {

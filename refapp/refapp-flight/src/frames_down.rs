@@ -31,7 +31,7 @@ use metal_ccsds::link::common::{IdlePacketKind, IdlePolicy, ValidPvns};
 use metal_ccsds::link::generator::{
     GeneratorInput, GeneratorOutput, PacketGenerator, PacketGeneratorConfig,
 };
-use metal_ccsds::link::mux::{ChannelMux, FrameClass, MuxInput, MuxOfferMeta, MuxOutput, Offer};
+use metal_ccsds::link::mux::{ChannelMux, MuxInput, MuxOfferMeta, MuxOutput, Offer};
 use metal_ccsds::link::protocol::PacketChannel;
 use refapp_scenario::generated::{self, link};
 use refapp_scenario::{Duration, Instant, Output};
@@ -182,14 +182,11 @@ fn generator<P: DownProtocol>(
     })
 }
 
-/// A generator and whether the multiplexer holds a field of its VC.
+/// A generator for one VC.
 #[derive(Debug, Clone, PartialEq, Eq)]
 struct Lane {
     vc: u8,
     generator: Generator,
-    /// Whether the multiplexer holds a field of the VC. It mirrors the multiplexer's slot of the
-    /// VC, so that an offer finds it free (the only `WouldBlock` of `Offer`, LNK-076).
-    held: bool,
 }
 
 impl Lane {
@@ -197,7 +194,6 @@ impl Lane {
         Ok(Self {
             vc: id,
             generator: generator::<P>(id, deadline_us, policy)?,
-            held: false,
         })
     }
 
@@ -213,7 +209,7 @@ impl Lane {
         now: Instant,
         field: &mut [u8],
     ) -> Result<()> {
-        if self.held {
+        if mux.is_slot_occupied(self.vc) {
             return Ok(());
         }
         let actions = self.generator.step(GeneratorInput::Release, now, field)?;
@@ -231,9 +227,8 @@ impl Lane {
                     }),
                     &mut [],
                 )?)?;
-                self.held = true;
             }
-            Some(GeneratorOutput::Discarded { .. }) | None => {}
+            None => {}
         }
         Ok(())
     }
@@ -347,13 +342,6 @@ impl<P: DownProtocol> FrameDownlink<P> {
         let Some(MuxOutput::Transmit(sent)) = actions.get(0) else {
             return Err(Error::new(ErrorKind::InternalError));
         };
-        if sent.class == FrameClass::Data {
-            for lane in self.lanes.iter_mut().chain(self.idle.as_mut()) {
-                if lane.vc == sent.vc {
-                    lane.held = false;
-                }
-            }
-        }
         let octets = frame
             .get_mut(sent.frame.start()..sent.frame.end())
             .ok_or(Error::new(ErrorKind::InternalError))?;
@@ -619,20 +607,26 @@ mod slot_failure_tests {
         node.downlink_frame(true, later, &mut At(0, &mut rec));
         assert_eq!(rec.0.len(), 1);
         assert!(matches!(rec.0[0].1, Out::Unit(_)));
-        // Break the mirror: the next release of VC 1 is offered to a slot that is taken.
+        // Point VC 1's lane at an unconfigured VC so `mux.step(Offer)` fails with UnknownChannel.
         let Some(Frames::Tm(frames)) = node.frames.as_mut() else {
             panic!("a TM node")
         };
-        assert_eq!([frames.lanes[0].held, frames.lanes[1].held], [false, true]);
-        frames.lanes[1].held = false;
-        frames.submit(1, &PACKET, later).unwrap();
+        assert_eq!(
+            [
+                frames.mux.is_slot_occupied(frames.lanes[0].vc),
+                frames.mux.is_slot_occupied(frames.lanes[1].vc),
+            ],
+            [false, true]
+        );
+        frames.lanes[1].vc = 99;
+        frames.submit(99, &PACKET, later).unwrap();
         let mut failed = Rec::default();
         node.downlink_frame(
             true,
             Instant::from_micros(80_000_000),
             &mut At(1, &mut failed),
         );
-        let code = u64::from(metal_ccsds::core::ErrorKind::WouldBlock.code());
+        let code = u64::from(metal_ccsds::core::ErrorKind::UnknownChannel.code());
         assert_eq!(failed.0, [(1, Out::Event(113, std::vec![code]))]);
         assert_eq!(node.build_failures(), 1);
     }

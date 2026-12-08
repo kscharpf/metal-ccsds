@@ -26,6 +26,7 @@ use crate::lookup::{ChannelLookup, MapLookup, PhysicalLookup};
 use crate::mode::{DecodeMode, Lenient};
 
 /// What [`Delimiter::peek`] finds at the start of the unit.
+#[doc(hidden)]
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Peek<'a, R> {
     /// A valid header declares a frame of this many octets.
@@ -62,6 +63,7 @@ impl<R> Peek<'_, R> {
 }
 
 /// A non-empty stretch of octets cut from the front of a slice, and the octets after it.
+#[doc(hidden)]
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Cut<'a> {
     octets: &'a [u8],
@@ -87,6 +89,7 @@ impl<'a> Cut<'a> {
 ///
 /// Codec-facing tier (GEN-082): only an metal-ccsds crate implements it, and a minor release may add a
 /// required item; implementing it outside the metal-ccsds crates is not supported.
+#[doc(hidden)]
 pub trait Delimiter {
     /// The frame the stream yields.
     type Frame<'a>: CheckBytes<
@@ -152,6 +155,7 @@ pub trait Delimiter {
 ///
 /// Codec-facing tier (GEN-082): only an metal-ccsds crate implements it, and a minor release may add a
 /// required item; implementing it outside the metal-ccsds crates is not supported.
+#[doc(hidden)]
 pub trait StreamFrame<'a> {
     /// The octets of the frame.
     fn octets(&self) -> &'a [u8];

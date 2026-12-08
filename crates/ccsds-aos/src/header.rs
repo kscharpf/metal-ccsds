@@ -16,7 +16,7 @@
 use ccsds_core::ids::{SpacecraftId, VcId};
 use ccsds_core::{Error, ErrorDetail, ErrorKind, Result};
 
-use crate::config::{AosEdition, AosPhysicalChannelConfig};
+use crate::config::{AosEdition, PhysicalChannelConfig};
 use crate::fhec::{self, CorrectedSymbols};
 use crate::field;
 
@@ -204,7 +204,7 @@ impl Received {
 /// # Errors
 /// `Incomplete` (`needed` = 6 or 8) if `prefix` is shorter than the header;
 /// `HeaderUncorrectable` from the FHEC.
-pub(crate) fn correct(prefix: &[u8], pc: &AosPhysicalChannelConfig) -> Result<Received> {
+pub(crate) fn correct(prefix: &[u8], pc: &PhysicalChannelConfig) -> Result<Received> {
     let len = pc.primary_header_len();
     let mut octets = [0_u8; 8];
     let head = prefix.get(..len).ok_or(Error::incomplete(len))?;
@@ -267,7 +267,7 @@ impl AosPrimaryHeader {
     /// - `HeaderUncorrectable` if the FHEC detects more errors than it can correct (AOS-014);
     /// - `UnsupportedVersion` (`frame_version`) if the Transfer Frame Version Number is not
     ///   `01` (AOS-011).
-    pub fn decode(prefix: &[u8], pc: &AosPhysicalChannelConfig) -> Result<Self> {
+    pub fn decode(prefix: &[u8], pc: &PhysicalChannelConfig) -> Result<Self> {
         let received = correct(prefix, pc)?;
         check_version(received.octets[0])?;
         Ok(Self::parse(&received, pc.edition()))
@@ -303,7 +303,7 @@ impl AosPrimaryHeader {
     ///
     /// The caller has checked that `scid` fits the edition.
     pub(crate) fn for_writer(
-        pc: &AosPhysicalChannelConfig,
+        pc: &PhysicalChannelConfig,
         scid: SpacecraftId<10>,
         vcid: VcId<6>,
         vc_frame_count: VcFrameCount,
@@ -369,13 +369,13 @@ impl AosPrimaryHeader {
     /// Spacecraft Identifier: 10 bits in `Issue5`, the 8 bits 2–9 in `Issue4Compatible`
     /// (732.0 §4.1.2.2.3; AOS-002).
     #[must_use]
-    pub const fn scid(&self) -> SpacecraftId<10> {
+    pub const fn spacecraft_id(&self) -> SpacecraftId<10> {
         self.scid
     }
 
     /// Virtual Channel Identifier; 63 for an OID frame (732.0 §4.1.2.3).
     #[must_use]
-    pub const fn vcid(&self) -> VcId<6> {
+    pub const fn vc_id(&self) -> VcId<6> {
         self.vcid
     }
 
@@ -569,7 +569,7 @@ mod tests {
         let octets = [0x69, 0x55, 0x12, 0x34, 0x56, 0xE9];
         let phy = pc(16, false, 0, false, AosEdition::Issue5);
         let h = AosPrimaryHeader::decode(&octets, &phy).unwrap();
-        assert_eq!((h.scid(), h.vcid()), (scid(0x2A5), vcid(0x15)));
+        assert_eq!((h.spacecraft_id(), h.vc_id()), (scid(0x2A5), vcid(0x15)));
         assert_eq!(h.vc_frame_count().get(), 0x12_3456);
         assert!(h.replay_flag() && h.cycle_use_flag());
         assert_eq!(h.vc_frame_count_cycle(), FrameCountCycle::new(9));
@@ -586,7 +586,7 @@ mod tests {
         // Issue 4: the same octets have SCID 0xA5 and the spare 10.
         let p4 = pc(16, false, 0, false, AosEdition::Issue4Compatible);
         let h4 = AosPrimaryHeader::decode(&octets, &p4).unwrap();
-        assert_eq!((h4.scid(), h4.issue4_spare()), (scid(0xA5), 0b10));
+        assert_eq!((h4.spacecraft_id(), h4.issue4_spare()), (scid(0xA5), 0b10));
         assert_eq!(h4.edition(), AosEdition::Issue4Compatible);
         assert_eq!(h4.to_octets(), h.to_octets());
         // Use flag 0: the cycle field is ignored, but kept raw.
@@ -596,7 +596,7 @@ mod tests {
             (None, 5)
         );
         assert!(unused.is_oid() && !unused.replay_flag());
-        assert_eq!(unused.vcid(), OID_VCID);
+        assert_eq!(unused.vc_id(), OID_VCID);
     }
 
     #[test]
@@ -606,7 +606,7 @@ mod tests {
         let phy = pc(16, true, 0, false, AosEdition::Issue5);
         let clean = [0x40, 0x01, 0xAB, 0xCD, 0xEF, 0x00, 0x3E, 0xDF];
         let h = AosPrimaryHeader::decode(&clean, &phy).unwrap();
-        assert_eq!((h.vcid(), h.fhec(), h.len()), (vcid(1), Some(0x3EDF), 8));
+        assert_eq!((h.vc_id(), h.fhec(), h.len()), (vcid(1), Some(0x3EDF), 8));
         assert_eq!(h.corrected_symbols(), CorrectedSymbols::Zero);
         assert_eq!(h.to_octets(), clean);
         // The version symbol and a VCID symbol hit: corrected, frame count untouched.
@@ -615,7 +615,7 @@ mod tests {
         bad[1] = 0x0E;
         let h = AosPrimaryHeader::decode(&bad, &phy).unwrap();
         assert_eq!(
-            (h.vcid(), h.corrected_symbols()),
+            (h.vc_id(), h.corrected_symbols()),
             (vcid(1), CorrectedSymbols::Two)
         );
         assert_eq!(h.vc_frame_count().get(), 0xAB_CDEF);

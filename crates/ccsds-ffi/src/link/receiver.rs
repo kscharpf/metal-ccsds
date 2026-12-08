@@ -22,7 +22,10 @@
 //! The receiver holds `CCSDS_LINK_MAX_VIRTUAL_CHANNELS` VC entries (CABI-030).
 
 #[cfg(feature = "aos")]
-use metal_ccsds::aos::{AosEdition, AosFrame, AosPhysicalChannelConfig, AosVirtualChannelConfig};
+use metal_ccsds::aos::{
+    AosEdition, AosFrame, PhysicalChannelConfig as AosPhysicalChannelConfig,
+    VcConfig as AosVirtualChannelConfig,
+};
 #[cfg(feature = "aos")]
 use metal_ccsds::core::ids::SpacecraftId;
 use metal_ccsds::core::ids::{MapId, VcId};
@@ -62,7 +65,8 @@ use metal_ccsds::tc::{
 };
 #[cfg(feature = "tm")]
 use metal_ccsds::tm::{
-    DataFieldContent, FshLen, TmFrame, TmPhysicalChannelConfig, TmVirtualChannelConfig,
+    DataFieldContent, FshLen, PhysicalChannelConfig as TmPhysicalChannelConfig, TmFrame,
+    VcConfig as TmVirtualChannelConfig,
 };
 #[cfg(feature = "uslp")]
 use metal_ccsds::uslp::{
@@ -866,7 +870,8 @@ fn rx_run(
             {
                 let _ = aos_edition(&input.config)?;
             }
-            engine.step(ReceiverInput::Reconfigure(rx_config(&input.config)?), area)?
+            engine.reconfigure(rx_config(&input.config)?)?;
+            return Ok(ccsds_frame_receiver_actions_t::default());
         }
     };
     let mut result = ccsds_frame_receiver_actions_t::default();

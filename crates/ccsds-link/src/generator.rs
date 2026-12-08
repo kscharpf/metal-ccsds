@@ -27,7 +27,7 @@ use crate::packet::{self, Kind, Length};
 use crate::protocol::{IdleField, PacketChannel, Pointer, Route};
 
 /// The most actions one input of the `PacketGenerator` returns: `Release` returns at most one
-/// `DataField`, `Reconfigure` at most one `Discarded` (LNK-074, docs/04-engines.md §4).
+/// `DataField` (LNK-074, docs/04-engines.md §4).
 pub const PACKET_GENERATOR_MAX_ACTIONS: usize = 1;
 
 /// The longest Space Packet Idle Packet that is not shorter than its header and one data octet
@@ -244,8 +244,6 @@ pub enum GeneratorInput<'a> {
     Release,
     /// The release deadline of the started field may have passed (API-053, LNK-012).
     Timeout,
-    /// Replace the configuration between data units (LNK-003, GEN-061).
-    Reconfigure(PacketGeneratorConfig),
 }
 
 /// A data field the generator gives out, for the multiplexer's `Offer` (LNK-076, API-054).
@@ -266,11 +264,6 @@ pub struct DataField {
 pub enum GeneratorOutput {
     /// A data field, in the output area (LNK-011).
     DataField(DataField),
-    /// `Reconfigure` discarded this many octets: the started field and the queue (LNK-003).
-    Discarded {
-        /// The octets held, an idle residue included.
-        octets: usize,
-    },
 }
 
 /// The actions of one input of the `PacketGenerator` (LNK-074).
@@ -380,9 +373,9 @@ impl PacketGeneratorHead {
         }
     }
 
-    /// Replaces the configuration and resets the field and queue on `Reconfigure`; returns any
-    /// discard action.
-    const fn reconfigure(&mut self, config: PacketGeneratorConfig) -> GeneratorActions {
+    /// Replaces the configuration and resets the field and queue; returns the number of discarded
+    /// octets.
+    const fn reconfigure(&mut self, config: PacketGeneratorConfig) -> usize {
         self.config = config;
         let octets = self.fill.saturating_add(self.queue_len);
         self.reset_field();
@@ -390,11 +383,7 @@ impl PacketGeneratorHead {
         self.tail = 0;
         self.status.discarded_octets.add(octets);
         self.refresh_occupancy();
-        if octets > 0 {
-            GeneratorActions::one(GeneratorOutput::Discarded { octets })
-        } else {
-            GeneratorActions::new()
-        }
+        octets
     }
 
     const fn refresh_occupancy(&mut self) {
@@ -517,7 +506,9 @@ impl PacketGeneratorHead {
             && !self.continues_a_packet()
         {
             let pointer = match proto.idle_field() {
+                #[cfg(any(feature = "tm", all(feature = "uslp", feature = "epp")))]
                 IdleField::Packets => Pointer::StartsAt(0),
+                #[cfg(feature = "aos")]
                 IdleField::Pattern => Pointer::OnlyIdle,
             };
             (pointer, true)
@@ -584,10 +575,12 @@ impl PacketGeneratorHead {
     /// Writes an idle field's packet zone into `dst_zone` and updates counters (LNK-014).
     fn write_idle_field(&mut self, idle_field: IdleField, dst_zone: &mut [u8]) -> Result<()> {
         match idle_field {
+            #[cfg(any(feature = "tm", all(feature = "uslp", feature = "epp")))]
             IdleField::Packets => {
                 let mut none = [0_u8; MIN_SPACE_IDLE];
                 self.write_idle(dst_zone, &mut none)?;
             }
+            #[cfg(feature = "aos")]
             IdleField::Pattern => dst_zone.fill(self.config.idle_pattern),
         }
         self.status.idle_fields.incr();
@@ -814,8 +807,6 @@ impl<const D: usize, const Q: usize> PacketGenerator<D, Q> {
     ///   `OutOfRange` (`max_packet_len`) for a longer packet (LNK-010); `WouldBlock` if the
     ///   field and the queue cannot take the packet whole (LNK-015, API-052).
     /// - `Release`: `BufferTooSmall` if `out` is shorter than the data field (LNK-075).
-    /// - `Reconfigure`: `InvalidConfig` (`link_protocol`) for another protocol (LNK-003),
-    ///   `CapacityExceeded` as for [`new`](Self::new).
     pub fn step(
         &mut self,
         input: GeneratorInput<'_>,
@@ -844,16 +835,25 @@ impl<const D: usize, const Q: usize> PacketGenerator<D, Q> {
                 self.head.timeout(now);
                 Ok(GeneratorActions::new())
             }
-            GeneratorInput::Reconfigure(config) => {
-                self.head
-                    .config
-                    .channel
-                    .protocol()
-                    .check_same(config.channel.protocol())?;
-                Self::check_capacity(&config)?;
-                Ok(self.head.reconfigure(config))
-            }
         }
+    }
+
+    /// Replaces the configuration between data units, discarding the started field and queued
+    /// packets and returning the number of discarded octets (LNK-003, GEN-061).
+    ///
+    /// On error, the field, queue, and configuration are left unchanged (API-058).
+    ///
+    /// # Errors
+    /// - `InvalidConfig` (`link_protocol`) for another protocol (LNK-003).
+    /// - `CapacityExceeded` as for [`new`](Self::new).
+    pub fn reconfigure(&mut self, config: PacketGeneratorConfig) -> Result<usize> {
+        self.head
+            .config
+            .channel
+            .protocol()
+            .check_same(config.channel.protocol())?;
+        Self::check_capacity(&config)?;
+        Ok(self.head.reconfigure(config))
     }
 }
 

@@ -356,8 +356,7 @@ impl<P: UplinkProtocol, const M: usize, const F: usize> FrameUplink<P, M, F> {
         now: Instant,
     ) -> Result<Option<Vec<u8>>, Error> {
         let mut out = [0_u8; F];
-        let decision = self.fop.decide(input, now, &mut out)?;
-        let actions = decision.commit();
+        let actions = self.fop.step(input, now, &mut out)?;
         Ok(actions.iter().find_map(|action| match action {
             Fop1Output::Transmit { frame, .. } => frame.slice(&out).map(<[u8]>::to_vec),
             Fop1Output::Abort

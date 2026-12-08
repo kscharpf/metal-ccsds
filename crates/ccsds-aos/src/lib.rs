@@ -31,17 +31,15 @@ pub mod writer;
 
 pub use anomaly::AosAnomaly;
 pub use bpdu::{BitstreamPointer, Bpdu, ValidBitCount};
-pub use config::{
-    AosEdition, AosPhysicalChannelConfig, AosVirtualChannelConfig, DataFieldContent, VcTable,
-};
+pub use config::{AosEdition, DataFieldContent, PhysicalChannelConfig, VcConfig, VcTable};
 pub use fhec::{CorrectedHeader, CorrectedSymbols};
 pub use format::AosFormat;
 pub use header::{AosPrimaryHeader, FrameCountCycle, OID_VCID, VcFrameCount};
 pub use mpdu::{Mpdu, PacketOffset, PacketPointer};
 pub use view::{AosFrame, DataUnit};
 pub use writer::{
-    AosFrameContent, AosFrameFields, AosFrameWriter, AosPlan, PduHeader, encode, encode_oid,
-    encode_oid_galois,
+    AosFrameContent, AosFrameFields, AosFrameWriter, PduHeader, begin, begin_oid, encode,
+    encode_oid,
 };
 
 /// Compiles and runs the examples in `README.md` as doctests; not part of the API.

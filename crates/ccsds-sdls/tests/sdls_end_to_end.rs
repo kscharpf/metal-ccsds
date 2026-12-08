@@ -7,10 +7,10 @@
 )]
 
 use ccsds_aos::{
-    AosEdition, AosFrame, AosFrameFields, AosPhysicalChannelConfig, AosPlan,
-    AosVirtualChannelConfig, DataFieldContent as AosContent, DataUnit,
+    AosEdition, AosFrame, AosFrameFields, DataFieldContent as AosContent, DataUnit,
     PacketOffset as AosPacketOffset, PacketPointer as AosPacketPointer, PduHeader,
-    VcFrameCount as AosVcFrameCount, VcTable as AosVcTable,
+    PhysicalChannelConfig as AosPhysicalChannelConfig, VcConfig as AosVirtualChannelConfig,
+    VcFrameCount as AosVcFrameCount, VcTable as AosVcTable, begin as aos_begin,
 };
 use ccsds_core::error::{Error, ErrorKind, Result};
 use ccsds_core::ids::{FrameSeqNum, SpacecraftId, VcId};
@@ -24,20 +24,22 @@ use ccsds_sdls::{
 use ccsds_tc::{
     FrameFields as TcFrameFields, FrameType, MapConfig as TcMapConfig,
     PhysicalChannelConfig as TcPc, SegmentHeader, SegmentHeaderUse, SequenceFlags, TcFrame,
-    TcMapId, TcSpacecraftId, TcVcId, VcConfig as TcVcConfig, VcTable as TcVcTable, writer::TcPlan,
+    TcMapId, TcSpacecraftId, TcVcId, VcConfig as TcVcConfig, VcTable as TcVcTable,
+    begin as tc_begin,
 };
 use ccsds_testkit::{Outcome, hex, run_codec_file};
 use ccsds_tm::{
     DataFieldContent as TmContent, DataFieldStatus, McFrameCount, PacketOffset as TmPacketOffset,
-    PacketPointer as TmPacketPointer, TmFrame, TmFrameFields, TmMasterChannelConfig,
-    TmPhysicalChannelConfig, TmPlan, TmVirtualChannelConfig, VcFrameCount as TmVcFrameCount,
+    PacketPointer as TmPacketPointer, PhysicalChannelConfig as TmPhysicalChannelConfig, TmFrame,
+    TmFrameFields, TmMasterChannelConfig, VcConfig as TmVirtualChannelConfig,
+    VcFrameCount as TmVcFrameCount, begin as tm_begin,
 };
 use ccsds_uslp::{
     FrameContent as UslpFrameContent, FrameFields as UslpFrameFields, FrameKind,
     MapConfig as UslpMapConfig, PhysicalChannelConfig as UslpPc, SecurityScope,
     SourceOrDestination, TfdfHeader, TfdzRule, TransferFrameType, Upid, UslpFrame, UslpMapId,
     UslpSpacecraftId, UslpVcId, VcConfig as UslpVcConfig, VcParams, VcTable as UslpVcTable,
-    writer::UslpPlan,
+    begin as uslp_begin,
 };
 use serde_json::json;
 
@@ -147,13 +149,13 @@ fn tm_sdls_round_trip_and_mcfc_exclusion() {
         )),
     );
     let mut buf = [0_u8; 64];
-    let mut w = TmPlan::begin(&mut buf, &mc, &fields).unwrap();
+    let mut w = tm_begin(&mut buf, &mc, &fields).unwrap();
     w.data_mut()[..plaintext.len()].copy_from_slice(plaintext);
     let len = w.protect(&mut tx, &ctx).unwrap().finalize().len();
     assert_eq!(len, 64);
 
     // Ciphertext must differ from plaintext on the wire.
-    let decoded = TmFrame::decode_with(&buf[..len], mc.pc(), &mc).unwrap();
+    let decoded = TmFrame::decode_with(&buf[..len], &mc.physical(), &mc).unwrap();
     assert_ne!(&decoded.data_field()[..plaintext.len()], plaintext);
     assert_eq!(decoded.security_header().len(), 14);
     assert_eq!(decoded.security_trailer().len(), 16);
@@ -172,7 +174,7 @@ fn tm_sdls_round_trip_and_mcfc_exclusion() {
             &mut buf[..len],
             &sec_fields,
             true,
-            |b| { TmFrame::decode_with(b, mc.pc(), &mc) }
+            |b| { TmFrame::decode_with(b, &mc.physical(), &mc) }
         )
         .is_err()
     );
@@ -192,11 +194,11 @@ fn tm_sdls_round_trip_and_mcfc_exclusion() {
 
     // Fresh frame #2 through Plain::verify_with produces Plain<TmFrame>.
     let mut buf2 = [0_u8; 64];
-    let mut w2 = TmPlan::begin(&mut buf2, &mc, &fields).unwrap();
+    let mut w2 = tm_begin(&mut buf2, &mc, &fields).unwrap();
     w2.data_mut()[..plaintext.len()].copy_from_slice(plaintext);
     let len2 = w2.protect(&mut tx, &ctx).unwrap().finalize().len();
     let plain = Plain::verify_with(&mut rx, &ctx, &mut buf2[..len2], &sec_fields, true, |b| {
-        TmFrame::decode_with(b, mc.pc(), &mc)
+        TmFrame::decode_with(b, &mc.physical(), &mc)
     })
     .unwrap();
     assert_eq!(&plain.data_field()[..plaintext.len()], plaintext);
@@ -245,7 +247,7 @@ fn tc_sdls_round_trip_and_aad_tamper() {
         sequence_flags: SequenceFlags::Unsegmented,
         map_id,
     };
-    let mut w = TcPlan::begin(&mut tc_buf, &tc_ch, tc_fields, Some(seg), payload.len()).unwrap();
+    let mut w = tc_begin(&mut tc_buf, &tc_ch, tc_fields, Some(seg), payload.len()).unwrap();
     w.data_mut()[..payload.len()].copy_from_slice(payload);
     let tc_len = w
         .protect(payload.len(), &mut tc_tx, &tc_ctx)
@@ -319,7 +321,7 @@ fn aos_sdls_round_trip() {
             AosPacketOffset::try_from(0).unwrap(),
         )),
     );
-    let mut aw = AosPlan::begin(&mut aos_buf, &phys, &aos_ch, &aos_fields).unwrap();
+    let mut aw = aos_begin(&mut aos_buf, &phys, &aos_ch, &aos_fields).unwrap();
     aw.data_mut()[..payload.len()].copy_from_slice(payload);
     let aos_len = aw.protect(&mut aos_tx, &aos_ctx).unwrap().finalize().len();
     // In AOS, the M_PDU Header is inside the encrypted Data Field, so verify_with decrypts
@@ -389,8 +391,7 @@ fn uslp_sdls_round_trip() {
         insert_zone: &[],
         ocf: None,
     };
-    let mut uw =
-        UslpPlan::begin(&mut uslp_buf, &uslp_ch, uslp_fields, content, payload.len()).unwrap();
+    let mut uw = uslp_begin(&mut uslp_buf, &uslp_ch, uslp_fields, content, payload.len()).unwrap();
     uw.data_mut()[..payload.len()].copy_from_slice(payload);
     let uslp_len = uw
         .protect(payload.len(), &mut uslp_tx, &uslp_ctx)

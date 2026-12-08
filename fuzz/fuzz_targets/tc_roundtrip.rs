@@ -9,8 +9,8 @@ use ccsds_core::ids::FrameSeqNum;
 use ccsds_core::security::{FrameCtx, PreFilledSecurity, SecurityLayout};
 use ccsds_tc::{
     ControlCommand, FrameData, FrameFields, FrameType, MapConfig, PhysicalChannelConfig,
-    SegmentHeader, SegmentHeaderUse, SequenceFlags, TcFrame, TcMapId, TcPlan, TcSpacecraftId,
-    TcVcId, VcConfig, VcTable, encode,
+    SegmentHeader, SegmentHeaderUse, SequenceFlags, TcFrame, TcMapId, TcSpacecraftId, TcVcId,
+    VcConfig, VcTable, begin, encode,
 };
 use libfuzzer_sys::arbitrary::{Result, Unstructured};
 use libfuzzer_sys::fuzz_target;
@@ -113,7 +113,7 @@ fn two_phase(
     frame: &[u8],
 ) {
     let mut two = vec![0x5A_u8; frame.len()];
-    let mut w = TcPlan::begin(
+    let mut w = begin(
         two.as_mut_slice(),
         table,
         fields,

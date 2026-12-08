@@ -9,7 +9,7 @@
 
 mod support;
 
-use ccsds_aos::{AosEdition, AosPhysicalChannelConfig};
+use ccsds_aos::{AosEdition, PhysicalChannelConfig as AosPhysicalChannelConfig};
 use ccsds_core::engine::OutRange;
 use ccsds_core::ids::{MapId, VcId};
 use ccsds_core::ocf::Ocf;
@@ -21,7 +21,10 @@ use ccsds_link::receiver::{
 };
 use ccsds_tc::PhysicalChannelConfig as TcPhysicalChannelConfig;
 use ccsds_testkit::{ScenarioFile, VectorFile, hex};
-use ccsds_tm::{DataFieldContent, FshLen, TmPhysicalChannelConfig, TmVirtualChannelConfig};
+use ccsds_tm::{
+    DataFieldContent, FshLen, PhysicalChannelConfig as TmPhysicalChannelConfig,
+    VcConfig as TmVirtualChannelConfig,
+};
 use ccsds_uslp::{PhysicalChannelConfig as UslpPhysicalChannelConfig, TransferFrameType};
 use serde_json::{Map, Value, json};
 
@@ -376,10 +379,8 @@ fn run_scenario(scenario: &ccsds_testkit::ResolvedScenario<'_>) -> Option<String
                 actions.iter().flat_map(|o| output(o, &area)).collect()
             }
             "reconfigure" => {
-                let actions = engine
-                    .step(ReceiverInput::Reconfigure(config), area.as_mut_slice())
-                    .unwrap();
-                actions.iter().flat_map(|o| output(o, &area)).collect()
+                engine.reconfigure(config).unwrap();
+                Vec::new()
             }
             "query" => {
                 let name = v["counter"].as_str().unwrap();

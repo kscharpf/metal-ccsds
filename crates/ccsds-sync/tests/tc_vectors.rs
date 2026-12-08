@@ -9,8 +9,8 @@
 
 use ccsds_core::{Error, ErrorDetail};
 use ccsds_sync::{
-    BchDecodeMode, CltuConfig, CltuRandomize, StartSeqErrors, bch_decode, bch_encode, cltu_decode,
-    cltu_encode, cltu_encoded_len, randomize_tc,
+    BchDecodeMode, CltuConfig, CltuRandomize, RandomizerSequence, StartSeqErrors, bch_decode,
+    bch_encode, cltu_decode, cltu_encode, cltu_encoded_len, randomize,
 };
 use ccsds_testkit::hex;
 use ccsds_testkit::model::CodecCase;
@@ -59,7 +59,7 @@ fn run_bch_decode(case: &CodecCase) -> Outcome {
 
 fn run_randomize_tc(case: &CodecCase) -> Outcome {
     let mut buf = hex::decode(case.input_hex.as_deref().unwrap()).unwrap();
-    randomize_tc(&mut buf);
+    randomize(RandomizerSequence::Tc, &mut buf);
     ok(&json!({ "output_hex": hex::encode(&buf) }))
 }
 

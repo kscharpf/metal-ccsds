@@ -33,14 +33,14 @@ fn zone(len: usize) -> Vec<u8> {
 // ---- AOS downlink (APP-169…APP-174) ----
 
 struct Aos {
-    pc: aos::AosPhysicalChannelConfig,
+    pc: aos::PhysicalChannelConfig,
     table: aos::VcTable<3>,
     scid: SpacecraftId<10>,
 }
 
 fn aos_channels(s: &Scenario) -> Aos {
     let a = &s.aos;
-    let pc = aos::AosPhysicalChannelConfig::new(
+    let pc = aos::PhysicalChannelConfig::new(
         usize::from(a.frame_length.get()),
         a.fhec,
         0,
@@ -50,7 +50,7 @@ fn aos_channels(s: &Scenario) -> Aos {
     .unwrap();
     let scid = SpacecraftId::<10>::new(s.spacecraft_id.get()).unwrap();
     let vc = |id: u8| {
-        let vc = aos::AosVirtualChannelConfig::new(
+        let vc = aos::VcConfig::new(
             scid,
             VcId::<6>::new(id).unwrap(),
             aos::DataFieldContent::Mpdu,

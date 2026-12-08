@@ -6,16 +6,16 @@ use core::hint::black_box as bb;
 
 use ccsds_core::lookup::{ChannelLookup as _, MapLookup as _, PhysicalLookup as _};
 use ccsds_core::ocf::Ocf;
-use ccsds_core::oid::{OidGenerator, OidGeneratorGalois};
+use ccsds_core::oid::OidGenerator;
 use ccsds_core::security::{FrameCtx, PreFilledSecurity, SecurityLayout};
 use ccsds_core::{Anomaly, AnomalySet, DecodeMode};
 use ccsds_uslp::{
     ChannelFields, ConstructionRule, Delimited, FirstHeaderPointer, FrameContent, FrameDelimiter,
     FrameFields, FrameKind, LastValidOctet, MapConfig, OcfUse, PhysicalChannelConfig, Reason,
     SecurityScope, SourceOrDestination, TfdfHeader, TfdzOffset, TfdzRule, TransferFrameType,
-    TruncatedFrameLen, UnassignedUpid, Upid, UslpAnomaly, UslpFrame, UslpMapId, UslpPlan,
-    UslpSpacecraftId, UslpVcId, VcConfig, VcParams, VcTable, VcfCount, VcfCountLen, check_frame,
-    encode, encode_oid, encode_oid_galois, encode_truncated, next_frame,
+    TruncatedFrameLen, UnassignedUpid, Upid, UslpAnomaly, UslpFrame, UslpMapId, UslpSpacecraftId,
+    UslpVcId, VcConfig, VcParams, VcTable, VcfCount, VcfCountLen, begin, check_frame, encode,
+    encode_oid, encode_truncated, next_frame,
 };
 
 use crate::exercise::Tally;
@@ -272,7 +272,7 @@ fn frame_group(t: &mut Tally) {
             .is_ok_and(|v| v.anomalies().is_empty() && v.len() == 18),
     );
     let mut two = [0_u8; 64];
-    match UslpPlan::begin(&mut two, &vt, full, content, bb(10)) {
+    match begin(&mut two, &vt, full, content, bb(10)) {
         Ok(mut w) => {
             t.check(w.security_header_mut().is_empty() && w.security_trailer_mut().is_empty());
             let ok =
@@ -338,10 +338,10 @@ fn truncated_and_oid(t: &mut Tally, vt: &VcTable<3, 3>, full: FrameFields) {
         let dec = UslpFrame::decode(bb(&fixed_out), &ft);
         t.check(dec.is_ok_and(|dec| dec.tfdf_header().upid == Upid::OnlyIdleData));
         // The Galois form writes the same frame (CMN-022).
-        let mut galois = OidGeneratorGalois::new();
+        let mut galois = OidGenerator::galois();
         let mut galois_out = [0_u8; 40];
         let first = OidGenerator::new();
-        let len = encode_oid_galois(&ft, of, bb(&[1, 2]), None, &mut galois, &mut galois_out);
+        let len = encode_oid(&ft, of, bb(&[1, 2]), None, &mut galois, &mut galois_out);
         t.check(len == Ok(40) && galois_out == fixed_out && first != oid);
     }
 }
@@ -673,7 +673,7 @@ fn encode_case(case: &Case, o: &mut Out, scratch: &mut Scratch) -> Run {
     let n = encode(&tbl, fields, content, bb(zone), &mut scratch.a)?;
     // The two-phase writer must produce the same octets (API-020).
     let two = need(scratch.b.get_mut(..n))?;
-    let mut w = UslpPlan::begin(two, &tbl, fields, content, zone.len())?;
+    let mut w = begin(two, &tbl, fields, content, zone.len())?;
     if !crate::vectors::copy(w.data_mut(), zone) {
         return Err(Fail::Vector);
     }

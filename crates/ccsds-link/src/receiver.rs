@@ -190,11 +190,11 @@ impl<'a> PlainFrame<'a> {
     fn octets(&self) -> &'a [u8] {
         match self {
             #[cfg(feature = "tm")]
-            Self::Tm(f) => f.as_bytes(),
+            Self::Tm(f) => f.octets(),
             #[cfg(feature = "tc")]
             Self::Tc(f) => f.octets(),
             #[cfg(feature = "aos")]
-            Self::Aos(f) => f.as_bytes(),
+            Self::Aos(f) => f.octets(),
             #[cfg(feature = "uslp")]
             Self::Uslp(f) => f.octets(),
         }
@@ -321,7 +321,7 @@ pub enum ReceiverOutput {
 
 /// An input of the `FrameReceiver` (docs/04-engines.md §4).
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub enum ReceiverInput<'a, const V: usize> {
+pub enum ReceiverInput<'a> {
     /// A frame the codec has checked and whose SDLS processing is done (LNK-050, RS-023).
     Frame(PlainFrame<'a>),
     /// The octets of a frame the caller rejected, for the Insert Zone only (LNK-079).
@@ -330,8 +330,6 @@ pub enum ReceiverInput<'a, const V: usize> {
     CallerDiscard(CallerDiscardReason),
     /// The coding sublayer reports that frames were lost (LNK-053, OI-68).
     FrameLoss,
-    /// Replace the configuration (LNK-003, GEN-061): the expected counts restart; no action.
-    Reconfigure(FrameReceiverConfig<V>),
 }
 
 /// The read-only status of a `FrameReceiver`, for housekeeping telemetry (API-056, LNK-002).
@@ -1208,10 +1206,9 @@ impl<const V: usize> FrameReceiver<V> {
     /// - `RawFrame`: `InvalidConfig` (`raw_frames`) while the option is off; `LengthMismatch`
     ///   (`frame_len`) for another length than the channel's; `InvalidField` (`vcf_count_len`)
     ///   for a USLP frame whose VCF Count Length is not 0; `BufferTooSmall`.
-    /// - `Reconfigure`: `InvalidConfig` (`link_protocol`) if the protocol differs (LNK-003).
     pub fn step(
         &mut self,
-        input: ReceiverInput<'_, V>,
+        input: ReceiverInput<'_>,
         out: &mut (impl ccsds_core::OutputBuffer + ?Sized),
     ) -> Result<ReceiverActions> {
         let result = self.run(input, out.as_target());
@@ -1221,9 +1218,27 @@ impl<const V: usize> FrameReceiver<V> {
         result
     }
 
+    /// Replaces the configuration, restarting expected frame counts (LNK-003, GEN-061).
+    ///
+    /// Housekeeping counters persist across reconfiguration. On error, the engine is left
+    /// unchanged (API-058).
+    ///
+    /// # Errors
+    /// - `InvalidConfig` (`link_protocol`) if the protocol differs (LNK-003).
+    pub fn reconfigure(&mut self, config: FrameReceiverConfig<V>) -> Result<()> {
+        self.config
+            .channel
+            .link_protocol()
+            .check_same(config.channel.link_protocol())?;
+        self.slots = [SlotState::EMPTY; V];
+        self.config = config;
+        self.kernel.mc = None;
+        Ok(())
+    }
+
     fn run<B: ccsds_core::OutputBuffer + ?Sized>(
         &mut self,
-        input: ReceiverInput<'_, V>,
+        input: ReceiverInput<'_>,
         out: &mut B,
     ) -> Result<ReceiverActions> {
         match input {
@@ -1241,16 +1256,6 @@ impl<const V: usize> FrameReceiver<V> {
             ReceiverInput::FrameLoss => {
                 self.kernel.status.frame_loss.incr();
                 Ok(ReceiverActions::one(ReceiverOutput::LossFlag))
-            }
-            ReceiverInput::Reconfigure(config) => {
-                self.config
-                    .channel
-                    .link_protocol()
-                    .check_same(config.channel.link_protocol())?;
-                self.slots = [SlotState::EMPTY; V];
-                self.config = config;
-                self.kernel.mc = None;
-                Ok(Actions::new())
             }
         }
     }

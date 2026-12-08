@@ -14,9 +14,9 @@
 
 use ccsds_aos::field;
 use ccsds_aos::{
-    AosEdition, AosFrame, AosFrameContent, AosFrameFields, AosPhysicalChannelConfig,
-    AosVirtualChannelConfig, BitstreamPointer, Bpdu, DataFieldContent, FrameCountCycle, Mpdu,
-    OID_VCID, PacketOffset, PacketPointer, PduHeader, ValidBitCount, VcFrameCount, VcTable, encode,
+    AosEdition, AosFrame, AosFrameContent, AosFrameFields, BitstreamPointer, Bpdu,
+    DataFieldContent, FrameCountCycle, Mpdu, OID_VCID, PacketOffset, PacketPointer, PduHeader,
+    PhysicalChannelConfig, ValidBitCount, VcConfig, VcFrameCount, VcTable, encode,
 };
 use ccsds_core::ids::{SpacecraftId, VcId};
 use ccsds_core::{Error, ErrorDetail, ErrorKind, FieldId};
@@ -71,8 +71,8 @@ const fn mismatch(kind: ErrorKind, fld: FieldId, expected: u64, found: u64) -> E
 }
 
 /// A table of one virtual channel 5 of spacecraft 0x155 carrying `content` on `pc`.
-fn table(pc: AosPhysicalChannelConfig, content: DataFieldContent) -> VcTable<1> {
-    let vc = AosVirtualChannelConfig::new(
+fn table(pc: PhysicalChannelConfig, content: DataFieldContent) -> VcTable<1> {
+    let vc = VcConfig::new(
         SpacecraftId::new(0x155 & pc.edition().max_scid()).unwrap(),
         VcId::new(5).unwrap(),
         content,
@@ -88,14 +88,14 @@ fn round_trip(
     count: VcFrameCount,
     cycle: Option<FrameCountCycle>,
 ) -> (VcFrameCount, Option<FrameCountCycle>) {
-    let pc = t.physical_channel();
+    let pc = t.physical();
     let vc = *t.vcs().next().unwrap();
-    let layout = t.frame_layout(vc.scid(), vc.vcid()).unwrap();
+    let layout = t.frame_layout(vc.spacecraft_id(), vc.vc_id()).unwrap();
     let zone = vec![0_u8; layout.data().len()];
     let iz = vec![0_u8; pc.insert_zone_len()];
     let fields = AosFrameFields {
-        scid: vc.scid(),
-        vcid: vc.vcid(),
+        scid: vc.spacecraft_id(),
+        vcid: vc.vc_id(),
         vc_frame_count: count,
         replay_flag: true,
         cycle,
@@ -116,7 +116,7 @@ fn round_trip(
 
 /// A `VCA_SDU` channel of 32-octet frames with the FHEC and FECF.
 fn vca_table() -> VcTable<1> {
-    let pc = AosPhysicalChannelConfig::new(32, true, 0, true, AosEdition::Issue5).unwrap();
+    let pc = PhysicalChannelConfig::new(32, true, 0, true, AosEdition::Issue5).unwrap();
     table(pc, DataFieldContent::VcaSdu)
 }
 
@@ -425,7 +425,7 @@ fn bitstream_pointer_classifies_every_raw_value() {
     reason = "an exhaustive sweep over independent parameters: each loop is one dimension"
 )]
 fn physical_channel_frame_length_has_its_minimum() {
-    // restricted: AosPhysicalChannelConfig
+    // restricted: PhysicalChannelConfig
     // req: AOS-001, AOS-015, API-040, GEN-041, VER-023
     for edition in [AosEdition::Issue5, AosEdition::Issue4Compatible] {
         for fhec in [false, true] {
@@ -440,7 +440,7 @@ fn physical_channel_frame_length_has_its_minimum() {
                     let min = fixed.saturating_add(iz);
                     for len in (0..=64).chain([usize::MAX - 1, usize::MAX]) {
                         let fits = u128::try_from(len).unwrap() >= need;
-                        match AosPhysicalChannelConfig::new(len, fhec, iz, fecf, edition) {
+                        match PhysicalChannelConfig::new(len, fhec, iz, fecf, edition) {
                             Ok(pc) => {
                                 assert!(fits, "{len} {iz}");
                                 assert_eq!(
@@ -485,10 +485,10 @@ fn physical_channel_frame_length_has_its_minimum() {
 /// encodes and decodes on its VCID (AOS-016, API-040).
 #[test]
 fn virtual_channel_vcid_is_not_the_oid_vcid() {
-    // restricted: AosVirtualChannelConfig
+    // restricted: VcConfig
     // req: AOS-016, API-040, GEN-041, VER-023
     assert_eq!(OID_VCID.get(), OID);
-    let pc = AosPhysicalChannelConfig::new(40, false, 2, true, AosEdition::Issue5).unwrap();
+    let pc = PhysicalChannelConfig::new(40, false, 2, true, AosEdition::Issue5).unwrap();
     let scid = SpacecraftId::new(0x3FF).unwrap();
     let contents = [
         DataFieldContent::Mpdu,
@@ -499,10 +499,13 @@ fn virtual_channel_vcid_is_not_the_oid_vcid() {
     for v in 0..=VcId::<6>::MAX {
         let vcid = VcId::new(v).unwrap();
         for c in contents {
-            match AosVirtualChannelConfig::new(scid, vcid, c) {
+            match VcConfig::new(scid, vcid, c) {
                 Ok(vc) => {
                     assert_ne!(v, OID);
-                    assert_eq!((vc.scid(), vc.vcid(), vc.content()), (scid, vcid, c));
+                    assert_eq!(
+                        (vc.spacecraft_id(), vc.vc_id(), vc.content()),
+                        (scid, vcid, c)
+                    );
                     let t = VcTable::<1>::new(pc, &[vc]).unwrap();
                     let layout = t.frame_layout(scid, vcid).unwrap();
                     let (zone, pdu) = match c {
@@ -537,7 +540,7 @@ fn virtual_channel_vcid_is_not_the_oid_vcid() {
                     let mut out = [0_u8; 40];
                     let n = encode(&pc, &t, &fields, &content, &mut out).unwrap();
                     let f = AosFrame::decode(&out[..n], &pc, &t).unwrap();
-                    assert_eq!((f.vcid(), f.is_oid()), (vcid, false));
+                    assert_eq!((f.vc_id(), f.is_oid()), (vcid, false));
                 }
                 Err(e) => {
                     assert_eq!(v, OID);
@@ -581,7 +584,7 @@ proptest! {
     /// strategy (732.0 §4.1.2.4, §4.1.2.5.5).
     #[test]
     fn vc_frame_count_round_trips(f in aos_frame(), count in vc_frame_count(), c in cycle()) {
-        // restricted: VcFrameCount, FrameCountCycle, AosPhysicalChannelConfig, AosVirtualChannelConfig
+        // restricted: VcFrameCount, FrameCountCycle, PhysicalChannelConfig, VcConfig
         // req: AOS-012, AOS-019, VER-023, VER-054
         prop_assert_eq!(re_encoded(&f, count, c), (count, c));
     }
@@ -608,13 +611,13 @@ proptest! {
         c in content(),
         vcid in 0_u8..OID,
     ) {
-        // restricted: AosPhysicalChannelConfig, AosVirtualChannelConfig
+        // restricted: PhysicalChannelConfig, VcConfig
         // req: AOS-001, AOS-015, API-040, VER-023, VER-054
-        let vc = AosVirtualChannelConfig::new(scid, VcId::new(vcid).unwrap(), c).unwrap();
+        let vc = VcConfig::new(scid, VcId::new(vcid).unwrap(), c).unwrap();
         // A table refuses an SCID too wide for Issue 4, or a VC with no room for its data.
         prop_assume!(VcTable::<1>::new(pc, &[vc]).is_ok());
         let t = VcTable::<1>::new(pc, &[vc]).unwrap();
-        let layout = t.frame_layout(scid, vc.vcid()).unwrap();
+        let layout = t.frame_layout(scid, vc.vc_id()).unwrap();
         let header = if matches!(c, DataFieldContent::Mpdu | DataFieldContent::Bpdu) { 2 } else { 0 };
         prop_assume!(layout.data().len() > header);
         let pdu = match c {
@@ -626,7 +629,7 @@ proptest! {
         let iz = vec![0_u8; pc.insert_zone_len()];
         let fields = AosFrameFields {
             scid,
-            vcid: vc.vcid(),
+            vcid: vc.vc_id(),
             vc_frame_count: VcFrameCount::new(3).unwrap(),
             replay_flag: false,
             cycle: None,
@@ -636,7 +639,7 @@ proptest! {
         let mut out = vec![0_u8; pc.frame_len()];
         let n = encode(&pc, &t, &fields, &content, out.as_mut_slice()).unwrap();
         let f = AosFrame::decode(&out[..n], &pc, &t).unwrap();
-        prop_assert_eq!((f.len(), f.scid(), f.vcid()), (pc.frame_len(), scid, vc.vcid()));
+        prop_assert_eq!((f.len(), f.spacecraft_id(), f.vc_id()), (pc.frame_len(), scid, vc.vc_id()));
     }
 }
 
@@ -656,12 +659,11 @@ fn vc_tables_accept_exactly_the_configurable_channels() {
     type Table = VcTable<2>;
     let vc = |scid: u16, vcid: u8, content| {
         let scid = SpacecraftId::new(scid).unwrap();
-        AosVirtualChannelConfig::new(scid, VcId::new(vcid).unwrap(), content).unwrap()
+        VcConfig::new(scid, VcId::new(vcid).unwrap(), content).unwrap()
     };
-    let pc = |len, fhec, fecf, edition| {
-        AosPhysicalChannelConfig::new(len, fhec, 0, fecf, edition).unwrap()
-    };
-    let failure = |pc, vcs: &[AosVirtualChannelConfig]| Table::new(pc, vcs).unwrap_err();
+    let pc =
+        |len, fhec, fecf, edition| PhysicalChannelConfig::new(len, fhec, 0, fecf, edition).unwrap();
+    let failure = |pc, vcs: &[VcConfig]| Table::new(pc, vcs).unwrap_err();
     let invalid = |fld, expected: usize, found: usize| {
         mismatch(
             ErrorKind::InvalidConfig,
@@ -686,11 +688,11 @@ fn vc_tables_accept_exactly_the_configurable_channels() {
         (2, PduHeader::Bpdu(BitstreamPointer::AllValid)),
     ] {
         let layout = t
-            .frame_layout(vcs[0].scid(), VcId::new(v).unwrap())
+            .frame_layout(vcs[0].spacecraft_id(), VcId::new(v).unwrap())
             .unwrap();
         let zone = vec![0xA5_u8; layout.data().len() - 2];
         let fields = AosFrameFields {
-            scid: vcs[0].scid(),
+            scid: vcs[0].spacecraft_id(),
             vcid: VcId::new(v).unwrap(),
             vc_frame_count: VcFrameCount::new(7).unwrap(),
             replay_flag: false,
@@ -707,7 +709,10 @@ fn vc_tables_accept_exactly_the_configurable_channels() {
         let mut out = vec![0_u8; wide.frame_len()];
         let n = encode(&wide, &t, &fields, &content, out.as_mut_slice()).unwrap();
         let f = AosFrame::decode(&out[..n], &wide, &t).unwrap();
-        assert_eq!((f.vcid().get(), f.data_unit().zone()), (v, zone.as_slice()));
+        assert_eq!(
+            (f.vc_id().get(), f.data_unit().zone()),
+            (v, zone.as_slice())
+        );
     }
 
     // Duplicates, and capacity (GEN-011).
@@ -772,7 +777,7 @@ proptest! {
     #[test]
     fn vc_tables_from_the_strategies_rebuild(f in aos_frame()) {
         // req: API-040, VER-023, VER-054
-        let vcs: Vec<AosVirtualChannelConfig> = f.table.vcs().copied().collect();
+        let vcs: Vec<VcConfig> = f.table.vcs().copied().collect();
         let again = ccsds_testkit::strategies::aos::AosTable::new(f.pc(), &vcs).unwrap();
         prop_assert_eq!(&again, &f.table);
         prop_assert!(AosFrame::decode(&f.octets, &f.pc(), &again).is_ok());

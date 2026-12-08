@@ -97,7 +97,7 @@ fn collect(actions: &ReassemblerActions, area: &[u8], d: &mut Delivered) {
             ReassemblerOutput::StreamData { data, .. } => {
                 d.stream.extend_from_slice(data.slice(area).unwrap());
             }
-            ReassemblerOutput::Event { .. } | ReassemblerOutput::Discarded { .. } => d.events += 1,
+            ReassemblerOutput::Event { .. } => d.events += 1,
         }
     }
 }

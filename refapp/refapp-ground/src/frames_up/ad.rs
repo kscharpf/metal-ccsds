@@ -182,14 +182,13 @@ impl<P: UplinkProtocol, const M: usize, const F: usize> FrameUplink<P, M, F> {
     ) -> bool {
         let before = self.fop.state();
         let mut area = [0_u8; F];
-        let decision = match self.fop.decide(input, now, &mut area) {
-            Ok(decision) => decision,
+        let actions = match self.fop.step(input, now, &mut area) {
+            Ok(actions) => actions,
             Err(error) => {
                 self.refuse(out, STAGE_FOP1, error, 0);
                 return false;
             }
         };
-        let actions = decision.commit();
         for action in actions.iter() {
             match *action {
                 Fop1Output::Transfer(notify) => self.transferred(notify, out),
@@ -268,10 +267,7 @@ impl<P: UplinkProtocol, const M: usize, const F: usize> FrameUplink<P, M, F> {
                 return None;
             }
         };
-        let fdu = actions.iter().find_map(|action| match action {
-            SegmenterOutput::Fdu(fdu) => Some(*fdu),
-            SegmenterOutput::Discarded { .. } => None,
-        })?;
+        let SegmenterOutput::Fdu(fdu) = *actions.get(0)?;
         let Some(octets) = fdu.fdu.slice(area) else {
             // Unreachable by construction: the segmenter's FDU lies within the area it was
             // given. Kept as a refusal so that no index or unwrap is needed (GEN-020).

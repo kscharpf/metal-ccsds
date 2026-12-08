@@ -387,7 +387,7 @@ fn the_encoder_leaves_the_sdls_fields_zero() {
         ocf: None,
     };
     let mut rust = [0_u8; 64];
-    let mut w = metal_ccsds::uslp::UslpPlan::begin(&mut rust, &tbl, rf, rc, 3).unwrap();
+    let mut w = metal_ccsds::uslp::begin(&mut rust, &tbl, rf, rc, 3).unwrap();
     w.data_mut()[..3].copy_from_slice(&[7, 8, 9]);
     let ctx = metal_ccsds::core::security::FrameCtx::Uslp {
         scid: rf.spacecraft_id,

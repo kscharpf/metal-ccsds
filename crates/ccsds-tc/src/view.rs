@@ -1,19 +1,15 @@
 //! Zero-copy TC frame view (232.0 §4.1; TC-001…TC-006, API-010, API-011, API-013, API-014,
 //! API-072, GEN-013, GEN-043).
 
-use crate::header::TcMapId;
 use ccsds_core::crc;
 use ccsds_core::ids::FrameSeqNum;
 use ccsds_core::layout::{FECF_LEN, FrameLayout, LayoutSpec};
-use ccsds_core::lookup::ChannelLookup;
-use ccsds_core::lookup::MapLookup;
-use ccsds_core::lookup::PhysicalLookup;
 use ccsds_core::security::SecurityLayout;
 use ccsds_core::{AnomalySet, DecodeMode, Error, Lenient, Result};
 
 use crate::anomaly::TcAnomaly;
 use crate::checked::Reason;
-use crate::config::{MapConfig, PhysicalChannelConfig, VcConfig};
+use crate::config::{MapConfig, PhysicalChannelConfig, TcChannels, VcConfig};
 use crate::control::ControlCommand;
 use crate::field;
 use crate::header::{
@@ -85,12 +81,7 @@ pub(crate) enum Channels {
 
 /// Checks (a)–(c), which need only the header and the channels (232.0 §4.4.9.3.3 a–c;
 /// TC-002, TC-003, TC-007, TC-021, TC-022).
-pub(crate) fn check_head<
-    L: ChannelLookup<TcSpacecraftId, TcVcId, Vc = VcConfig>
-        + MapLookup<TcSpacecraftId, TcVcId, TcMapId, Map = MapConfig>
-        + PhysicalLookup<Physical = PhysicalChannelConfig>
-        + ?Sized,
->(
+pub(crate) fn check_head<L: TcChannels + ?Sized>(
     bytes: &[u8],
     channels: &L,
     known: Channels,
@@ -184,13 +175,7 @@ fn control_command(
 ///
 /// With `exact`, `bytes` must be exactly one frame (check d); otherwise any octets after the
 /// frame are ignored (API-011).
-pub(crate) fn parse<
-    'a,
-    L: ChannelLookup<TcSpacecraftId, TcVcId, Vc = VcConfig>
-        + MapLookup<TcSpacecraftId, TcVcId, TcMapId, Map = MapConfig>
-        + PhysicalLookup<Physical = PhysicalChannelConfig>
-        + ?Sized,
->(
+pub(crate) fn parse<'a, L: TcChannels + ?Sized>(
     bytes: &'a [u8],
     channels: &L,
     known: Channels,
@@ -310,15 +295,7 @@ impl<'a> TcFrame<'a> {
     /// links without SDLS; on SDLS-protected channels, verify with
     /// [`Plain::verify_with`](ccsds_core::Plain::verify_with) and a cryptographic
     /// [`SecurityHook`](ccsds_core::security::SecurityHook).
-    pub fn decode<
-        L: ChannelLookup<TcSpacecraftId, TcVcId, Vc = VcConfig>
-            + MapLookup<TcSpacecraftId, TcVcId, TcMapId, Map = MapConfig>
-            + PhysicalLookup<Physical = PhysicalChannelConfig>
-            + ?Sized,
-    >(
-        bytes: &'a [u8],
-        channels: &L,
-    ) -> Result<Self> {
+    pub fn decode<L: TcChannels + ?Sized>(bytes: &'a [u8], channels: &L) -> Result<Self> {
         parse(bytes, channels, Channels::Open, DecodeMode::Strict, false)
             .map(|p| p.frame)
             .map_err(Error::from)
@@ -330,12 +307,7 @@ impl<'a> TcFrame<'a> {
     ///
     /// # Errors
     /// As for [`decode`](Self::decode), except the deviations that are anomalies.
-    pub fn decode_lenient<
-        L: ChannelLookup<TcSpacecraftId, TcVcId, Vc = VcConfig>
-            + MapLookup<TcSpacecraftId, TcVcId, TcMapId, Map = MapConfig>
-            + PhysicalLookup<Physical = PhysicalChannelConfig>
-            + ?Sized,
-    >(
+    pub fn decode_lenient<L: TcChannels + ?Sized>(
         bytes: &'a [u8],
         channels: &L,
     ) -> Result<Lenient<Self, TcAnomaly>> {
@@ -644,9 +616,8 @@ mod tests {
         assert_eq!(f.data_field(), [0xFD]);
         assert!(crate::checked::check_frame(&bytes, &t, DecodeMode::Lenient).is_ok());
         let mut out = [0_u8; 16];
-        let e =
-            crate::writer::TcPlan::begin(&mut out, &t, f.header().fields(), f.segment_header(), 1)
-                .unwrap_err();
+        let e = crate::writer::begin(&mut out, &t, f.header().fields(), f.segment_header(), 1)
+            .unwrap_err();
         assert_eq!(e.kind(), ErrorKind::UnknownChannel);
     }
 

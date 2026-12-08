@@ -289,7 +289,12 @@ impl IdlePacketKind {
 
 /// Checks that an output buffer of `capacity` octets fits `needed` octets without initializing it
 /// (LNK-075).
-#[cfg(any(feature = "tm", feature = "aos", feature = "uslp"))]
+#[cfg(any(
+    feature = "tm",
+    feature = "aos",
+    feature = "uslp",
+    all(feature = "tc", any(feature = "spp", feature = "epp"))
+))]
 pub(crate) const fn check_empty_area(capacity: usize, needed: usize) -> ccsds_core::Result<()> {
     if capacity < needed {
         Err(ccsds_core::Error::buffer_too_small(needed))
@@ -300,7 +305,13 @@ pub(crate) const fn check_empty_area(capacity: usize, needed: usize) -> ccsds_co
 
 /// Removes `n` octets starting at `at` from `buf[..used]` and closes the gap octet by octet
 /// (panic-free, GEN-020); returns the new length.
-#[cfg(any(feature = "tm", feature = "aos", feature = "uslp", test))]
+#[cfg(any(
+    feature = "tm",
+    feature = "aos",
+    feature = "uslp",
+    all(feature = "tc", any(feature = "spp", feature = "epp")),
+    test
+))]
 pub(crate) fn remove_range(buf: &mut [u8], used: usize, at: usize, n: usize) -> usize {
     let left = used.saturating_sub(at.saturating_add(n));
     for i in 0..left {

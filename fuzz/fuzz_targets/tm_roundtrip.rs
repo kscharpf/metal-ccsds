@@ -13,15 +13,15 @@ use ccsds_core::oid::OidGenerator;
 use ccsds_core::security::{FrameCtx, PreFilledSecurity, SecurityLayout};
 use ccsds_tm::{
     DataFieldContent, DataFieldStatus, FirstHeaderPointer, FshLen, McFrameCount, PacketOffset,
-    PacketPointer, SegmentLengthId, TmFrame, TmFrameContent, TmFrameFields, TmMasterChannelConfig,
-    TmPhysicalChannelConfig, TmPlan, TmVirtualChannelConfig, VcFrameCount, encode,
+    PacketPointer, PhysicalChannelConfig, SegmentLengthId, TmFrame, TmFrameContent, TmFrameFields,
+    TmMasterChannelConfig, VcConfig, VcFrameCount, begin, begin_oid, encode, secondary_data_mut,
 };
 use libfuzzer_sys::arbitrary::{Result, Unstructured};
 use libfuzzer_sys::fuzz_target;
 
 /// A master channel drawn from the input; `None` if the input's choices are rejected.
 fn master_channel(u: &mut Unstructured<'_>) -> Result<Option<TmMasterChannelConfig>> {
-    let Ok(pc) = TmPhysicalChannelConfig::new(u.int_in_range(0..=300)?, u.arbitrary()?) else {
+    let Ok(pc) = PhysicalChannelConfig::new(u.int_in_range(0..=300)?, u.arbitrary()?) else {
         return Ok(None);
     };
     let scid = SpacecraftId::new(u.int_in_range(0..=1023)?).unwrap();
@@ -39,8 +39,7 @@ fn master_channel(u: &mut Unstructured<'_>) -> Result<Option<TmMasterChannelConf
         } else {
             DataFieldContent::Packets
         };
-        let mut vc =
-            TmVirtualChannelConfig::new(VcId::new(u.int_in_range(0..=7)?).unwrap(), content);
+        let mut vc = VcConfig::new(VcId::new(u.int_in_range(0..=7)?).unwrap(), content);
         if let Some(len) = fsh(u)? {
             vc = vc.with_fsh(len);
         }
@@ -119,7 +118,7 @@ fn run(u: &mut Unstructured<'_>) -> Result<()> {
         ocf,
     };
     let cap = if u.ratio(7, 8)? {
-        mc.pc().frame_len()
+        mc.physical().frame_len()
     } else {
         u.int_in_range(0..=320)?
     };
@@ -130,9 +129,9 @@ fn run(u: &mut Unstructured<'_>) -> Result<()> {
             "rejected encode wrote output"
         ),
         Ok(n) => {
-            let f = TmFrame::decode_with(&out[..n], mc.pc(), &mc).unwrap();
-            assert_eq!(f.vcid(), fields.vcid);
-            assert_eq!(f.scid(), mc.scid());
+            let f = TmFrame::decode_with(&out[..n], &mc.physical(), &mc).unwrap();
+            assert_eq!(f.vc_id(), fields.vcid);
+            assert_eq!(f.spacecraft_id(), mc.spacecraft_id());
             assert_eq!(
                 (f.mc_frame_count(), f.vc_frame_count()),
                 (fields.mc_frame_count, fields.vc_frame_count)
@@ -148,8 +147,8 @@ fn run(u: &mut Unstructured<'_>) -> Result<()> {
             assert_eq!(f.ocf(), ocf);
             assert!(f.check(&mc).is_ok());
             let mut two = vec![0x5A_u8; n];
-            let mut w = TmPlan::begin(&mut two, &mc, &fields).unwrap();
-            w.secondary_data_mut().copy_from_slice(&fsh);
+            let mut w = begin(&mut two, &mc, &fields).unwrap();
+            secondary_data_mut(&mut w).copy_from_slice(&fsh);
             w.security_header_mut().copy_from_slice(&sh);
             w.data_field_mut().copy_from_slice(&data);
             w.security_trailer_mut().copy_from_slice(&st);
@@ -157,7 +156,7 @@ fn run(u: &mut Unstructured<'_>) -> Result<()> {
                 w.set_ocf(ocf).unwrap();
             }
             let ctx = FrameCtx::Tm {
-                scid: mc.scid(),
+                scid: mc.spacecraft_id(),
                 vcid: fields.vcid,
             };
             assert_eq!(
@@ -189,7 +188,7 @@ fn oid_frame(
     reference.fill(skipped.as_mut_slice());
     let before = oid.clone();
     let mut frame = vec![0_u8; cap];
-    match TmPlan::begin_oid(
+    match begin_oid(
         &mut frame,
         mc,
         &TmFrameFields::oid(vcid, McFrameCount::default(), VcFrameCount::default()),
@@ -198,7 +197,7 @@ fn oid_frame(
         Err(_) => assert_eq!(oid, before, "a rejected OID frame advanced the generator"),
         Ok(w) => {
             let n = w.unsecured().unwrap().finalize().len();
-            let f = TmFrame::decode_with(&frame[..n], mc.pc(), mc).unwrap();
+            let f = TmFrame::decode_with(&frame[..n], &mc.physical(), mc).unwrap();
             assert_eq!(
                 f.data_field_status(),
                 DataFieldStatus::Packets(PacketPointer::OnlyIdleData)

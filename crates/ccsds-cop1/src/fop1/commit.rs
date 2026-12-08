@@ -1,7 +1,7 @@
-//! The commit phase: applying a decision to the engine in place (API-058, RS-022).
+//! The commit phase: applying an internal decision to the engine in place (API-058, RS-022).
 //!
-//! [`Fop1Decision::commit`], the one method of the decision that writes the engine, its head and
-//! its store.
+//! `Fop1Decision::commit` and `Fop1Decision::apply_in_place` write the engine's head and store
+//! once validation and frame encoding succeed.
 
 use super::{FduSource, Fop1Actions, Fop1Decision, Fop1Format, Origin, Payload, Waiting};
 
@@ -10,11 +10,7 @@ impl<const Q: usize, const F: usize, const N: usize, P: Fop1Format>
 {
     /// Applies the decision to the engine it borrows, in place, and returns its actions (232.1
     /// §5.3.1; COP-011, API-058, RS-022).
-    ///
-    /// It cannot fail: [`Fop1::decide`](super::Fop1::decide) did every check, and the borrow the
-    /// decision holds keeps the engine as `decide` left it. It takes no engine and no store: the
-    /// decision commits to the engine that made it, and to that engine's own store (RS-021).
-    pub fn commit(mut self) -> Fop1Actions<N> {
+    pub(super) fn commit(mut self) -> Fop1Actions<N> {
         self.apply_in_place();
         self.draft.actions
     }

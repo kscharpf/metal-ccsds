@@ -7,7 +7,7 @@
 
 use core::hint::black_box as bb;
 
-use ccsds_aos::{AosEdition, AosPhysicalChannelConfig};
+use ccsds_aos::{AosEdition, PhysicalChannelConfig as AosPhysicalChannelConfig};
 use ccsds_core::Check;
 use ccsds_core::SecuritySlices;
 use ccsds_core::ids::{MapId, SpacecraftId, VcId};
@@ -32,7 +32,7 @@ use ccsds_link::receiver::{
     ReceiverActions, ReceiverChannel, ReceiverInput, ReceiverOutput, ReceiverVcParams, TcChannel,
     TcVc, TmChannel, TmVc, UslpChannel, UslpVc, VcEntry,
 };
-use ccsds_tm::{DataFieldContent, FshLen, TmVirtualChannelConfig};
+use ccsds_tm::{DataFieldContent, FshLen, VcConfig as TmVirtualChannelConfig};
 use ccsds_uslp::{PhysicalChannelConfig as UslpPhysicalChannelConfig, TransferFrameType, Upid};
 
 use crate::exercise::Tally;
@@ -186,9 +186,7 @@ fn flow(
             return;
         };
         for action in actions.iter() {
-            let GeneratorOutput::DataField(f) = action else {
-                continue;
-            };
+            let GeneratorOutput::DataField(f) = action;
             fields = fields.saturating_add(1);
             let Some(field) = f.field.slice(&out) else {
                 t.check(false);
@@ -276,14 +274,11 @@ fn refusals(t: &mut Tally, generator: &mut PacketGenerator<D, Q>, config: Packet
     );
     t.check(s.discarded_octets.get() == 0 && s.queue.high_water() >= s.queue.current());
     t.check(s.field.high_water() >= s.field.current());
-    let Ok(held) = generator.step(GeneratorInput::Reconfigure(config), at, &mut out) else {
+    let Ok(octets) = generator.reconfigure(config) else {
         t.check(false);
         return;
     };
-    t.check(matches!(
-        held.get(0),
-        Some(GeneratorOutput::Discarded { octets }) if *octets > 0
-    ));
+    t.check(octets > 0);
     t.check(PACKET_GENERATOR_MAX_ACTIONS == 1 && generator.status().discarded_octets.get() > 0);
 }
 
@@ -320,11 +315,7 @@ fn extractor_refusals(
             && s.invalid_pvn.get() == 0
             && s.length_inconsistent.get() == 0,
     );
-    t.check(
-        extractor
-            .step(ExtractorInput::Reconfigure(ext_config), &mut area)
-            .is_ok(),
-    );
+    t.check(extractor.reconfigure(ext_config).is_ok());
     t.check(EXTRACTOR_MAX_ACTIONS == 4 && MIN_ASSEMBLY == 8);
 }
 
@@ -378,7 +369,7 @@ fn frame(len: usize, head: &[u8], fill: u8) -> [u8; 40] {
 /// Decodes a TM `Plain` frame from octets (RS-023): one physical channel of their length, no
 /// virtual channel, no FECF, `NoSecurity`.
 fn plain_tm(octets: &[u8]) -> Result<PlainFrame<'_>, Error> {
-    let pc = ccsds_tm::TmPhysicalChannelConfig::new(octets.len(), false)?;
+    let pc = ccsds_tm::PhysicalChannelConfig::new(octets.len(), false)?;
     Ok(PlainFrame::Tm(
         ccsds_tm::TmFrame::decode(octets, &pc)?.into_plain(NoSecurity)?,
     ))
@@ -388,26 +379,21 @@ fn plain_tm(octets: &[u8]) -> Result<PlainFrame<'_>, Error> {
 struct NoAosVcs;
 
 impl ccsds_core::lookup::ChannelLookup<SpacecraftId<10>, VcId<6>> for NoAosVcs {
-    type Vc = ccsds_aos::AosVirtualChannelConfig;
+    type Vc = ccsds_aos::VcConfig;
 
     fn has_spacecraft(&self, _: SpacecraftId<10>) -> bool {
         false
     }
 
-    fn vc(&self, _: SpacecraftId<10>, _: VcId<6>) -> Option<ccsds_aos::AosVirtualChannelConfig> {
+    fn vc(&self, _: SpacecraftId<10>, _: VcId<6>) -> Option<ccsds_aos::VcConfig> {
         None
     }
 }
 
 /// Decodes an AOS `Plain` frame from octets.
 fn plain_aos(octets: &[u8]) -> Result<PlainFrame<'_>, Error> {
-    let pc = ccsds_aos::AosPhysicalChannelConfig::new(
-        octets.len(),
-        false,
-        2,
-        false,
-        AosEdition::Issue5,
-    )?;
+    let pc =
+        ccsds_aos::PhysicalChannelConfig::new(octets.len(), false, 2, false, AosEdition::Issue5)?;
     let frame = ccsds_aos::AosFrame::decode(octets, &pc, &NoAosVcs)?;
     // The step a caller takes to reject the frame of a channel it does not hold.
     t_check(&frame);
@@ -416,7 +402,7 @@ fn plain_aos(octets: &[u8]) -> Result<PlainFrame<'_>, Error> {
 
 /// Calls `check`, which rejects a frame of a channel the lookup does not hold.
 fn t_check(frame: &ccsds_aos::AosFrame<'_>) -> bool {
-    bb(frame.clone()).check(&[]).is_err()
+    Check::check(bb(frame.clone()), &[][..]).is_err()
 }
 
 /// A lookup that holds no TC channel.
@@ -550,7 +536,7 @@ fn receivers(t: &mut Tally) {
         let content = TmVirtualChannelConfig::new(vcid, bb(DataFieldContent::Packets))
             .with_ocf()
             .with_fsh(fsh);
-        let physical = ccsds_tm::TmPhysicalChannelConfig::new(bb(LEN), bb(false))?;
+        let physical = ccsds_tm::PhysicalChannelConfig::new(bb(LEN), bb(false))?;
         FrameReceiverConfig::<4>::new(
             ReceiverChannel::Tm(TmChannel::new(
                 physical,
@@ -619,10 +605,7 @@ fn receivers(t: &mut Tally) {
         .is_ok(),
     );
     t.check(tm.step(ReceiverInput::RawFrame(&first), &mut area).is_err());
-    t.check(
-        tm.step(ReceiverInput::Reconfigure(config), &mut area)
-            .is_ok_and(|a| a.is_empty()),
-    );
+    t.check(tm.reconfigure(config).is_ok());
     let status = tm.status();
     t.check(
         status.frames_in.get() == 3

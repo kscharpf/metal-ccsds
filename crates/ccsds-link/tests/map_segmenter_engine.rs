@@ -3,8 +3,6 @@
 //! API-052, API-053, API-058; OI-78).
 #![expect(
     clippy::unwrap_used,
-    clippy::panic,
-    clippy::panic_in_result_fn,
     clippy::arithmetic_side_effects,
     unused_must_use,
     reason = "tests fail loudly by design, and many steps are run for their effect on the state"
@@ -117,7 +115,7 @@ fn kind_of<T>(r: &Result<T, ccsds_core::Error>) -> (ErrorKind, Option<ccsds_core
 
 fn run<const M: usize, const Q: usize>(
     s: &mut MapSegmenter<M, Q>,
-    input: SegmenterInput<'_, M>,
+    input: SegmenterInput<'_>,
 ) -> Result<(), ccsds_core::Error> {
     let mut out = [0_u8; 64];
     s.step(input, T0, &mut out).map(|_| ())
@@ -149,7 +147,6 @@ fn next<const M: usize, const Q: usize>(
     )?;
     Ok(a.get(0).map(|o| match o {
         SegmenterOutput::Fdu(f) => (*f, f.fdu.slice(&out).unwrap().to_vec()),
-        other @ SegmenterOutput::Discarded { .. } => panic!("{other:?}"),
     }))
 }
 
@@ -319,8 +316,7 @@ fn the_queue_must_hold_the_longest_sdu() {
     // Reconfigure checks the same and changes nothing.
     let mut s = Seg::new(tc_config()).unwrap();
     submit_sdu(&mut s, 1, &[1, 2, 3]).unwrap();
-    let mut out = [0_u8; 64];
-    let r = s.step(SegmenterInput::Reconfigure(cfg(long)), T0, &mut out);
+    let r = s.reconfigure(cfg(long));
     assert_eq!(
         kind_of(&r),
         (ErrorKind::CapacityExceeded, Some(field::MAX_SDU_LEN))
@@ -575,18 +571,12 @@ fn no_action_exceeds_the_bound() {
     count(s.step(SegmenterInput::Timeout, T0, &mut out));
     count(s.step(SegmenterInput::NextFdu { handle: 1, qos: SC }, T0, &mut out));
     assert_eq!(most, MAP_SEGMENTER_MAX_ACTIONS);
-    // The worst case of `Reconfigure`: one Discarded for the SDU in progress and the queue.
-    let a = s
-        .step(SegmenterInput::Reconfigure(tc_config()), T0, &mut out)
-        .unwrap();
-    assert_eq!(a.len(), MAP_SEGMENTER_MAX_ACTIONS);
-    assert_eq!(a.get(0), Some(&SegmenterOutput::Discarded { octets: 15 }));
+    // Reconfigure discards the SDU in progress and the queue.
+    let octets = s.reconfigure(tc_config()).unwrap();
+    assert_eq!(octets, 15);
     assert_eq!(s.status().discarded_octets.get(), 15);
-    // Nothing held: no action.
-    let a = s
-        .step(SegmenterInput::Reconfigure(tc_config()), T0, &mut out)
-        .unwrap();
-    assert!(a.is_empty());
+    // Nothing held: 0 discarded.
+    assert_eq!(s.reconfigure(tc_config()).unwrap(), 0);
 }
 
 #[test]

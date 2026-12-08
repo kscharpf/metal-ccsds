@@ -105,6 +105,7 @@ pub trait FrameFormat: Copy + Debug + Eq + 'static {
 ///
 /// # Errors
 /// `BufferTooSmall` if `out` is shorter than `len`; `out` is then unchanged.
+#[doc(hidden)]
 pub fn put_header(octets: &[u8], len: usize, out: &mut [u8]) -> Result<()> {
     let dest = out
         .get_mut(..len)

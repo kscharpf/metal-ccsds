@@ -201,8 +201,8 @@ fn an_sdu_the_generator_cannot_take_is_refused_and_changes_nothing() {
         [0x20, 0xFF, 0xFF, 7, 7, 7, 7, 7, 7, 7, 7]
     );
     // Reconfigure discards what is left of the first SDU and the second.
-    let a = g.step(AccessInput::Reconfigure(config), &mut out).unwrap();
-    assert_eq!(a.get(0), Some(&AccessOutput::Discarded { octets: 12 + 16 }));
+    let octets = g.reconfigure(config).unwrap();
+    assert_eq!(octets, 12 + 16);
     assert_eq!(g.status().discarded_octets.get(), 28);
     // Even with an empty queue, a short output area is rejected (LNK-075).
     assert_eq!(
@@ -210,16 +210,9 @@ fn an_sdu_the_generator_cannot_take_is_refused_and_changes_nothing() {
         ErrorKind::BufferTooSmall
     );
     assert!(g.step(AccessInput::Release, &mut out).unwrap().is_empty());
-    assert!(
-        g.step(AccessInput::Reconfigure(config), &mut out)
-            .unwrap()
-            .is_empty()
-    );
+    assert_eq!(g.reconfigure(config).unwrap(), 0);
     assert_eq!(
-        named(g.step(
-            AccessInput::Reconfigure(config.with_max_sdu_len(39).unwrap()),
-            &mut out
-        )),
+        named(g.reconfigure(config.with_max_sdu_len(39).unwrap())),
         (ErrorKind::CapacityExceeded, Some("max_sdu_len"))
     );
     assert_eq!(ACCESS_GENERATOR_MAX_ACTIONS, 1);
@@ -396,17 +389,11 @@ fn bits_the_generator_cannot_take_are_refused_and_change_nothing() {
         matches!(a.get(0), Some(BitstreamOutput::DataField(f)) if f.pointer == BitstreamPointer::OnlyIdle)
     );
     assert_eq!(g.status().idle_fields.get(), 1);
-    assert!(
-        g.step(BitstreamInput::Reconfigure(bit_config(6, 0)), &mut out)
-            .unwrap()
-            .is_empty()
-    );
+    assert_eq!(g.reconfigure(bit_config(6, 0)), 0);
     // Bits discarded are counted in whole octets.
     submit(&mut g, &[0xFF, 0xFF], 9).unwrap();
-    let a = g
-        .step(BitstreamInput::Reconfigure(bit_config(8, 0xAA)), &mut out)
-        .unwrap();
-    assert_eq!(a.get(0), Some(&BitstreamOutput::Discarded { octets: 2 }));
+    let octets = g.reconfigure(bit_config(8, 0xAA));
+    assert_eq!(octets, 2);
     assert_eq!(g.status().discarded_octets.get(), 2);
     assert_eq!(g.config().field_len(), 8);
     assert_eq!(BITSTREAM_GENERATOR_MAX_ACTIONS, 1);

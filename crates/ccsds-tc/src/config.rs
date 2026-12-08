@@ -605,6 +605,25 @@ impl<const V: usize, const M: usize> MapLookup<TcSpacecraftId, TcVcId, TcMapId> 
     }
 }
 
+/// A lookup of TC physical, virtual, and MAP channels (232.0 §5; GEN-060, API-040).
+///
+/// Blanket-implemented for every type that implements [`ChannelLookup`], [`MapLookup`], and
+/// [`PhysicalLookup`] for the TC identifier and configuration types (including [`VcTable`]).
+pub trait TcChannels:
+    ChannelLookup<TcSpacecraftId, TcVcId, Vc = VcConfig>
+    + MapLookup<TcSpacecraftId, TcVcId, TcMapId, Map = MapConfig>
+    + PhysicalLookup<Physical = PhysicalChannelConfig>
+{
+}
+
+impl<T> TcChannels for T where
+    T: ChannelLookup<TcSpacecraftId, TcVcId, Vc = VcConfig>
+        + MapLookup<TcSpacecraftId, TcVcId, TcMapId, Map = MapConfig>
+        + PhysicalLookup<Physical = PhysicalChannelConfig>
+        + ?Sized
+{
+}
+
 #[cfg(test)]
 #[cfg_attr(coverage_nightly, coverage(off))]
 pub(crate) mod tests {

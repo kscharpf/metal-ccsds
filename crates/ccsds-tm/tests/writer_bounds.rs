@@ -14,9 +14,9 @@
 use ccsds_core::ErrorKind;
 use ccsds_core::ids::{SpacecraftId, VcId};
 use ccsds_tm::{
-    DataFieldContent, DataFieldStatus, FshLen, McFrameCount, PacketOffset, PacketPointer, TmFrame,
-    TmFrameContent, TmFrameFields, TmMasterChannelConfig, TmPhysicalChannelConfig, TmPlan,
-    TmVirtualChannelConfig, VcFrameCount, encode,
+    DataFieldContent, DataFieldStatus, FshLen, McFrameCount, PacketOffset, PacketPointer,
+    PhysicalChannelConfig, TmFrame, TmFrameContent, TmFrameFields, TmMasterChannelConfig, VcConfig,
+    VcFrameCount, begin, encode,
 };
 
 const FRAME: usize = 64;
@@ -30,8 +30,8 @@ fn pattern(len: usize) -> Vec<u8> {
 
 fn channel() -> (TmMasterChannelConfig, TmFrameFields) {
     let vcid = VcId::<3>::new(5).unwrap();
-    let pc = TmPhysicalChannelConfig::new(FRAME, true).unwrap();
-    let vc = TmVirtualChannelConfig::new(vcid, DataFieldContent::Packets)
+    let pc = PhysicalChannelConfig::new(FRAME, true).unwrap();
+    let vc = VcConfig::new(vcid, DataFieldContent::Packets)
         .with_fsh(FshLen::new(4).unwrap())
         .with_ocf();
     let scid = SpacecraftId::<10>::new(0x2A5).unwrap();
@@ -69,7 +69,7 @@ fn encode_writes_only_the_frame() {
         Ok(FRAME)
     );
     assert_eq!(out[FRAME..], before[FRAME..]);
-    assert!(TmFrame::decode(&out[..FRAME], mc.pc()).is_ok());
+    assert!(TmFrame::decode(&out[..FRAME], &mc.physical()).is_ok());
     // One octet short, and a data field of the wrong length: nothing is written.
     let mut short = before[..FRAME - 1].to_vec();
     let e = encode(&mc, &fields, &content, short.as_mut_slice()).unwrap_err();
@@ -91,12 +91,12 @@ fn begin_and_finish_write_only_the_frame() {
     let (mc, fields) = channel();
     let before = pattern(BUFFER);
     let mut out = before.clone();
-    let w = TmPlan::begin(&mut out, &mc, &fields).unwrap();
+    let w = begin(&mut out, &mc, &fields).unwrap();
     assert_eq!(w.unsecured().unwrap().finalize().len(), FRAME);
     assert_eq!(out[FRAME..], before[FRAME..]);
     // A rejected `begin` changes nothing.
     let mut short = before[..FRAME - 1].to_vec();
-    let e = TmPlan::begin(&mut short, &mc, &fields).unwrap_err();
+    let e = begin(&mut short, &mc, &fields).unwrap_err();
     assert_eq!(e.kind(), ErrorKind::BufferTooSmall);
     assert_eq!(short, before[..FRAME - 1]);
 }

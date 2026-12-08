@@ -14,7 +14,8 @@ use ccsds_testkit::strategies::proptest::test_runner::TestCaseError;
 use ccsds_testkit::strategies::tm::{tm_frame, tm_frame_decoder_input};
 use ccsds_testkit::strategies::{self, octets};
 use ccsds_tm::{
-    DataFieldStatus, TmFrame, TmFrameContent, TmFrameFields, TmMasterChannelConfig, TmPlan, encode,
+    DataFieldStatus, TmFrame, TmFrameContent, TmFrameFields, TmMasterChannelConfig, begin, encode,
+    secondary_data_mut,
 };
 
 /// Failing cases are saved here and replayed first.
@@ -29,14 +30,14 @@ fn strict_re_encode_property(
     mc: &TmMasterChannelConfig,
     bytes: &[u8],
 ) -> Result<(), TestCaseError> {
-    let Ok(f) = TmFrame::decode_with(bytes, mc.pc(), mc) else {
+    let Ok(f) = TmFrame::decode_with(bytes, &mc.physical(), mc) else {
         return Ok(());
     };
     let Ok(f) = f.check(mc) else {
         return Ok(());
     };
     let fields = TmFrameFields::new(
-        f.vcid(),
+        f.vc_id(),
         f.mc_frame_count(),
         f.vc_frame_count(),
         f.data_field_status(),
@@ -51,7 +52,7 @@ fn strict_re_encode_property(
     let mut out = vec![0_u8; bytes.len()];
     let n = encode(mc, &fields, &content, out.as_mut_slice()).unwrap();
     prop_assert_eq!(&out[..n], bytes);
-    let lenient = TmFrame::decode_with_lenient(bytes, mc.pc(), mc).unwrap();
+    let lenient = TmFrame::decode_with_lenient(bytes, &mc.physical(), mc).unwrap();
     prop_assert_eq!(lenient.into_view(), f.into_frame());
     Ok(())
 }
@@ -62,8 +63,8 @@ fn lenient_superset_property(
     mc: &TmMasterChannelConfig,
     bytes: &[u8],
 ) -> Result<(), TestCaseError> {
-    let strict = TmFrame::decode_with(bytes, mc.pc(), mc);
-    let lenient = TmFrame::decode_with_lenient(bytes, mc.pc(), mc);
+    let strict = TmFrame::decode_with(bytes, &mc.physical(), mc);
+    let lenient = TmFrame::decode_with_lenient(bytes, &mc.physical(), mc);
     match (strict, lenient) {
         (Ok(s), Ok(l)) => {
             prop_assert!(l.anomalies().is_empty());
@@ -85,7 +86,7 @@ fn lenient_superset_property(
 /// Every slice of a decoded view lies inside the input, in wire order, and the fields cover the
 /// frame exactly (API-010, CMN-040).
 fn slices_inside_property(mc: &TmMasterChannelConfig, bytes: &[u8]) -> Result<(), TestCaseError> {
-    let Ok(f) = TmFrame::decode_unchecked_lenient(bytes, mc.pc(), mc) else {
+    let Ok(f) = TmFrame::decode_unchecked_lenient(bytes, &mc.physical(), mc) else {
         return Ok(());
     };
     prop_assert_eq!(f.len(), bytes.len());
@@ -109,9 +110,9 @@ proptest! {
     #[test]
     fn encode_then_decode_round_trips(f in tm_frame()) {
         // req: API-020, TM-009, TM-001, TM-004, TM-006, VER-023
-        let d = TmFrame::decode_with(&f.octets, f.mc.pc(), &f.mc).unwrap();
-        prop_assert_eq!(d.vcid(), f.fields.vcid);
-        prop_assert_eq!(d.scid(), f.mc.scid());
+        let d = TmFrame::decode_with(&f.octets, &f.mc.physical(), &f.mc).unwrap();
+        prop_assert_eq!(d.vc_id(), f.fields.vcid);
+        prop_assert_eq!(d.spacecraft_id(), f.mc.spacecraft_id());
         prop_assert_eq!(d.mc_frame_count(), f.fields.mc_frame_count);
         prop_assert_eq!(d.vc_frame_count(), f.fields.vc_frame_count);
         prop_assert_eq!(d.data_field_status(), f.fields.status);
@@ -123,27 +124,27 @@ proptest! {
         prop_assert_eq!(d.data_field(), f.data.as_slice());
         prop_assert_eq!(d.security_trailer(), f.security_trailer.as_slice());
         prop_assert_eq!(d.ocf(), f.ocf);
-        prop_assert_eq!(TmFrame::peek_length(&f.octets, f.mc.pc()), Ok(f.octets.len()));
+        prop_assert_eq!(TmFrame::peek_length(&f.octets, &f.mc.physical()), Ok(f.octets.len()));
         prop_assert_eq!(
-            TmFrame::decode_unchecked(&f.octets, f.mc.pc(), &f.mc).unwrap().check_fecf(),
+            TmFrame::decode_unchecked(&f.octets, &f.mc.physical(), &f.mc).unwrap().check_fecf(),
             Ok(d.clone())
         );
-        prop_assert_eq!(d.check(&f.mc).map(ccsds_core::Checked::into_frame).map_err(ccsds_core::Error::from), TmFrame::decode_with(&f.octets, f.mc.pc(), &f.mc));
+        prop_assert_eq!(d.check(&f.mc).map(ccsds_core::Checked::into_frame).map_err(ccsds_core::Error::from), TmFrame::decode_with(&f.octets, &f.mc.physical(), &f.mc));
     }
 
     #[test]
     fn two_phase_writer_matches_encode(f in tm_frame()) {
         // req: API-020, API-023, TM-009, VER-023
         let mut out = vec![0_u8; f.octets.len()];
-        let mut w = TmPlan::begin(&mut out, &f.mc, &f.fields).unwrap();
-        w.secondary_data_mut().copy_from_slice(&f.secondary_header_data);
+        let mut w = begin(&mut out, &f.mc, &f.fields).unwrap();
+        secondary_data_mut(&mut w).copy_from_slice(&f.secondary_header_data);
         w.security_header_mut().copy_from_slice(&f.security_header);
         w.data_field_mut().copy_from_slice(&f.data);
         w.security_trailer_mut().copy_from_slice(&f.security_trailer);
         if let Some(ocf) = f.ocf {
             w.set_ocf(ocf).unwrap();
         }
-        let ctx = FrameCtx::Tm { scid: f.mc.scid(), vcid: f.fields.vcid };
+        let ctx = FrameCtx::Tm { scid: f.mc.spacecraft_id(), vcid: f.fields.vcid };
         prop_assert_eq!(w.protect(&mut PreFilledSecurity, &ctx).unwrap().finalize().len(), f.octets.len());
         prop_assert_eq!(out, f.octets);
     }
@@ -169,12 +170,12 @@ proptest! {
     #[test]
     fn arbitrary_octets_never_panic((mc, _) in tm_frame_decoder_input(), bytes in octets(0..64)) {
         // req: GEN-020, VER-023
-        let _a = TmFrame::decode_with(&bytes, mc.pc(), &mc);
-        let _b = TmFrame::decode_with_lenient(&bytes, mc.pc(), &mc);
-        let _c = TmFrame::decode(&bytes, mc.pc());
-        let _d = TmFrame::decode_lenient(&bytes, mc.pc());
-        let _e = TmFrame::decode_unchecked(&bytes, mc.pc(), &mc);
-        let _f = TmFrame::peek_length(&bytes, mc.pc());
+        let _a = TmFrame::decode_with(&bytes, &mc.physical(), &mc);
+        let _b = TmFrame::decode_with_lenient(&bytes, &mc.physical(), &mc);
+        let _c = TmFrame::decode(&bytes, &mc.physical());
+        let _d = TmFrame::decode_lenient(&bytes, &mc.physical());
+        let _e = TmFrame::decode_unchecked(&bytes, &mc.physical(), &mc);
+        let _f = TmFrame::peek_length(&bytes, &mc.physical());
     }
 }
 
@@ -184,8 +185,8 @@ proptest! {
     #[test]
     fn strict_equals_lenient_without_anomalies((mc, bytes) in tm_frame_decoder_input()) {
         // req: API-030, API-031, API-032, TM-007
-        let strict = TmFrame::decode_with(&bytes, mc.pc(), &mc);
-        let lenient = TmFrame::decode_with_lenient(&bytes, mc.pc(), &mc);
+        let strict = TmFrame::decode_with(&bytes, &mc.physical(), &mc);
+        let lenient = TmFrame::decode_with_lenient(&bytes, &mc.physical(), &mc);
         if let Ok(s) = strict {
             let l = lenient.expect("lenient accepts what strict accepts");
             prop_assert!(l.anomalies().is_empty());

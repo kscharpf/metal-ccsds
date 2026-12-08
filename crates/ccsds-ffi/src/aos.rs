@@ -34,12 +34,11 @@ use metal_ccsds::aos::fhec;
 use metal_ccsds::aos::header::{FHEC_LEN, PRIMARY_HEADER_LEN};
 use metal_ccsds::aos::mpdu::MPDU_HEADER_LEN;
 use metal_ccsds::aos::{
-    AosAnomaly, AosEdition, AosFrame, AosFrameContent, AosFrameFields, AosPhysicalChannelConfig,
-    AosPrimaryHeader, AosVirtualChannelConfig, BitstreamPointer, Bpdu, DataFieldContent, DataUnit,
-    FrameCountCycle, Mpdu, PacketOffset, PacketPointer, PduHeader, ValidBitCount, VcFrameCount,
-    VcTable, encode, encode_oid, encode_oid_galois,
+    AosAnomaly, AosEdition, AosFrame, AosFrameContent, AosFrameFields, AosPrimaryHeader,
+    BitstreamPointer, Bpdu, DataFieldContent, DataUnit, FrameCountCycle, Mpdu, PacketOffset,
+    PacketPointer, PduHeader, PhysicalChannelConfig, ValidBitCount, VcConfig, VcFrameCount,
+    VcTable, encode, encode_oid,
 };
-use metal_ccsds::core::Check;
 use metal_ccsds::core::field;
 use metal_ccsds::core::ids::{SpacecraftId, VcId};
 use metal_ccsds::core::layout::{FrameLayout, OCF_LEN};
@@ -50,7 +49,7 @@ use metal_ccsds::core::{AnomalySet, Error, ErrorKind, Result};
 use crate::abi::{self, Configs, invalid_argument};
 use crate::handle::{self, Storage};
 use crate::mirror::{mirror, parse};
-use crate::oid::{GeneratorState, ccsds_oid_generator_t, generator};
+use crate::oid::{ccsds_oid_generator_t, generator};
 use crate::range::ccsds_range_t;
 
 /// 64-bit words of caller storage for [`ccsds_aos_table_t`] (CABI-031, VER-011).
@@ -431,8 +430,8 @@ fn edition(value: u8) -> Result<AosEdition> {
 }
 
 /// The physical channel of a C struct (732.0 §5.2).
-fn physical(c: &ccsds_aos_config_t) -> Result<AosPhysicalChannelConfig> {
-    AosPhysicalChannelConfig::new(
+fn physical(c: &ccsds_aos_config_t) -> Result<PhysicalChannelConfig> {
+    PhysicalChannelConfig::new(
         c.frame_len,
         abi::flag(c.fhec)?,
         c.insert_zone_len,
@@ -443,10 +442,7 @@ fn physical(c: &ccsds_aos_config_t) -> Result<AosPhysicalChannelConfig> {
 
 /// The virtual channel of a C struct on master channel `scid`, each parameter parsed into its
 /// type (Table 5-3, Table 6-1; RS-020).
-fn virtual_channel(
-    scid: SpacecraftId<10>,
-    v: ccsds_aos_vc_config_t,
-) -> Result<AosVirtualChannelConfig> {
+fn virtual_channel(scid: SpacecraftId<10>, v: ccsds_aos_vc_config_t) -> Result<VcConfig> {
     let vcid = VcId::try_from(v.vcid)?;
     let content = match parse::<ccsds_aos_content>(v.content)? {
         ccsds_aos_content::CCSDS_AOS_CONTENT_MPDU => DataFieldContent::Mpdu,
@@ -454,7 +450,7 @@ fn virtual_channel(
         ccsds_aos_content::CCSDS_AOS_CONTENT_VCA_SDU => DataFieldContent::VcaSdu,
         ccsds_aos_content::CCSDS_AOS_CONTENT_IDLE_DATA => DataFieldContent::IdleData,
     };
-    let mut vc = AosVirtualChannelConfig::new(scid, vcid, content)?;
+    let mut vc = VcConfig::new(scid, vcid, content)?;
     if abi::flag(v.ocf)? {
         vc = vc.with_ocf();
     }
@@ -474,7 +470,7 @@ const TABLE: usize = CCSDS_AOS_MAX_VCS + 1;
 /// table of its virtual channels (732.0 §5; GEN-060, API-040).
 #[doc(hidden)]
 pub struct Master {
-    pc: AosPhysicalChannelConfig,
+    pc: PhysicalChannelConfig,
     scid: SpacecraftId<10>,
     vcs: VcTable<TABLE>,
 }
@@ -579,8 +575,8 @@ fn ocf(octets: &[u8]) -> Result<Option<Ocf>> {
 /// The C form of a Primary Header.
 const fn header(h: &AosPrimaryHeader) -> ccsds_aos_header_t {
     ccsds_aos_header_t {
-        scid: h.scid().get(),
-        vcid: h.vcid().get(),
+        scid: h.spacecraft_id().get(),
+        vcid: h.vc_id().get(),
         vc_frame_count: h.vc_frame_count().get(),
         replay_flag: h.replay_flag(),
         cycle_use_flag: h.cycle_use_flag(),
@@ -1081,11 +1077,11 @@ pub unsafe extern "C" fn ccsds_aos_validate(
             let (_, found) = mode.dispatch(
                 || {
                     AosFrame::decode(bytes_slice, &m.pc, &m.vcs)
-                        .and_then(|f| f.check(m.vcs.slots()).map_err(Error::from))
+                        .and_then(|f| f.check(&m.vcs).map_err(Error::from))
                 },
                 || {
                     AosFrame::decode_lenient(bytes_slice, &m.pc, &m.vcs)
-                        .and_then(|l| l.try_map(|f| f.check(m.vcs.slots()).map_err(Error::from)))
+                        .and_then(|l| l.try_map(|f| f.check(&m.vcs).map_err(Error::from)))
                 },
             )?;
             anomalies.set(found.bits());
@@ -1365,14 +1361,14 @@ pub unsafe extern "C" fn ccsds_aos_encode_oid(
         let mut state = h.load();
         let n = th.read(|m| {
             let fields = self::fields(m.scid, raw_fields)?;
-            match &mut state {
-                GeneratorState::Fibonacci(g) => {
-                    encode_oid(&m.pc, &m.vcs, &fields, insert_zone, g, &mut out_buf)
-                }
-                GeneratorState::Galois(g) => {
-                    encode_oid_galois(&m.pc, &m.vcs, &fields, insert_zone, g, &mut out_buf)
-                }
-            }
+            encode_oid(
+                &m.pc,
+                &m.vcs,
+                &fields,
+                insert_zone,
+                &mut state,
+                &mut out_buf,
+            )
         })?;
         h.store(state);
         out_len.set(n);

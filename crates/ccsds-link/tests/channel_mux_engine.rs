@@ -10,7 +10,8 @@
 )]
 
 use ccsds_aos::{
-    AosEdition, AosPhysicalChannelConfig, AosVirtualChannelConfig, DataFieldContent as AosContent,
+    AosEdition, DataFieldContent as AosContent, PhysicalChannelConfig as AosPhysicalChannelConfig,
+    VcConfig as AosVirtualChannelConfig,
 };
 use ccsds_core::ids::{MapId, SpacecraftId, VcId};
 use ccsds_core::security::SecurityLayout;
@@ -26,7 +27,8 @@ use ccsds_link::protocol::Route;
 use ccsds_testkit::strategies;
 use ccsds_testkit::strategies::proptest::prelude::*;
 use ccsds_tm::{
-    DataFieldContent, FirstHeaderPointer, FshLen, TmPhysicalChannelConfig, TmVirtualChannelConfig,
+    DataFieldContent, FirstHeaderPointer, FshLen, PhysicalChannelConfig as TmPhysicalChannelConfig,
+    VcConfig as TmVirtualChannelConfig,
 };
 use ccsds_uslp::{
     OcfUse, PhysicalChannelConfig as UslpPhysicalChannelConfig, SourceOrDestination,
@@ -547,9 +549,8 @@ fn an_engine_refuses_a_frame_longer_than_its_capacity() {
     );
     assert!(Mux::new_head(tm_config(MuxPolicy::FixedPriority)).is_ok());
     let mut mux = Mux::new(tm_config(MuxPolicy::FixedPriority)).unwrap();
-    let mut out = [0; F];
     assert_eq!(
-        failure(mux.step(MuxInput::Reconfigure(long), &mut out)),
+        failure(mux.reconfigure(long)),
         named(ErrorKind::CapacityExceeded, field::FRAME_LEN)
     );
     assert_eq!(mux.config().frame_len(), 24);
@@ -901,24 +902,16 @@ fn the_worst_case_of_an_input_is_the_bound() {
     aos.step(MuxInput::SetInsert(&[1, 2, 3]), &mut out).unwrap();
     assert_eq!(aos.step(MuxInput::Opportunity, &mut out).unwrap().len(), 1);
     assert_eq!(aos.status().insert_repeated.get(), 1);
-    // Every other input returns at most one action: Reconfigure with fields held.
+    // Reconfigure discards held fields and reports the discarded octets.
     aos.step(MuxInput::Offer(aos_offer(1, &[0; 17])), &mut out)
         .unwrap();
     aos.step(MuxInput::Offer(aos_offer(2, &[0; 17])), &mut out)
         .unwrap();
-    let a = aos
-        .step(MuxInput::Reconfigure(aos_config_iz(3)), &mut out)
-        .unwrap();
-    assert_eq!(
-        a.iter().copied().collect::<Vec<_>>(),
-        [MuxOutput::Discarded { octets: 34 }]
-    );
+    let octets = aos.reconfigure(aos_config_iz(3)).unwrap();
+    assert_eq!(octets, 34);
     assert_eq!(aos.status().discarded_octets.get(), 34);
-    // Nothing held: no Discarded.
-    let a = aos
-        .step(MuxInput::Reconfigure(aos_config()), &mut out)
-        .unwrap();
-    assert!(a.is_empty());
+    // Nothing held: 0 discarded.
+    assert_eq!(aos.reconfigure(aos_config()).unwrap(), 0);
     assert_eq!(aos.config().insert_zone_len(), 0);
 }
 
@@ -943,8 +936,7 @@ fn a_reconfiguration_keeps_the_counts_and_the_oid_generator_and_starts_the_walk_
     mux.step(MuxInput::Opportunity, &mut out).unwrap();
     // A reconfiguration starts the walk afresh: VC 1 again is the first of a new turn, so with
     // VC 1 and VC 2 offered VC 1 goes first, though VC 2 would follow it in a continued walk.
-    mux.step(MuxInput::Reconfigure(weighted(3)), &mut out)
-        .unwrap();
+    mux.reconfigure(weighted(3)).unwrap();
     mux.step(MuxInput::Offer(tm_offer(1, &[2; 16], Some(0))), &mut out)
         .unwrap();
     mux.step(MuxInput::Offer(tm_offer(2, &[3; 16], Some(0))), &mut out)
@@ -957,8 +949,7 @@ fn a_reconfiguration_keeps_the_counts_and_the_oid_generator_and_starts_the_walk_
     mux.step(MuxInput::Opportunity, &mut out).unwrap();
     mux.step(MuxInput::Opportunity, &mut out).unwrap();
     assert_eq!(&out[6..10], [0xFF, 0xFF, 0xFF, 0xFF]);
-    mux.step(MuxInput::Reconfigure(weighted(3)), &mut out)
-        .unwrap();
+    mux.reconfigure(weighted(3)).unwrap();
     mux.step(MuxInput::Opportunity, &mut out).unwrap();
     assert_eq!(&out[6..10], [0xBE, 0x7E, 0x00, 0xB1]);
 }
@@ -1246,7 +1237,7 @@ fn a_reconfiguration_puts_the_slots_back_to_the_configured_values() {
     mux.step(MuxInput::Opportunity, &mut out).unwrap();
     assert_eq!(&out[18..22], [0xB2; 4]);
     // The new configuration's value is in the next frame, until the caller sets the OCF again.
-    mux.step(MuxInput::Reconfigure(config()), &mut out).unwrap();
+    mux.reconfigure(config()).unwrap();
     mux.step(MuxInput::Opportunity, &mut out).unwrap();
     assert_eq!(&out[18..22], [0xA1; 4]);
     mux.step(
@@ -1307,13 +1298,8 @@ fn an_aos_and_a_uslp_mux_reconfigure_and_report_what_they_drop() {
     let field = [7_u8; 20];
     aos.step(MuxInput::Offer(aos_offer(1, &field)), &mut out)
         .unwrap();
-    let actions = aos
-        .step(MuxInput::Reconfigure(aos_config()), &mut out)
-        .unwrap();
-    assert_eq!(
-        actions.iter().copied().collect::<Vec<_>>(),
-        [MuxOutput::Discarded { octets: 20 }]
-    );
+    let octets = aos.reconfigure(aos_config()).unwrap();
+    assert_eq!(octets, 20);
     let mut uslp = Mux::new(uslp_config(false)).unwrap();
     let field = [7_u8; 21];
     uslp.step(
@@ -1321,13 +1307,8 @@ fn an_aos_and_a_uslp_mux_reconfigure_and_report_what_they_drop() {
         &mut out,
     )
     .unwrap();
-    let actions = uslp
-        .step(MuxInput::Reconfigure(uslp_config(false)), &mut out)
-        .unwrap();
-    assert_eq!(
-        actions.iter().copied().collect::<Vec<_>>(),
-        [MuxOutput::Discarded { octets: 21 }]
-    );
+    let octets = uslp.reconfigure(uslp_config(false)).unwrap();
+    assert_eq!(octets, 21);
     // An oversize configuration is refused whatever the protocol, and changes nothing.
     let oversize = ChannelMuxConfig::<V>::new(
         MuxChannel::Aos(aos_channel_of(F + 1, 0)),
@@ -1336,7 +1317,7 @@ fn an_aos_and_a_uslp_mux_reconfigure_and_report_what_they_drop() {
     )
     .unwrap();
     assert_eq!(
-        failure(aos.step(MuxInput::Reconfigure(oversize), &mut out)),
+        failure(aos.reconfigure(oversize)),
         named(ErrorKind::CapacityExceeded, field::FRAME_LEN)
     );
     assert_eq!(
@@ -1350,7 +1331,7 @@ fn an_aos_and_a_uslp_mux_reconfigure_and_report_what_they_drop() {
     )
     .unwrap();
     assert_eq!(
-        failure(uslp.step(MuxInput::Reconfigure(oversize), &mut out)),
+        failure(uslp.reconfigure(oversize)),
         named(ErrorKind::CapacityExceeded, field::FRAME_LEN)
     );
     assert_eq!(

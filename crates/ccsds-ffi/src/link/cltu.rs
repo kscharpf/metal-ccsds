@@ -20,7 +20,7 @@
 
 use metal_ccsds::core::Result;
 use metal_ccsds::link::cltu::{
-    CLTU_PACKER_MAX_ACTIONS, CltuActions, CltuInput, CltuOutput, CltuPacker, CltuPackerBuffers,
+    CLTU_PACKER_MAX_ACTIONS, CltuInput, CltuOutput, CltuPacker, CltuPackerBuffers,
     CltuPackerConfig, CltuPackerHead, CltuProtocol, FrameIn, Repetitions,
 };
 
@@ -209,7 +209,7 @@ fn cp_run(
     input: &ccsds_cltu_packer_input_t,
     data: &[u8],
     area: &mut crate::abi::UninitBuf<'_>,
-) -> Result<CltuActions> {
+) -> Result<ccsds_cltu_packer_actions_t> {
     let input = match parse::<ccsds_cltu_packer_input>(input.kind)? {
         ccsds_cltu_packer_input::CCSDS_CLTU_PACKER_INPUT_ADD_FRAME => {
             CltuInput::AddFrame(FrameIn {
@@ -221,10 +221,25 @@ fn cp_run(
         }
         ccsds_cltu_packer_input::CCSDS_CLTU_PACKER_INPUT_FLUSH => CltuInput::Flush,
         ccsds_cltu_packer_input::CCSDS_CLTU_PACKER_INPUT_RECONFIGURE => {
-            CltuInput::Reconfigure(cp_config(&input.config)?)
+            let octets = engine.reconfigure(cp_config(&input.config)?)?;
+            let mut result = ccsds_cltu_packer_actions_t::default();
+            if octets > 0
+                && let Some(slot) = result.items.first_mut()
+            {
+                result.count = 1;
+                *slot = ccsds_cltu_packer_action_t {
+                    kind: CCSDS_CLTU_PACKER_ACTION_DISCARDED,
+                    octets,
+                    ..ccsds_cltu_packer_action_t::default()
+                };
+            }
+            return Ok(result);
         }
     };
-    engine.step(input, area)
+    let list = engine.step(input, area)?;
+    let mut result = ccsds_cltu_packer_actions_t::default();
+    result.count = fill_actions(&list, &mut result.items, cp_action);
+    Ok(result)
 }
 
 fn cp_action(output: &CltuOutput) -> ccsds_cltu_packer_action_t {
@@ -235,11 +250,6 @@ fn cp_action(output: &CltuOutput) -> ccsds_cltu_packer_action_t {
             frames: u.frames,
             repetitions: u.repetitions.get(),
             truncated: u8::from(u.truncated),
-            ..ccsds_cltu_packer_action_t::default()
-        },
-        CltuOutput::Discarded { octets } => ccsds_cltu_packer_action_t {
-            kind: CCSDS_CLTU_PACKER_ACTION_DISCARDED,
-            octets: *octets,
             ..ccsds_cltu_packer_action_t::default()
         },
     }
@@ -293,9 +303,7 @@ impl handle::Step for ccsds_cltu_packer_t {
         area: &mut crate::abi::UninitBuf<'_>,
         actions: Out<'_, ccsds_cltu_packer_actions_t>,
     ) -> Result<()> {
-        let list = cp_run(state, input, data, area)?;
-        let mut result = ccsds_cltu_packer_actions_t::default();
-        result.count = fill_actions(&list, &mut result.items, cp_action);
+        let result = cp_run(state, input, data, area)?;
         actions.set(result);
         Ok(())
     }

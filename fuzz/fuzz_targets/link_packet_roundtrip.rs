@@ -133,13 +133,12 @@ fn flush(
         .unwrap();
     let mut any = false;
     for a in actions.iter() {
-        if let GeneratorOutput::DataField(f) = a {
-            any = true;
-            let field = f.field.slice(&area).unwrap().to_vec();
-            let pointer = matches!(extractor.config().protocol(), PacketProtocolConfig::Tm)
-                .then_some(f.pointer);
-            extract(extractor, &field, pointer, trip);
-        }
+        let GeneratorOutput::DataField(f) = a;
+        any = true;
+        let field = f.field.slice(&area).unwrap().to_vec();
+        let pointer =
+            matches!(extractor.config().protocol(), PacketProtocolConfig::Tm).then_some(f.pointer);
+        extract(extractor, &field, pointer, trip);
     }
     any
 }

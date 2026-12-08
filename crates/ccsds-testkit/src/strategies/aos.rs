@@ -6,8 +6,8 @@
 use ccsds_aos::ValidBitCount;
 use ccsds_aos::fhec;
 use ccsds_aos::{
-    AosEdition, AosFrameContent, AosFrameFields, AosPhysicalChannelConfig, AosVirtualChannelConfig,
-    BitstreamPointer, DataFieldContent, FrameCountCycle, PacketOffset, PacketPointer, PduHeader,
+    AosEdition, AosFrameContent, AosFrameFields, BitstreamPointer, DataFieldContent,
+    FrameCountCycle, PacketOffset, PacketPointer, PduHeader, PhysicalChannelConfig, VcConfig,
     VcFrameCount, VcTable, encode,
 };
 use ccsds_core::crc::write_fecf;
@@ -44,7 +44,7 @@ pub fn cycle() -> impl Strategy<Value = Option<FrameCountCycle>> {
 
 /// A physical channel of 12–299 octet frames with or without the FHEC, an Insert Zone of up to
 /// 8 octets, and the FECF, in either edition (Table 5-1; AOS-001, AOS-015).
-pub fn physical_channel() -> impl Strategy<Value = AosPhysicalChannelConfig> {
+pub fn physical_channel() -> impl Strategy<Value = PhysicalChannelConfig> {
     (
         12_usize..300,
         any::<bool>(),
@@ -53,7 +53,7 @@ pub fn physical_channel() -> impl Strategy<Value = AosPhysicalChannelConfig> {
         edition(),
     )
         .prop_filter_map("a valid frame length", |(len, fhec, iz, fecf, edition)| {
-            AosPhysicalChannelConfig::new(len, fhec, iz, fecf, edition).ok()
+            PhysicalChannelConfig::new(len, fhec, iz, fecf, edition).ok()
         })
 }
 
@@ -69,9 +69,7 @@ pub fn content() -> impl Strategy<Value = DataFieldContent> {
 
 /// A data virtual channel (VCID 0–62) of `scid` with any content, an optional `VC_OCF`, and a
 /// small security layout (Table 5-3, Table 6-1).
-fn virtual_channel(
-    scid: SpacecraftId<10>,
-) -> impl Strategy<Value = Option<AosVirtualChannelConfig>> {
+fn virtual_channel(scid: SpacecraftId<10>) -> impl Strategy<Value = Option<VcConfig>> {
     (
         0_u8..=62,
         content(),
@@ -79,7 +77,7 @@ fn virtual_channel(
         proptest::option::weighted(0.3, (0_usize..8, 0_usize..8)),
     )
         .prop_map(move |(vcid, content, ocf, security)| {
-            let mut vc = AosVirtualChannelConfig::new(scid, VcId::new(vcid)?, content).ok()?;
+            let mut vc = VcConfig::new(scid, VcId::new(vcid)?, content).ok()?;
             if ocf {
                 vc = vc.with_ocf();
             }
@@ -109,7 +107,7 @@ pub fn vc_table() -> impl Strategy<Value = AosTable> {
             (Just(pc), vcs)
         })
         .prop_filter_map("at least one virtual channel", |(pc, vcs)| {
-            let mut accepted: Vec<AosVirtualChannelConfig> = Vec::new();
+            let mut accepted: Vec<VcConfig> = Vec::new();
             for vc in vcs.into_iter().flatten() {
                 let mut with = accepted.clone();
                 with.push(vc);
@@ -148,8 +146,8 @@ pub struct EncodedAosFrame {
 impl EncodedAosFrame {
     /// The physical channel.
     #[must_use]
-    pub const fn pc(&self) -> AosPhysicalChannelConfig {
-        self.table.physical_channel()
+    pub const fn pc(&self) -> PhysicalChannelConfig {
+        self.table.physical()
     }
 
     /// The content as `encode` takes it (AOS-019).
@@ -210,18 +208,18 @@ fn pdu_header(
 /// # Panics
 /// Never: the table has at least one VC, and every field fits its layout.
 pub fn frame_of(table: AosTable) -> impl Strategy<Value = EncodedAosFrame> {
-    let vcs: Vec<AosVirtualChannelConfig> = table.vcs().copied().collect();
+    let vcs: Vec<VcConfig> = table.vcs().copied().collect();
     proptest::sample::select(vcs)
         .prop_flat_map(move |vc| {
             let layout = table
-                .frame_layout(vc.scid(), vc.vcid())
+                .frame_layout(vc.spacecraft_id(), vc.vc_id())
                 .expect("configured");
             let header = match vc.content() {
                 DataFieldContent::Mpdu | DataFieldContent::Bpdu => 2,
                 DataFieldContent::VcaSdu | DataFieldContent::IdleData => 0,
             };
             let zone = layout.data().len() - header;
-            let edition = table.physical_channel().edition();
+            let edition = table.physical().edition();
             (
                 Just(table.clone()),
                 Just(vc),
@@ -240,8 +238,8 @@ pub fn frame_of(table: AosTable) -> impl Strategy<Value = EncodedAosFrame> {
         .prop_map(
             |(table, vc, count, replay_flag, cycle, pdu, iz, sh, zone, st, ocf)| {
                 let fields = AosFrameFields {
-                    scid: vc.scid(),
-                    vcid: vc.vcid(),
+                    scid: vc.spacecraft_id(),
+                    vcid: vc.vc_id(),
                     vc_frame_count: count,
                     replay_flag,
                     cycle,
@@ -385,7 +383,7 @@ pub fn aos_frame_near_boundary() -> BoxedStrategy<(AosTable, Vec<u8>)> {
 pub fn aos_frame_decoder_input() -> BoxedStrategy<(AosTable, Vec<u8>)> {
     prop_oneof![
         1 => vc_table().prop_flat_map(|t| {
-            let len = t.physical_channel().frame_len();
+            let len = t.physical().frame_len();
             (Just(t), octets(len))
         }),
         3 => aos_frame_near_boundary(),
@@ -413,7 +411,7 @@ mod tests {
             // req: VER-054, AOS-019
             let pc = f.pc();
             let d = AosFrame::decode(&f.octets, &pc, &f.table).unwrap();
-            prop_assert_eq!(d.vcid(), f.fields.vcid);
+            prop_assert_eq!(d.vc_id(), f.fields.vcid);
             prop_assert_eq!(d.data_unit().zone(), f.zone.as_slice());
         }
 
@@ -421,7 +419,7 @@ mod tests {
         fn other_strategies_are_in_range(t in vc_table(), (table, bytes) in aos_frame_decoder_input()) {
             // req: VER-054, GEN-020
             prop_assert!(t.vcs().next().is_some());
-            let pc = table.physical_channel();
+            let pc = table.physical();
             let _ = AosFrame::decode(&bytes, &pc, &table);
             let _ = AosFrame::decode_lenient(&bytes, &pc, &table);
         }

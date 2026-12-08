@@ -333,16 +333,13 @@ fn run_file(name: &str) -> (usize, Vec<String>) {
                 let e = event(num(&t["event"]));
                 let inner = t.get("input").and_then(Value::as_object);
                 let given = inner.map_or(Fop1Input::Timeout, |m| input(m, vcid, &mut data));
-                engine.decide_event(e, given, now, area.as_mut_slice())
+                engine.step_event(e, given, now, area.as_mut_slice())
             } else {
                 let given = input(&step.input, vcid, &mut data);
-                engine.decide(given, now, area.as_mut_slice())
+                engine.step(given, now, area.as_mut_slice())
             };
             let got: Vec<Value> = match result {
-                Ok(decision) => {
-                    let actions = decision.commit();
-                    actions.iter().map(|o| output(o, &area)).collect()
-                }
+                Ok(actions) => actions.iter().map(|o| output(o, &area)).collect(),
                 Err(e) => vec![json!({"error": e.kind().name()})],
             };
             let want: Vec<Value> = step.expect.iter().cloned().map(Value::Object).collect();
@@ -405,7 +402,7 @@ fn the_action_bound_target_and_classification_at_run_time() {
     let at = Instant::from_micros(0);
     // No timer: a Timeout is no event.
     let mut g = f.clone();
-    let actions = g.decide(Fop1Input::Timeout, at, &mut out).unwrap().commit();
+    let actions = g.step(Fop1Input::Timeout, at, &mut out).unwrap();
     assert_eq!(actions.len(), 0);
     assert_eq!(g, f);
     // A Set K above the Sent_Queue is E40, a Reject, and changes nothing (COP-015, COP-014). K = 0
@@ -418,7 +415,7 @@ fn the_action_bound_target_and_classification_at_run_time() {
         directive: above,
     };
     let mut h = f.clone();
-    let actions = h.decide(input, at, &mut out).unwrap().commit();
+    let actions = h.step(input, at, &mut out).unwrap();
     assert_eq!(actions.len(), 1);
     assert!(matches!(
         actions.get(0),
@@ -437,7 +434,7 @@ fn the_action_bound_target_and_classification_at_run_time() {
             fdu: &long[..],
         },
     ] {
-        assert!(f.decide(input, at, &mut out).is_err());
+        assert!(f.step(input, at, &mut out).is_err());
     }
 }
 

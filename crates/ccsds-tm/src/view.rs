@@ -12,7 +12,7 @@ use ccsds_core::security::SecurityLayout;
 use ccsds_core::{AnomalySet, DecodeMode, Error, ErrorKind, Lenient, Result};
 
 use crate::anomaly::TmAnomaly;
-use crate::config::{NoSdls, TmPhysicalChannelConfig, security_layout};
+use crate::config::{NoSdls, PhysicalChannelConfig, security_layout};
 use crate::field;
 use crate::header::{
     DataFieldStatus, FSH_VERSION, FshLen, McFrameCount, PRIMARY_HEADER_LEN, PacketPointer,
@@ -59,7 +59,7 @@ impl<'a> TmFrame<'a> {
     ///
     /// # Errors
     /// As for [`decode_with`](Self::decode_with), except `UnknownChannel`.
-    pub fn decode(bytes: &'a [u8], pc: &TmPhysicalChannelConfig) -> Result<Self> {
+    pub fn decode(bytes: &'a [u8], pc: &PhysicalChannelConfig) -> Result<Self> {
         TmFrame::decode_with(bytes, pc, &NoSdls)
     }
 
@@ -71,7 +71,7 @@ impl<'a> TmFrame<'a> {
     /// As for [`decode`](Self::decode), except the deviations that are anomalies.
     pub fn decode_lenient(
         bytes: &'a [u8],
-        pc: &TmPhysicalChannelConfig,
+        pc: &PhysicalChannelConfig,
     ) -> Result<Lenient<Self, TmAnomaly>> {
         TmFrame::decode_with_lenient(bytes, pc, &NoSdls)
     }
@@ -106,7 +106,7 @@ impl<'a> TmFrame<'a> {
         L: ChannelLookup<SpacecraftId<10>, VcId<3>, Vc = SecurityLayout> + ?Sized,
     >(
         bytes: &'a [u8],
-        pc: &TmPhysicalChannelConfig,
+        pc: &PhysicalChannelConfig,
         vcs: &L,
     ) -> Result<Self> {
         TmFrame::decode_in(bytes, pc, vcs, pc.fecf(), DecodeMode::Strict).map(|(frame, _)| frame)
@@ -123,7 +123,7 @@ impl<'a> TmFrame<'a> {
         L: ChannelLookup<SpacecraftId<10>, VcId<3>, Vc = SecurityLayout> + ?Sized,
     >(
         bytes: &'a [u8],
-        pc: &TmPhysicalChannelConfig,
+        pc: &PhysicalChannelConfig,
         vcs: &L,
     ) -> Result<Lenient<Self, TmAnomaly>> {
         TmFrame::decode_in(bytes, pc, vcs, pc.fecf(), DecodeMode::Lenient)
@@ -141,7 +141,7 @@ impl<'a> TmFrame<'a> {
         L: ChannelLookup<SpacecraftId<10>, VcId<3>, Vc = SecurityLayout> + ?Sized,
     >(
         bytes: &'a [u8],
-        pc: &TmPhysicalChannelConfig,
+        pc: &PhysicalChannelConfig,
         vcs: &L,
     ) -> Result<UncheckedTmFrame<'a>> {
         TmFrame::decode_in(bytes, pc, vcs, false, DecodeMode::Strict)
@@ -157,7 +157,7 @@ impl<'a> TmFrame<'a> {
         L: ChannelLookup<SpacecraftId<10>, VcId<3>, Vc = SecurityLayout> + ?Sized,
     >(
         bytes: &'a [u8],
-        pc: &TmPhysicalChannelConfig,
+        pc: &PhysicalChannelConfig,
         vcs: &L,
     ) -> Result<Lenient<UncheckedTmFrame<'a>, TmAnomaly>> {
         TmFrame::decode_in(bytes, pc, vcs, false, DecodeMode::Lenient)
@@ -168,7 +168,7 @@ impl<'a> TmFrame<'a> {
     /// `fecf`, the security layout of the virtual channel, and the rest.
     fn decode_in<L: ChannelLookup<SpacecraftId<10>, VcId<3>, Vc = SecurityLayout> + ?Sized>(
         bytes: &'a [u8],
-        pc: &TmPhysicalChannelConfig,
+        pc: &PhysicalChannelConfig,
         vcs: &L,
         fecf: bool,
         mode: DecodeMode,
@@ -185,7 +185,7 @@ impl<'a> TmFrame<'a> {
     ///
     /// # Errors
     /// `UnsupportedVersion` (`frame_version`) if the version is not `00` (TM-002).
-    pub fn peek_length(prefix: &[u8], pc: &TmPhysicalChannelConfig) -> Result<usize> {
+    pub fn peek_length(prefix: &[u8], pc: &PhysicalChannelConfig) -> Result<usize> {
         if let Some(&octet) = prefix.first()
             && let version = first_octet::Version::get_u8(&[octet])
             && version != VERSION
@@ -203,7 +203,7 @@ impl<'a> TmFrame<'a> {
     /// The length check, the FECF check if `fecf`, and the Primary Header (TM-001, TM-002,
     /// TM-005). Not generic, like [`parse`](Self::parse), so that one copy of each is measured
     /// (VER-024).
-    fn check(bytes: &[u8], pc: &TmPhysicalChannelConfig, fecf: bool) -> Result<TmPrimaryHeader> {
+    fn check(bytes: &[u8], pc: &PhysicalChannelConfig, fecf: bool) -> Result<TmPrimaryHeader> {
         check_len(bytes, pc)?;
         if fecf {
             verify_fecf(bytes)?;
@@ -214,7 +214,7 @@ impl<'a> TmFrame<'a> {
     /// Everything after the Primary Header and the security layout.
     fn parse(
         bytes: &'a [u8],
-        pc: &TmPhysicalChannelConfig,
+        pc: &PhysicalChannelConfig,
         header: TmPrimaryHeader,
         security: SecurityLayout,
         mode: DecodeMode,
@@ -303,13 +303,13 @@ impl<'a> TmFrame<'a> {
 
     /// Spacecraft Identifier (132.0 §4.1.2.2.3).
     #[must_use]
-    pub const fn scid(&self) -> SpacecraftId<10> {
+    pub const fn spacecraft_id(&self) -> SpacecraftId<10> {
         self.header.scid
     }
 
     /// Virtual Channel Identifier (132.0 §4.1.2.3).
     #[must_use]
-    pub const fn vcid(&self) -> VcId<3> {
+    pub const fn vc_id(&self) -> VcId<3> {
         self.header.vcid
     }
 
@@ -392,7 +392,7 @@ impl<'a> TmFrame<'a> {
 
     /// The whole frame (132.0 §4.1.1).
     #[must_use]
-    pub const fn as_bytes(&self) -> &'a [u8] {
+    pub const fn octets(&self) -> &'a [u8] {
         self.bytes
     }
 
@@ -450,14 +450,14 @@ impl<'a> UncheckedTmFrame<'a> {
 
     /// Spacecraft Identifier (132.0 §4.1.2.2.3).
     #[must_use]
-    pub const fn scid(&self) -> SpacecraftId<10> {
-        self.frame.scid()
+    pub const fn spacecraft_id(&self) -> SpacecraftId<10> {
+        self.frame.spacecraft_id()
     }
 
     /// Virtual Channel Identifier (132.0 §4.1.2.3).
     #[must_use]
-    pub const fn vcid(&self) -> VcId<3> {
-        self.frame.vcid()
+    pub const fn vc_id(&self) -> VcId<3> {
+        self.frame.vc_id()
     }
 
     /// Master Channel Frame Count (132.0 §4.1.2.5).
@@ -531,8 +531,8 @@ impl<'a> UncheckedTmFrame<'a> {
 
     /// The whole frame (132.0 §4.1.1).
     #[must_use]
-    pub const fn as_bytes(&self) -> &'a [u8] {
-        self.frame.as_bytes()
+    pub const fn octets(&self) -> &'a [u8] {
+        self.frame.octets()
     }
 
     /// Octets consumed: the frame length (132.0 §4.1.1.2; API-012).
@@ -557,7 +557,7 @@ impl<'a> From<TmFrame<'a>> for UncheckedTmFrame<'a> {
 }
 
 /// `LengthMismatch` (`frame_len`) unless `bytes` is one frame of `pc` (TM-001, API-012).
-const fn check_len(bytes: &[u8], pc: &TmPhysicalChannelConfig) -> Result<()> {
+const fn check_len(bytes: &[u8], pc: &PhysicalChannelConfig) -> Result<()> {
     if bytes.len() == pc.frame_len() {
         Ok(())
     } else {
@@ -610,8 +610,7 @@ mod tests {
     use super::{TmFrame, UncheckedTmFrame};
     use crate::anomaly::TmAnomaly;
     use crate::config::{
-        DataFieldContent, NoSdls, TmMasterChannelConfig, TmPhysicalChannelConfig,
-        TmVirtualChannelConfig,
+        DataFieldContent, NoSdls, PhysicalChannelConfig, TmMasterChannelConfig, VcConfig,
     };
     use crate::field;
     use crate::header::tests::starts_at;
@@ -624,8 +623,8 @@ mod tests {
     use ccsds_core::security::SecurityLayout;
     use ccsds_core::{AnomalySet, ErrorDetail, ErrorKind};
 
-    fn pc(len: usize, fecf: bool) -> TmPhysicalChannelConfig {
-        TmPhysicalChannelConfig::new(len, fecf).unwrap()
+    fn pc(len: usize, fecf: bool) -> PhysicalChannelConfig {
+        PhysicalChannelConfig::new(len, fecf).unwrap()
     }
 
     /// A 16-octet frame without FECF: SCID 0x2A5, VC 5, counts 1 and 2, FHP 0, data `D0..`.
@@ -647,8 +646,8 @@ mod tests {
         // req: TM-001, TM-006, TM-008, API-010, API-014, GEN-013
         let bytes = plain();
         let f = TmFrame::decode(&bytes, &pc(16, false)).unwrap();
-        assert_eq!(f.scid(), SpacecraftId::new(0x2A5).unwrap());
-        assert_eq!(f.vcid(), VcId::new(5).unwrap());
+        assert_eq!(f.spacecraft_id(), SpacecraftId::new(0x2A5).unwrap());
+        assert_eq!(f.vc_id(), VcId::new(5).unwrap());
         assert_eq!((f.mc_frame_count().get(), f.vc_frame_count().get()), (1, 2));
         assert_eq!(
             f.data_field_status(),
@@ -659,10 +658,7 @@ mod tests {
         assert_eq!((f.fsh_len(), f.secondary_header_data()), (None, None));
         assert!(f.security_header().is_empty() && f.security_trailer().is_empty());
         assert_eq!((f.ocf(), f.fecf()), (None, None));
-        assert_eq!(
-            (f.len(), f.is_empty(), f.as_bytes()),
-            (16, false, &bytes[..])
-        );
+        assert_eq!((f.len(), f.is_empty(), f.octets()), (16, false, &bytes[..]));
         assert_eq!(f.layout().data(), 6..16);
         assert_eq!(f.header().to_octets(), bytes[..6]);
     }
@@ -731,7 +727,10 @@ mod tests {
             TmFrame::decode_unchecked(&bytes, &channel, &NoSdls).unwrap()
         );
         assert_eq!(u.header(), checked.header());
-        assert_eq!((u.scid(), u.vcid()), (checked.scid(), checked.vcid()));
+        assert_eq!(
+            (u.spacecraft_id(), u.vc_id()),
+            (checked.spacecraft_id(), checked.vc_id())
+        );
         assert_eq!((u.mc_frame_count().get(), u.vc_frame_count().get()), (7, 8));
         assert_eq!(u.data_field_status(), checked.data_field_status());
         assert_eq!(u.fsh_len(), checked.fsh_len());
@@ -744,10 +743,7 @@ mod tests {
         assert_eq!(u.ocf(), Some(Ocf::decode([1, 2, 3, 4])));
         assert_eq!(u.fecf(), None);
         assert_eq!(u.layout(), checked.layout());
-        assert_eq!(
-            (u.as_bytes(), u.len(), u.is_empty()),
-            (&bytes[..], 18, false)
-        );
+        assert_eq!((u.octets(), u.len(), u.is_empty()), (&bytes[..], 18, false));
         assert_eq!(u.check_fecf(), Ok(checked));
     }
 
@@ -944,7 +940,7 @@ mod tests {
     fn security_layout_places_the_data_field() {
         // req: TM-006, API-070, API-072
         let channel = pc(20, true);
-        let vc = TmVirtualChannelConfig::new(VcId::new(5).unwrap(), DataFieldContent::Packets)
+        let vc = VcConfig::new(VcId::new(5).unwrap(), DataFieldContent::Packets)
             .with_security(SecurityLayout::new(3, 2).unwrap());
         let mc =
             TmMasterChannelConfig::new(channel, SpacecraftId::new(0x2A5).unwrap(), None, false)
@@ -1006,7 +1002,7 @@ mod tests {
         let mc = |layout| {
             TmMasterChannelConfig::new(channel, SpacecraftId::new(0x2A5).unwrap(), None, false)
                 .with_vc(
-                    TmVirtualChannelConfig::new(VcId::new(5).unwrap(), DataFieldContent::Packets)
+                    VcConfig::new(VcId::new(5).unwrap(), DataFieldContent::Packets)
                         .with_security(layout),
                 )
                 .unwrap()

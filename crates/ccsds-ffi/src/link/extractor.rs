@@ -281,7 +281,12 @@ fn pe_run(
             })
         }
         ccsds_packet_extractor_input::CCSDS_PACKET_EXTRACTOR_INPUT_RECONFIGURE => {
-            ExtractorInput::Reconfigure(pe_config(&input.config)?)
+            let octets = engine.reconfigure(pe_config(&input.config)?)?;
+            return Ok(if octets > 0 {
+                ExtractorActions::one(ExtractorOutput::Discarded { octets })
+            } else {
+                ExtractorActions::new()
+            });
         }
     };
     engine.step(input, area)

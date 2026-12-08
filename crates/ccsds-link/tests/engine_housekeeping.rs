@@ -20,8 +20,7 @@ use ccsds_link::extractor::{
     PacketExtractor, PacketExtractorConfig, PacketRun,
 };
 use ccsds_link::generator::{
-    GeneratorInput, GeneratorOutput, PACKET_GENERATOR_MAX_ACTIONS, PacketGenerator,
-    PacketGeneratorConfig,
+    GeneratorInput, GeneratorOutput, PacketGenerator, PacketGeneratorConfig,
 };
 use ccsds_link::protocol::{
     AosParams, LinkProtocol, PacketChannel, PacketProtocolConfig, UslpParams,
@@ -127,27 +126,19 @@ fn reconfigure_discards_and_keeps_the_counters() {
     let mut out = [0u8; 24];
     g.step(GeneratorInput::SubmitPacket(&spp(30, 1)), T0, &mut out)
         .unwrap();
-    let a = g
-        .step(GeneratorInput::Reconfigure(tm_config(20)), T0, &mut out)
-        .unwrap();
-    assert_eq!(a.get(0), Some(&GeneratorOutput::Discarded { octets: 30 }));
-    assert_eq!(a.len(), PACKET_GENERATOR_MAX_ACTIONS);
+    let octets = g.reconfigure(tm_config(20)).unwrap();
+    assert_eq!(octets, 30);
     let s = g.status();
     assert_eq!((s.packets_in.get(), s.discarded_octets.get()), (1, 30));
     assert_eq!((s.field.current(), s.queue.current()), (0, 0));
     assert_eq!(g.config().field_len(), 20);
     assert!(g.next_deadline().is_none());
-    // Nothing held: no notification.
-    let a = g
-        .step(GeneratorInput::Reconfigure(tm_config(20)), T0, &mut out)
-        .unwrap();
-    assert!(a.is_empty());
+    // Nothing held: 0 discarded.
+    assert_eq!(g.reconfigure(tm_config(20)).unwrap(), 0);
     // A configuration that does not fit the capacities is refused and changes nothing.
     g.step(GeneratorInput::SubmitPacket(&spp(8, 1)), T0, &mut out)
         .unwrap();
-    let e = g
-        .step(GeneratorInput::Reconfigure(tm_config(25)), T0, &mut out)
-        .unwrap_err();
+    let e = g.reconfigure(tm_config(25)).unwrap_err();
     assert_eq!(
         (e.kind(), e.field()),
         (ErrorKind::CapacityExceeded, Some(field::FIELD_LEN))
@@ -417,13 +408,9 @@ fn the_extractor_capacities_are_checked() {
     );
     // The bound of the engine type holds for the configuration of a reconfiguration too.
     let mut e = Ext::new(c).unwrap();
-    let mut out = [0u8; 100];
     let too_long =
         PacketExtractorConfig::new(PacketProtocolConfig::Tm, ValidPvns::BOTH, 101).unwrap();
-    assert!(
-        e.step(ExtractorInput::Reconfigure(too_long), &mut out)
-            .is_err()
-    );
+    assert!(e.reconfigure(too_long).is_err());
 }
 
 #[test]
@@ -431,11 +418,8 @@ fn the_extractor_counts_and_reconfigures() {
     // req: LNK-002, LNK-003, LNK-061, LNK-062, LNK-063
     let mut e = Ext::new(ext_config()).unwrap();
     let mut out = [0u8; 100];
-    // Nothing held: no notification.
-    let a = e
-        .step(ExtractorInput::Reconfigure(ext_config()), &mut out)
-        .unwrap();
-    assert!(a.is_empty());
+    // Nothing held: 0 discarded.
+    assert_eq!(e.reconfigure(ext_config()).unwrap(), 0);
     let mut field = spp(24, 1);
     let a = e.step(field_in(&field, 0), &mut out).unwrap();
     assert_eq!(a.len(), 1);
@@ -445,10 +429,8 @@ fn the_extractor_counts_and_reconfigures() {
     e.step(field_in(&field, 0), &mut out).unwrap();
     assert_eq!(e.status().assembly.current(), 4);
     assert_eq!(e.status().packets_out.get(), 2);
-    let a = e
-        .step(ExtractorInput::Reconfigure(ext_config()), &mut out)
-        .unwrap();
-    assert_eq!(a.get(0), Some(&ExtractorOutput::Discarded { octets: 4 }));
+    let octets = e.reconfigure(ext_config()).unwrap();
+    assert_eq!(octets, 4);
     assert_eq!(e.status().discarded_octets.get(), 4);
     assert_eq!(e.status().assembly.high_water(), 24);
     assert_eq!(e.status().assembly.current(), 0);
@@ -599,11 +581,10 @@ fn concrete_protocol_channels_cover_all_protocols() {
 #[test]
 fn reconfigure_rejects_protocol_change_on_packet_access_and_cltu_engines() {
     // req: LNK-003
-    use ccsds_link::access::{AccessChannel, AccessGenerator, AccessGeneratorConfig, AccessInput};
-    use ccsds_link::cltu::{CltuInput, CltuPacker, CltuPackerConfig, CltuProtocol};
+    use ccsds_link::access::{AccessChannel, AccessGenerator, AccessGeneratorConfig};
+    use ccsds_link::cltu::{CltuPacker, CltuPackerConfig, CltuProtocol};
 
     let mismatch = (ErrorKind::InvalidConfig, Some(field::LINK_PROTOCOL));
-    let mut out = [0_u8; 64];
 
     // 1. PacketGenerator: TM -> AOS
     {
@@ -618,9 +599,7 @@ fn reconfigure_rejects_protocol_change_on_packet_access_and_cltu_engines() {
             64,
         )
         .unwrap();
-        let e = pg
-            .step(GeneratorInput::Reconfigure(cfg), T0, &mut out)
-            .unwrap_err();
+        let e = pg.reconfigure(cfg).unwrap_err();
         assert_eq!((e.kind(), e.field()), mismatch);
     }
 
@@ -633,9 +612,7 @@ fn reconfigure_rejects_protocol_change_on_packet_access_and_cltu_engines() {
             40,
         )
         .unwrap();
-        let e = pe
-            .step(ExtractorInput::Reconfigure(cfg), &mut out)
-            .unwrap_err();
+        let e = pe.reconfigure(cfg).unwrap_err();
         assert_eq!((e.kind(), e.field()), mismatch);
     }
 
@@ -658,9 +635,7 @@ fn reconfigure_rejects_protocol_change_on_packet_access_and_cltu_engines() {
             4,
         )
         .unwrap();
-        let e = ag
-            .step(AccessInput::Reconfigure(cfg), &mut out)
-            .unwrap_err();
+        let e = ag.reconfigure(cfg).unwrap_err();
         assert_eq!((e.kind(), e.field()), mismatch);
     }
 
@@ -669,7 +644,7 @@ fn reconfigure_rejects_protocol_change_on_packet_access_and_cltu_engines() {
         let mut cp =
             CltuPacker::<32>::new(CltuPackerConfig::new(CltuProtocol::Tc, 2, 20).unwrap()).unwrap();
         let cfg = CltuPackerConfig::new(CltuProtocol::Uslp, 2, 20).unwrap();
-        let e = cp.step(CltuInput::Reconfigure(cfg), &mut out).unwrap_err();
+        let e = cp.reconfigure(cfg).unwrap_err();
         assert_eq!((e.kind(), e.field()), mismatch);
     }
 }
@@ -678,16 +653,15 @@ fn reconfigure_rejects_protocol_change_on_packet_access_and_cltu_engines() {
 fn reconfigure_rejects_protocol_change_on_map_engines() {
     // req: LNK-003
     use ccsds_link::reassembler::{
-        MapReassembler, MapReassemblerConfig, ReassemblerChannel, ReassemblerInput, ReassemblerMap,
+        MapReassembler, MapReassemblerConfig, ReassemblerChannel, ReassemblerMap,
         TcReassemblerParams,
     };
     use ccsds_link::segmenter::{
-        MapEntry, MapSegmenter, MapSegmenterConfig, SegmenterChannel, SegmenterInput,
-        SegmenterService, TcSegmenterParams, UslpSegmenterParams,
+        MapEntry, MapSegmenter, MapSegmenterConfig, SegmenterChannel, SegmenterService,
+        TcSegmenterParams, UslpSegmenterParams,
     };
 
     let mismatch = (ErrorKind::InvalidConfig, Some(field::LINK_PROTOCOL));
-    let mut out = [0_u8; 64];
 
     // 5. MapSegmenter: TC -> USLP
     {
@@ -721,9 +695,7 @@ fn reconfigure_rejects_protocol_change_on_map_engines() {
             )],
         )
         .unwrap();
-        let e = ms
-            .step(SegmenterInput::Reconfigure(cfg), T0, &mut out)
-            .unwrap_err();
+        let e = ms.reconfigure(cfg).unwrap_err();
         assert_eq!((e.kind(), e.field()), mismatch);
     }
 
@@ -742,9 +714,7 @@ fn reconfigure_rejects_protocol_change_on_map_engines() {
             &[ReassemblerMap::sdu(VcId::<6>::new(1).unwrap(), 1, 16).unwrap()],
         )
         .unwrap();
-        let e = mr
-            .step(ReassemblerInput::Reconfigure(cfg), &mut out)
-            .unwrap_err();
+        let e = mr.reconfigure(cfg).unwrap_err();
         assert_eq!((e.kind(), e.field()), mismatch);
     }
 }
@@ -754,17 +724,16 @@ fn reconfigure_rejects_protocol_change_on_mux_and_receiver() {
     // req: LNK-003
     use ccsds_link::mux::{
         AosChannel as MuxAosChannel, AosVc as MuxAosVc, ChannelMux, ChannelMuxConfig, MuxChannel,
-        MuxInput, MuxVcParams, TmChannel as MuxTmChannel, TmVc as MuxTmVc, VcConfig,
+        MuxVcParams, TmChannel as MuxTmChannel, TmVc as MuxTmVc, VcConfig,
     };
     use ccsds_link::policy::MuxPolicy;
     use ccsds_link::receiver::{
-        DeliveryService, FrameReceiver, FrameReceiverConfig, ReceiverChannel, ReceiverInput,
-        TcChannel, TcVc, TmChannel, TmVc, VcEntry,
+        DeliveryService, FrameReceiver, FrameReceiverConfig, ReceiverChannel, TcChannel, TcVc,
+        TmChannel, TmVc, VcEntry,
     };
 
     let mismatch = (ErrorKind::InvalidConfig, Some(field::LINK_PROTOCOL));
-    let mut out = [0_u8; 64];
-    let tm_phys = ccsds_tm::TmPhysicalChannelConfig::new(24, true).unwrap();
+    let tm_phys = ccsds_tm::PhysicalChannelConfig::new(24, true).unwrap();
 
     // 7. ChannelMux: TM -> AOS
     {
@@ -776,7 +745,7 @@ fn reconfigure_rejects_protocol_change_on_mux_and_receiver() {
             )),
             MuxPolicy::FixedPriority,
             &[VcConfig::new(MuxVcParams::Tm(MuxTmVc::new(
-                ccsds_tm::TmVirtualChannelConfig::new(
+                ccsds_tm::VcConfig::new(
                     VcId::<3>::new(0).unwrap(),
                     ccsds_tm::DataFieldContent::Packets,
                 ),
@@ -784,8 +753,7 @@ fn reconfigure_rejects_protocol_change_on_mux_and_receiver() {
         )
         .unwrap();
         let aos_phys =
-            ccsds_aos::AosPhysicalChannelConfig::new(24, false, 0, true, AosEdition::Issue5)
-                .unwrap();
+            ccsds_aos::PhysicalChannelConfig::new(24, false, 0, true, AosEdition::Issue5).unwrap();
         let next = ChannelMuxConfig::<2>::new(
             MuxChannel::Aos(
                 MuxAosChannel::new(
@@ -797,7 +765,7 @@ fn reconfigure_rejects_protocol_change_on_mux_and_receiver() {
             ),
             MuxPolicy::FixedPriority,
             &[VcConfig::new(MuxVcParams::Aos(MuxAosVc::new(
-                ccsds_aos::AosVirtualChannelConfig::new(
+                ccsds_aos::VcConfig::new(
                     ccsds_core::ids::SpacecraftId::<10>::new(1).unwrap(),
                     VcId::<6>::new(1).unwrap(),
                     ccsds_aos::DataFieldContent::VcaSdu,
@@ -807,7 +775,7 @@ fn reconfigure_rejects_protocol_change_on_mux_and_receiver() {
         )
         .unwrap();
         let mut mux = ChannelMux::<2, 64>::new(init).unwrap();
-        let e = mux.step(MuxInput::Reconfigure(next), &mut out).unwrap_err();
+        let e = mux.reconfigure(next).unwrap_err();
         assert_eq!((e.kind(), e.field()), mismatch);
     }
 
@@ -822,7 +790,7 @@ fn reconfigure_rejects_protocol_change_on_mux_and_receiver() {
             &[VcEntry::tm(
                 VcId::<3>::new(0).unwrap(),
                 TmVc::new(
-                    ccsds_tm::TmVirtualChannelConfig::new(
+                    ccsds_tm::VcConfig::new(
                         VcId::<3>::new(0).unwrap(),
                         ccsds_tm::DataFieldContent::Packets,
                     ),
@@ -838,9 +806,7 @@ fn reconfigure_rejects_protocol_change_on_mux_and_receiver() {
         )
         .unwrap();
         let mut rx = FrameReceiver::<2>::new(init);
-        let e = rx
-            .step(ReceiverInput::Reconfigure(next), &mut out)
-            .unwrap_err();
+        let e = rx.reconfigure(next).unwrap_err();
         assert_eq!((e.kind(), e.field()), mismatch);
     }
 }
@@ -932,7 +898,7 @@ fn mux_and_receiver_reject_mismatched_protocol() {
         ReceiverChannel, ReceiverInput, TmChannel, TmVc, VcEntry,
     };
 
-    let tm_phys = ccsds_tm::TmPhysicalChannelConfig::new(24, false).unwrap();
+    let tm_phys = ccsds_tm::PhysicalChannelConfig::new(24, false).unwrap();
     let scid10 = SpacecraftId::<10>::new(1).unwrap();
 
     let e = ChannelMuxConfig::<2>::new(
@@ -943,7 +909,7 @@ fn mux_and_receiver_reject_mismatched_protocol() {
         )),
         MuxPolicy::FixedPriority,
         &[VcConfig::new(MuxVcParams::Aos(MuxAosVc::new(
-            ccsds_aos::AosVirtualChannelConfig::new(
+            ccsds_aos::VcConfig::new(
                 scid10,
                 VcId::<6>::new(1).unwrap(),
                 ccsds_aos::DataFieldContent::VcaSdu,
@@ -984,7 +950,7 @@ fn mux_and_receiver_reject_mismatched_protocol() {
             &[VcEntry::tm(
                 VcId::<3>::new(0).unwrap(),
                 TmVc::new(
-                    ccsds_tm::TmVirtualChannelConfig::new(
+                    ccsds_tm::VcConfig::new(
                         VcId::<3>::new(0).unwrap(),
                         ccsds_tm::DataFieldContent::Packets,
                     ),

@@ -8,7 +8,10 @@
 
 // req: VER-022, LNK-050, LNK-051, LNK-052, LNK-053, LNK-054, LNK-074, LNK-075, API-057, API-058, GEN-020
 
-use ccsds_aos::{AosEdition, AosFrame, AosPhysicalChannelConfig, AosVirtualChannelConfig};
+use ccsds_aos::{
+    AosEdition, AosFrame, PhysicalChannelConfig as AosPhysicalChannelConfig,
+    VcConfig as AosVirtualChannelConfig,
+};
 use ccsds_core::ids::{MapId, SpacecraftId, VcId};
 use ccsds_core::security::NoSecurity;
 use ccsds_core::{ErrorKind, Result, SecuritySlices};
@@ -22,7 +25,8 @@ use ccsds_tc::{
     TcSpacecraftId, TcVcId,
 };
 use ccsds_tm::{
-    DataFieldContent, FshLen, TmFrame, TmPhysicalChannelConfig, TmVirtualChannelConfig,
+    DataFieldContent, FshLen, PhysicalChannelConfig as TmPhysicalChannelConfig, TmFrame,
+    VcConfig as TmVirtualChannelConfig,
 };
 use ccsds_uslp::{
     MapConfig as UslpMapConfig, PhysicalChannelConfig as UslpPhysicalChannelConfig,

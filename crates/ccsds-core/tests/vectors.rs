@@ -11,7 +11,7 @@ use ccsds_core::crc::{crc16, crc16_bitwise};
 use ccsds_core::error::ErrorKind;
 use ccsds_core::layout::{FrameLayout, LayoutSpec};
 use ccsds_core::ocf::{FsrReport, OCF_LEN, Ocf, ProjectSpecificReport, Type1Report};
-use ccsds_core::oid::{OidGenerator, OidGeneratorGalois};
+use ccsds_core::oid::OidGenerator;
 use ccsds_core::security::SecurityLayout;
 use ccsds_core::{Error, FieldId, bits};
 use ccsds_testkit::{CodecCase, Outcome, hex, run_codec_file};
@@ -71,13 +71,13 @@ fn handle(case: &CodecCase) -> Outcome {
             let mut out = vec![0; len];
             OidGenerator::new().fill(out.as_mut_slice());
             let mut gal = vec![0; len];
-            OidGeneratorGalois::new().fill(gal.as_mut_slice());
+            OidGenerator::galois().fill(gal.as_mut_slice());
             assert_eq!(out, gal);
             ok(&json!({ "output_hex": hex::encode(&out) }))
         }
         "oid_fill_sequence" => {
             let mut g = OidGenerator::new();
-            let mut gal = OidGeneratorGalois::new();
+            let mut gal = OidGenerator::galois();
             let outputs: Vec<String> = param(case, "fills")
                 .as_array()
                 .unwrap()
