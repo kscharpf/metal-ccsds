@@ -11,11 +11,11 @@
 use metal_ccsds::core::Result;
 use metal_ccsds::core::ids::VcId;
 use metal_ccsds::link::access::{
-    ACCESS_GENERATOR_MAX_ACTIONS, AccessActions, AccessChannel, AccessGenerator,
-    AccessGeneratorBuffers, AccessGeneratorConfig, AccessGeneratorHead, AccessInput, AccessOutput,
+    AccessChannel, AccessField, AccessGenerator, AccessGeneratorBuffers, AccessGeneratorConfig,
+    AccessGeneratorHead,
 };
 
-use super::common::{fill_actions, range};
+use super::common::range;
 use crate::abi::{self, Out};
 use crate::capacities::CCSDS_LINK_PACKET_QUEUE_OCTETS;
 use crate::handle::{self, Storage};
@@ -33,7 +33,6 @@ const Q: usize = CCSDS_LINK_PACKET_QUEUE_OCTETS;
 
 /// The most actions one `ccsds_access_generator_step` returns (LNK-074).
 pub const CCSDS_ACCESS_GENERATOR_MAX_ACTIONS: usize = 1;
-const _: () = assert!(CCSDS_ACCESS_GENERATOR_MAX_ACTIONS == ACCESS_GENERATOR_MAX_ACTIONS);
 
 /// 64-bit words of one `ccsds_access_generator_t` (CABI-031).
 pub const CCSDS_ACCESS_GENERATOR_WORDS: usize = 1039;
@@ -209,14 +208,21 @@ fn ag_run(
     data: &[u8],
     area: &mut crate::abi::UninitBuf<'_>,
 ) -> Result<ccsds_access_generator_actions_t> {
-    let input = match parse::<ccsds_access_generator_input>(input.kind)? {
+    let mut result = ccsds_access_generator_actions_t::default();
+    match parse::<ccsds_access_generator_input>(input.kind)? {
         ccsds_access_generator_input::CCSDS_ACCESS_GENERATOR_INPUT_SUBMIT_SDU => {
-            AccessInput::SubmitSdu(data)
+            engine.submit_sdu(data)?;
         }
-        ccsds_access_generator_input::CCSDS_ACCESS_GENERATOR_INPUT_RELEASE => AccessInput::Release,
+        ccsds_access_generator_input::CCSDS_ACCESS_GENERATOR_INPUT_RELEASE => {
+            if let Some(f) = engine.release(area)?
+                && let Some(slot) = result.items.first_mut()
+            {
+                result.count = 1;
+                *slot = ag_action(&f);
+            }
+        }
         ccsds_access_generator_input::CCSDS_ACCESS_GENERATOR_INPUT_RECONFIGURE => {
             let octets = engine.reconfigure(ag_config(&input.config)?)?;
-            let mut result = ccsds_access_generator_actions_t::default();
             if octets > 0
                 && let Some(slot) = result.items.first_mut()
             {
@@ -227,11 +233,9 @@ fn ag_run(
                     ..ccsds_access_generator_action_t::default()
                 };
             }
-            return Ok(result);
         }
-    };
-    let list = engine.step(input, area)?;
-    Ok(ag_actions(&list))
+    }
+    Ok(result)
 }
 
 fn ag_status(engine: &AccessGeneratorState) -> ccsds_access_generator_status_t {
@@ -246,29 +250,18 @@ fn ag_status(engine: &AccessGeneratorState) -> ccsds_access_generator_status_t {
     }
 }
 
-/// The C form of the actions of one step (LNK-020).
-fn ag_actions(list: &AccessActions) -> ccsds_access_generator_actions_t {
-    let mut result = ccsds_access_generator_actions_t::default();
-    result.count = fill_actions(list, &mut result.items, ag_action);
-    result
-}
-
-fn ag_action(output: &AccessOutput) -> ccsds_access_generator_action_t {
-    match output {
-        AccessOutput::DataField(f) => {
-            let route = RouteFields::from(f.route);
-            ccsds_access_generator_action_t {
-                kind: CCSDS_ACCESS_GENERATOR_ACTION_DATA_FIELD,
-                vc_id: f.vc,
-                field: range(f.field),
-                pointer_present: u8::from(f.pointer.is_some()),
-                pointer: f.pointer.unwrap_or(0),
-                route_present: route.present,
-                map_id: route.map_id,
-                qos: route.qos,
-                octets: 0,
-            }
-        }
+fn ag_action(f: &AccessField) -> ccsds_access_generator_action_t {
+    let route = RouteFields::from(f.route);
+    ccsds_access_generator_action_t {
+        kind: CCSDS_ACCESS_GENERATOR_ACTION_DATA_FIELD,
+        vc_id: f.vc,
+        field: range(f.field),
+        pointer_present: u8::from(f.pointer.is_some()),
+        pointer: f.pointer.unwrap_or(0),
+        route_present: route.present,
+        map_id: route.map_id,
+        qos: route.qos,
+        octets: 0,
     }
 }
 

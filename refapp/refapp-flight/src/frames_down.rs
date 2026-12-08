@@ -25,13 +25,10 @@
 
 use core::marker::PhantomData;
 
-use metal_ccsds::core::engine::Actions;
 use metal_ccsds::core::{Error, ErrorKind, Result};
 use metal_ccsds::link::common::{IdlePacketKind, IdlePolicy, ValidPvns};
-use metal_ccsds::link::generator::{
-    GeneratorInput, GeneratorOutput, PacketGenerator, PacketGeneratorConfig,
-};
-use metal_ccsds::link::mux::{ChannelMux, MuxInput, MuxOfferMeta, MuxOutput, Offer};
+use metal_ccsds::link::generator::{PacketGenerator, PacketGeneratorConfig};
+use metal_ccsds::link::mux::{ChannelMux, MuxOfferMeta, MuxOutput, Offer};
 use metal_ccsds::link::protocol::PacketChannel;
 use refapp_scenario::generated::{self, link};
 use refapp_scenario::{Duration, Instant, Output};
@@ -96,16 +93,6 @@ pub(crate) const fn vc_of(stream: Stream) -> u8 {
     match stream {
         Stream::Housekeeping | Stream::Events => generated::tm::VCID_REALTIME,
         Stream::Payload | Stream::Dump => generated::tm::VCID_PAYLOAD,
-    }
-}
-
-/// Succeeds if an input that the engine answers with no action did so; an action here means the
-/// engine and the node disagree (`InternalError`, API-083).
-fn none<A: Copy, const N: usize>(actions: Actions<A, N>) -> Result<()> {
-    if actions.is_empty() {
-        Ok(())
-    } else {
-        Err(Error::new(ErrorKind::InternalError))
     }
 }
 
@@ -212,23 +199,16 @@ impl Lane {
         if mux.is_slot_occupied(self.vc) {
             return Ok(());
         }
-        let actions = self.generator.step(GeneratorInput::Release, now, field)?;
-        match actions.get(0) {
-            Some(GeneratorOutput::DataField(data)) => {
-                let octets = data
-                    .field
-                    .slice(field)
-                    .ok_or(Error::new(ErrorKind::InternalError))?;
-                none(mux.step(
-                    MuxInput::Offer(Offer {
-                        vc: self.vc,
-                        field: octets,
-                        meta: P::offer_meta(data.pointer)?,
-                    }),
-                    &mut [],
-                )?)?;
-            }
-            None => {}
+        if let Some(data) = self.generator.release(now, field)? {
+            let octets = data
+                .field
+                .slice(field)
+                .ok_or(Error::new(ErrorKind::InternalError))?;
+            mux.offer(Offer {
+                vc: self.vc,
+                field: octets,
+                meta: P::offer_meta(data.pointer)?,
+            })?;
         }
         Ok(())
     }
@@ -281,10 +261,7 @@ impl<P: DownProtocol> FrameDownlink<P> {
             .iter_mut()
             .find(|lane| lane.vc == vc)
             .ok_or(Error::new(ErrorKind::UnknownChannel))?;
-        none(
-            lane.generator
-                .step(GeneratorInput::SubmitPacket(packet), now, &mut [])?,
-        )
+        lane.generator.submit_packet(packet, now)
     }
 
     /// The OCF of the next frames: the CLCW of FARM-1 (§4.4.1, APP-134, APP-173).
@@ -326,10 +303,7 @@ impl<P: DownProtocol> FrameDownlink<P> {
         let mut field = [0_u8; FIELD_CAPACITY];
         for lane in &mut self.lanes {
             if lane.generator.next_deadline().is_some_and(|due| due <= now) {
-                none(
-                    lane.generator
-                        .step(GeneratorInput::Timeout, now, &mut field)?,
-                )?;
+                lane.generator.timeout(now);
             }
             lane.offer::<P>(&mut self.mux, now, &mut field)?;
         }
@@ -338,7 +312,7 @@ impl<P: DownProtocol> FrameDownlink<P> {
         }
         let mut frame = [0_u8; FRAME];
         P::set_ocf(&mut self.mux, self.ocf)?;
-        let actions = self.mux.step(MuxInput::Opportunity, &mut frame)?;
+        let actions = self.mux.opportunity(&mut frame)?;
         let Some(MuxOutput::Transmit(sent)) = actions.get(0) else {
             return Err(Error::new(ErrorKind::InternalError));
         };

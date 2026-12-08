@@ -14,7 +14,7 @@ use metal_ccsds::core::ocf::Ocf;
 use metal_ccsds::core::security::SecurityLayout;
 use metal_ccsds::link::common::{Qos, ValidPvns};
 use metal_ccsds::link::extractor::{
-    ExtractorInput, ExtractorOutput, FieldIn, PacketExtractor, PacketExtractorConfig, PacketRun,
+    ExtractorOutput, FieldIn, PacketExtractor, PacketExtractorConfig, PacketRun,
 };
 use metal_ccsds::link::protocol::{AosParams, PacketProtocolConfig, UslpParams};
 use metal_ccsds::spp::{PacketType, SequenceFlags, SpacePacket};
@@ -890,7 +890,7 @@ fn extract(
     what: &str,
 ) -> Result<usize, String> {
     let actions = extractor
-        .step(ExtractorInput::DataField(field), area)
+        .extract(field, area)
         .map_err(|e| format!("extractor of VC {vcid}: {e:?}"))?;
     let mut packets = 0;
     for action in actions.iter() {

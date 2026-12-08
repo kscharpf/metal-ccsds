@@ -27,7 +27,7 @@ use metal_ccsds::link::reassembler::TcReassemblerParams;
 use metal_ccsds::link::reassembler::{
     FduIn, MAP_REASSEMBLER_MAX_ACTIONS, MapReassembler, MapReassemblerBuffers,
     MapReassemblerConfig, MapReassemblerHead, ReassemblerActions, ReassemblerChannel,
-    ReassemblerInput, ReassemblerMap, ReassemblerOutput, ReassemblyEvent,
+    ReassemblerMap, ReassemblerOutput, ReassemblyEvent,
 };
 
 use super::common::{ccsds_map_service, fill_actions, listed, range, wrong_service};
@@ -302,7 +302,7 @@ fn ra_run(
     data: &[u8],
     area: &mut crate::abi::UninitBuf<'_>,
 ) -> Result<ccsds_map_reassembler_actions_t> {
-    let input = match parse::<ccsds_map_reassembler_input>(input.kind)? {
+    match parse::<ccsds_map_reassembler_input>(input.kind)? {
         ccsds_map_reassembler_input::CCSDS_MAP_REASSEMBLER_INPUT_FDU => {
             // The gap flag is a member of USLP only: TC does not read it (CABI-040; OI-92).
             let gap = if engine.config().channel().link_protocol() == LinkProtocol::Uslp {
@@ -310,12 +310,16 @@ fn ra_run(
             } else {
                 false
             };
-            ReassemblerInput::Fdu(FduIn {
-                vc: VcId::<6>::try_from(input.vc_id)?,
-                map: input.map_id,
-                gap,
-                data,
-            })
+            let list = engine.push(
+                FduIn {
+                    vc: VcId::<6>::try_from(input.vc_id)?,
+                    map: input.map_id,
+                    gap,
+                    data,
+                },
+                area,
+            )?;
+            Ok(ra_actions(&list))
         }
         ccsds_map_reassembler_input::CCSDS_MAP_REASSEMBLER_INPUT_RECONFIGURE => {
             let octets = engine.reconfigure(ra_config(&input.config)?)?;
@@ -330,11 +334,9 @@ fn ra_run(
                     ..ccsds_map_reassembler_action_t::default()
                 };
             }
-            return Ok(result);
+            Ok(result)
         }
-    };
-    let list = engine.step(input, area)?;
-    Ok(ra_actions(&list))
+    }
 }
 
 const fn event_code(event: ReassemblyEvent) -> u32 {

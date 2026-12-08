@@ -18,8 +18,8 @@
 use ccsds_core::ErrorKind;
 use ccsds_core::field;
 use ccsds_link::cltu::{
-    CLTU_PACKER_MAX_ACTIONS, CltuInput, CltuOutput, CltuPacker, CltuPackerConfig, CltuProtocol,
-    DataUnit, FrameIn, Repetitions,
+    CLTU_PACKER_MAX_ACTIONS, CltuPacker, CltuPackerConfig, CltuProtocol, DataUnit, FrameIn,
+    Repetitions,
 };
 use ccsds_link::common::Qos;
 
@@ -57,29 +57,25 @@ fn add<const U: usize>(
     f: &(Vec<u8>, Qos, u16, bool),
 ) -> Result<Vec<(DataUnit, Vec<u8>)>, ccsds_core::Error> {
     let mut out = [0xEE_u8; 128];
-    let input = CltuInput::AddFrame(FrameIn {
+    let frame_in = FrameIn {
         frame: &f.0,
         qos: f.1,
         repetitions: rep(f.2),
         truncated: f.3,
-    });
-    let actions = p.step(input, &mut out)?;
+    };
+    let actions = p.add_frame(frame_in, &mut out)?;
     Ok(actions
         .iter()
-        .map(|o| match o {
-            CltuOutput::DataUnit(u) => (*u, u.unit.slice(&out).unwrap().to_vec()),
-        })
+        .map(|u| (*u, u.unit.slice(&out).unwrap().to_vec()))
         .collect())
 }
 
 fn flush<const U: usize>(p: &mut CltuPacker<U>) -> Vec<(DataUnit, Vec<u8>)> {
     let mut out = [0xEE_u8; 128];
-    p.step(CltuInput::Flush, &mut out)
+    p.flush(&mut out)
         .unwrap()
-        .iter()
-        .map(|o| match o {
-            CltuOutput::DataUnit(u) => (*u, u.unit.slice(&out).unwrap().to_vec()),
-        })
+        .into_iter()
+        .map(|u| (u, u.unit.slice(&out).unwrap().to_vec()))
         .collect()
 }
 
@@ -150,38 +146,29 @@ fn the_worst_case_is_two_units() {
         repetitions: Repetitions::ONE,
         truncated: false,
     };
-    assert!(
-        p.step(CltuInput::AddFrame(one), &mut out)
-            .unwrap()
-            .is_empty()
-    );
+    assert!(p.add_frame(one, &mut out).unwrap().is_empty());
     let two = FrameIn {
         frame: &[2; 10],
         ..one
     };
-    let actions = p.step(CltuInput::AddFrame(two), &mut out).unwrap();
+    let actions = p.add_frame(two, &mut out).unwrap();
     assert_eq!(CLTU_PACKER_MAX_ACTIONS, 2);
     assert_eq!(actions.len(), CLTU_PACKER_MAX_ACTIONS);
-    let units: Vec<DataUnit> = actions
-        .iter()
-        .map(|o| match o {
-            CltuOutput::DataUnit(u) => *u,
-        })
-        .collect();
+    let units: Vec<DataUnit> = actions.iter().copied().collect();
     assert_eq!((units[0].unit.start(), units[0].unit.len()), (0, 6));
     assert_eq!((units[1].unit.start(), units[1].unit.len()), (6, 10));
     assert_eq!(units[0].unit.slice(&out), Some(&[1_u8; 6][..]));
     assert_eq!(units[1].unit.slice(&out), Some(&[2_u8; 10][..]));
     // The area is checked before anything changes: 19 octets are not 2·U.
     let mut short = [0_u8; 19];
-    let r = p.step(CltuInput::AddFrame(one), &mut short);
+    let r = p.add_frame(one, &mut short);
     assert_eq!(r.err().map(|e| e.kind()), Some(ErrorKind::BufferTooSmall));
     assert_eq!(p.status().frames_in.get(), 2);
     // Flush needs U.
-    p.step(CltuInput::AddFrame(one), &mut out).unwrap();
-    let r = p.step(CltuInput::Flush, &mut short[..9]);
+    p.add_frame(one, &mut out).unwrap();
+    let r = p.flush(&mut short[..9]);
     assert_eq!(r.err().map(|e| e.kind()), Some(ErrorKind::BufferTooSmall));
-    assert_eq!(p.step(CltuInput::Flush, &mut short[..10]).unwrap().len(), 1);
+    assert!(p.flush(&mut short[..10]).unwrap().is_some());
 }
 
 #[test]
@@ -333,16 +320,11 @@ fn the_actions_of_one_input_are_consumed_after_the_next_input() {
         repetitions: rep(1),
         truncated: false,
     };
-    p.step(CltuInput::AddFrame(f(&[1; 10])), &mut first_area)
-        .unwrap();
-    let held = p
-        .step(CltuInput::AddFrame(f(&[2; 10])), &mut first_area)
-        .unwrap();
-    let after = p
-        .step(CltuInput::AddFrame(f(&[3; 10])), &mut second_area)
-        .unwrap();
+    p.add_frame(f(&[1; 10]), &mut first_area).unwrap();
+    let held = p.add_frame(f(&[2; 10]), &mut first_area).unwrap();
+    let after = p.add_frame(f(&[3; 10]), &mut second_area).unwrap();
     assert!(after.is_empty());
-    let Some(CltuOutput::DataUnit(unit)) = held.get(0).copied() else {
+    let Some(unit) = held.get(0).copied() else {
         panic!("the second frame fills the unit")
     };
     let want: Vec<u8> = [vec![1; 10], vec![2; 10]].concat();

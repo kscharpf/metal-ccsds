@@ -13,7 +13,6 @@
     clippy::unwrap_used,
     clippy::panic,
     clippy::arithmetic_side_effects,
-    unused_must_use,
     reason = "tests fail loudly by design, and many steps are run for their effect on the state"
 )]
 
@@ -28,7 +27,7 @@ use ccsds_core::time::{Duration, Instant};
 use ccsds_link::common::Qos;
 use ccsds_link::segmenter::{
     Framing, MapEntry, MapSegmenter, MapSegmenterConfig, SegmentedFdu, SegmenterChannel,
-    SegmenterInput, SegmenterOutput, SegmenterService, TcSegmenterParams, UslpSegmenterParams,
+    SegmenterService, TcSegmenterParams, UslpSegmenterParams,
 };
 use ccsds_tc::{TcSpacecraftId, TcVcId};
 use ccsds_uslp::{
@@ -124,10 +123,7 @@ fn next<const M: usize, const L: usize>(
     qos: Qos,
 ) -> (SegmentedFdu, Vec<u8>) {
     let mut out = [0_u8; F];
-    let a = s
-        .step(SegmenterInput::NextFdu { handle, qos }, NOW, &mut out)
-        .unwrap();
-    let Some(SegmenterOutput::Fdu(f)) = a.get(0).copied() else {
+    let Some(f) = s.next_fdu(handle, qos, NOW, &mut out).unwrap() else {
         panic!("no FDU for request {handle}");
     };
     (f, f.fdu.slice(&out).unwrap().to_vec())
@@ -164,15 +160,12 @@ fn tc_fdus_are_the_requests_of_fop1() {
     .unwrap();
     let mut seg = MapSegmenter::<1, 128>::new(config).unwrap();
     let map = 0;
-    let mut out = [0_u8; F];
     // Two packets share an FDU where blocking is permitted; a VCA_SDU is an FDU of its own.
     let (a, b, vca) = (spp(10, 1), spp(12, 2), vec![9_u8; 20]);
     for packet in [&a, &b] {
-        seg.step(SegmenterInput::SubmitPacket { map, packet }, NOW, &mut out)
-            .unwrap();
+        seg.submit_packet(map, packet).unwrap();
     }
-    seg.step(SegmenterInput::SubmitSdu { map, sdu: &vca }, NOW, &mut out)
-        .unwrap();
+    seg.submit_sdu(map, &vca).unwrap();
     let mut link = Link::active(target);
     let (f, fdu) = next(&mut seg, 11, Qos::SequenceControlled);
     assert_eq!((f.handle, f.framing, fdu.len()), (11, Framing::Whole, 22));
@@ -186,20 +179,11 @@ fn tc_fdus_are_the_requests_of_fop1() {
     assert_eq!(kind, FrameKind::Bd);
     assert_eq!(&frame[5..frame.len() - 2], &vca[..]);
     // The longest FDU fills the longest frame; the segmenter never makes a longer one.
-    seg.step(
-        SegmenterInput::SubmitSdu { map, sdu: &[7; 33] },
-        NOW,
-        &mut out,
-    )
-    .unwrap();
+    seg.submit_sdu(map, &[7; 33]).unwrap();
     let (f, fdu) = next(&mut seg, 13, Qos::SequenceControlled);
     let (_, frame) = link.request(&f, &fdu);
     assert_eq!(frame.len(), 40);
-    let r = seg.step(
-        SegmenterInput::SubmitSdu { map, sdu: &[7; 34] },
-        NOW,
-        &mut out,
-    );
+    let r = seg.submit_sdu(map, &[7; 34]);
     assert!(r.is_err());
 }
 
@@ -242,15 +226,13 @@ fn uslp_tfdfs_of_whole_sdus_are_the_requests_of_fop1() {
     .unwrap();
     let mut seg = MapSegmenter::<2, 128>::new(config).unwrap();
     let map = 2;
-    let mut out = [0_u8; F];
     let mut link = Link::active(target);
     for (handle, qos, kind) in [
         (21, Qos::SequenceControlled, FrameKind::Ad),
         (22, Qos::Expedited, FrameKind::Bd),
     ] {
         let sdu = vec![u8::try_from(handle).unwrap(); 17];
-        seg.step(SegmenterInput::SubmitSdu { map, sdu: &sdu }, NOW, &mut out)
-            .unwrap();
+        seg.submit_sdu(map, &sdu).unwrap();
         let (f, tfdf) = next(&mut seg, handle, qos);
         assert_eq!((f.framing, f.map), (Framing::Whole, Some(2)));
         // Rule 111 and the UPID of the MAP: the header FOP-1 writes for its target.
@@ -292,29 +274,12 @@ fn tc_segment_header_fdus_from_multiple_maps_and_segmentation_are_the_requests_o
     )
     .unwrap();
     let mut seg = MapSegmenter::<2, 256>::new(seg_cfg).unwrap();
-    let mut out = [0_u8; F];
 
     // Submit a small packet on MAP 0 and a 40-octet SDU on MAP 1 (splits into 16 + 16 + 8 user octets).
     let pkt = spp(10, 0xA1);
     let big_sdu = vec![0xB2_u8; 40];
-    seg.step(
-        SegmenterInput::SubmitPacket {
-            map: 0,
-            packet: &pkt,
-        },
-        NOW,
-        &mut out,
-    )
-    .unwrap();
-    seg.step(
-        SegmenterInput::SubmitSdu {
-            map: 1,
-            sdu: &big_sdu,
-        },
-        NOW,
-        &mut out,
-    )
-    .unwrap();
+    seg.submit_packet(0, &pkt).unwrap();
+    seg.submit_sdu(1, &big_sdu).unwrap();
 
     let table = ccsds_tc::VcTable::<1, 2>::new(
         physical,
@@ -387,28 +352,11 @@ fn uslp_multi_map_and_segmented_tfdfs_are_the_requests_of_fop1() {
     )
     .unwrap();
     let mut seg = MapSegmenter::<2, 256>::new(seg_cfg).unwrap();
-    let mut out = [0_u8; F];
 
     let pkt = spp(10, 0xC3);
     let big_sdu = vec![0xD4_u8; 40];
-    seg.step(
-        SegmenterInput::SubmitPacket {
-            map: 0,
-            packet: &pkt,
-        },
-        NOW,
-        &mut out,
-    )
-    .unwrap();
-    seg.step(
-        SegmenterInput::SubmitSdu {
-            map: 1,
-            sdu: &big_sdu,
-        },
-        NOW,
-        &mut out,
-    )
-    .unwrap();
+    seg.submit_packet(0, &pkt).unwrap();
+    seg.submit_sdu(1, &big_sdu).unwrap();
 
     let table = ccsds_uslp::VcTable::<1, 2>::new(physical, &[vc], &[mc0, mc1]).unwrap();
     let mut link = Link::active(target);

@@ -49,8 +49,8 @@ use metal_ccsds::link::mux::UslpOffer;
 use metal_ccsds::link::mux::UslpVc;
 use metal_ccsds::link::mux::{
     CHANNEL_MUX_MAX_ACTIONS, ChannelMux, ChannelMuxBuffers, ChannelMuxConfig, ChannelMuxHead,
-    ChannelScope, Cop, FrameClass, Fsh, MAX_FSH_DATA, MuxActions, MuxChannel, MuxInput,
-    MuxOfferMeta, MuxOutput, MuxVcParams, Offer, VcConfig,
+    ChannelScope, Cop, FrameClass, Fsh, MAX_FSH_DATA, MuxChannel, MuxOfferMeta, MuxOutput,
+    MuxVcParams, Offer, VcConfig,
 };
 use metal_ccsds::link::policy::{MuxPolicy, Weight};
 use metal_ccsds::link::protocol::{LinkProtocol, Route};
@@ -941,37 +941,29 @@ fn mx_run(
     data: &[u8],
     area: &mut crate::abi::UninitBuf<'_>,
 ) -> Result<ccsds_channel_mux_actions_t> {
-    let list: MuxActions = match parse::<ccsds_channel_mux_input>(input.kind)? {
+    let mut result = ccsds_channel_mux_actions_t::default();
+    match parse::<ccsds_channel_mux_input>(input.kind)? {
         ccsds_channel_mux_input::CCSDS_CHANNEL_MUX_INPUT_OFFER => {
             let offered = offer(engine, input, data)?;
-            engine.step(MuxInput::Offer(offered), area)?
+            engine.offer(offered)?;
         }
-        ccsds_channel_mux_input::CCSDS_CHANNEL_MUX_INPUT_SET_OCF => engine.step(
-            MuxInput::SetOcf {
-                scope: scope(input)?,
-                ocf: ocf_octets(input.ocf),
-            },
-            area,
-        )?,
-        ccsds_channel_mux_input::CCSDS_CHANNEL_MUX_INPUT_SET_FSH => engine.step(
-            MuxInput::SetFsh {
-                scope: scope(input)?,
-                data,
-            },
-            area,
-        )?,
+        ccsds_channel_mux_input::CCSDS_CHANNEL_MUX_INPUT_SET_OCF => {
+            engine.set_ocf(scope(input)?, ocf_octets(input.ocf))?;
+        }
+        ccsds_channel_mux_input::CCSDS_CHANNEL_MUX_INPUT_SET_FSH => {
+            engine.set_fsh(scope(input)?, data)?;
+        }
         ccsds_channel_mux_input::CCSDS_CHANNEL_MUX_INPUT_SET_INSERT => {
-            engine.step(MuxInput::SetInsert(data), area)?
+            engine.set_insert(data)?;
         }
         ccsds_channel_mux_input::CCSDS_CHANNEL_MUX_INPUT_OPPORTUNITY => {
-            engine.step(MuxInput::Opportunity, area)?
+            let list = engine.opportunity(area)?;
+            result.count = fill_actions(&list, &mut result.items, mx_action);
         }
         ccsds_channel_mux_input::CCSDS_CHANNEL_MUX_INPUT_RECONFIGURE => {
             return Err(Error::new(ErrorKind::InternalError));
         }
-    };
-    let mut result = ccsds_channel_mux_actions_t::default();
-    result.count = fill_actions(&list, &mut result.items, mx_action);
+    }
     Ok(result)
 }
 

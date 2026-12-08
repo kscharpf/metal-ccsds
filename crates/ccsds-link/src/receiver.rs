@@ -253,10 +253,6 @@ pub enum ReceiverOutput {
         /// The MAP of the frame (USLP).
         map: Option<MapId<4>>,
     },
-    /// The coding sublayer lost frames: the Frame Loss signal the caller supplied applies to the
-    /// physical channel and to every VC of the receiver ([`FrameReceiver::vcs`]; LNK-053,
-    /// OI-68).
-    LossFlag,
     /// The data field of a frame for a VC, for its extractor, reassembler, or user (LNK-050,
     /// LNK-060, LNK-077). The octets are in the output area.
     DataField {
@@ -317,19 +313,6 @@ pub enum ReceiverOutput {
         /// Where the frame is.
         frame: OutRange,
     },
-}
-
-/// An input of the `FrameReceiver` (docs/04-engines.md §4).
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum ReceiverInput<'a> {
-    /// A frame the codec has checked and whose SDLS processing is done (LNK-050, RS-023).
-    Frame(PlainFrame<'a>),
-    /// The octets of a frame the caller rejected, for the Insert Zone only (LNK-079).
-    RawFrame(&'a [u8]),
-    /// A frame the caller discarded before the engine (LNK-080).
-    CallerDiscard(CallerDiscardReason),
-    /// The coding sublayer reports that frames were lost (LNK-053, OI-68).
-    FrameLoss,
 }
 
 /// The read-only status of a `FrameReceiver`, for housekeeping telemetry (API-056, LNK-002).
@@ -1180,42 +1163,80 @@ impl<const V: usize> FrameReceiver<V> {
         &self.kernel.status
     }
 
-    /// The configured VCs, in the order of the configuration: the VCs a `LossFlag` applies to
-    /// (LNK-053).
+    /// The configured VCs, in the order of the configuration: the VCs a [`Self::frame_loss`]
+    /// signal applies to (LNK-053).
     pub fn vcs(&self) -> impl Iterator<Item = u8> {
         self.config.vcs().map(VcEntry::vc)
     }
 
-    /// Runs one input (API-057). The receiver has no timer (API-053).
+    /// Processes one validated, SDLS-processed (`Plain`) frame into `out` (LNK-050…LNK-054,
+    /// LNK-077, LNK-081, API-057, RS-023). The receiver has no timer (API-053).
     ///
-    /// An input that fails leaves the receiver as it was, except for the `refused` counter, and
-    /// writes no action (API-058).
+    /// On error, the receiver is left unchanged except for the `refused` counter, and no action
+    /// is returned (API-058).
     ///
     /// # Errors
-    /// - `Frame`: `InvalidField` (`link_protocol`) if the frame's protocol differs from the
-    ///   channel's; `LengthMismatch` (`frame_len`) for a frame of another length than the
-    ///   channel's (above the maximum, or below the shortest frame, or not the length its
-    ///   header gives, where frames vary in length); `BufferTooSmall` if `out` is shorter than
-    ///   the frame length (LNK-075); `Malformed` (`frame_data_field`, `bitstream_data_pointer`)
-    ///   for a frame whose fields leave no data field or point beyond it; `InvalidField`
-    ///   (`bitstream_data_pointer`) for a pointer at the last bit of the zone; `ReservedValue`
-    ///   (`protocol_control_command_flag`) for a USLP frame with Bypass 0 and Protocol Control
-    ///   Command 1 (732.1 Table 4-1); `InvalidField` (`ocf_flag`, `fsh_flag`) or
-    ///   `LengthMismatch` (`fsh_len`) for a TM frame whose OCF or Secondary Header differs from
-    ///   the configuration of its VC (132.0 §4.1.2.4.3, §4.1.2.7.2.3).
-    /// - `RawFrame`: `InvalidConfig` (`raw_frames`) while the option is off; `LengthMismatch`
-    ///   (`frame_len`) for another length than the channel's; `InvalidField` (`vcf_count_len`)
-    ///   for a USLP frame whose VCF Count Length is not 0; `BufferTooSmall`.
-    pub fn step(
+    /// - `InvalidField` (`link_protocol`) if the frame's protocol differs from the channel's;
+    /// - `LengthMismatch` (`frame_len`) for a frame of another length than the channel's (above
+    ///   the maximum, or below the shortest frame, or not the length its header gives, where
+    ///   frames vary in length);
+    /// - `BufferTooSmall` if `out` is shorter than the frame length (LNK-075);
+    /// - `Malformed` (`frame_data_field`, `bitstream_data_pointer`) for a frame whose fields
+    ///   leave no data field or point beyond it;
+    /// - `InvalidField` (`bitstream_data_pointer`) for a pointer at the last bit of the zone;
+    /// - `ReservedValue` (`protocol_control_command_flag`) for a USLP frame with Bypass 0 and
+    ///   Protocol Control Command 1 (732.1 Table 4-1);
+    /// - `InvalidField` (`ocf_flag`, `fsh_flag`) or `LengthMismatch` (`fsh_len`) for a TM frame
+    ///   whose OCF or Secondary Header differs from the configuration of its VC (132.0
+    ///   §4.1.2.4.3, §4.1.2.7.2.3).
+    #[expect(
+        clippy::needless_pass_by_value,
+        reason = "takes the decoded PlainFrame proof token by value (RS-023)"
+    )]
+    pub fn receive(
         &mut self,
-        input: ReceiverInput<'_>,
+        frame: PlainFrame<'_>,
         out: &mut (impl ccsds_core::OutputBuffer + ?Sized),
     ) -> Result<ReceiverActions> {
-        let result = self.run(input, out.as_target());
+        let result = self.frame(&frame, out.as_target());
         if result.is_err() {
             self.kernel.status.refused.incr();
         }
         result
+    }
+
+    /// Extracts the Insert Zone `IN_SDU` from the raw octets of a frame the caller rejected,
+    /// returning its range in `out` (LNK-079).
+    ///
+    /// On error, the receiver is left unchanged except for the `refused` counter (API-058).
+    ///
+    /// # Errors
+    /// - `InvalidConfig` (`raw_frames`) while the option is off;
+    /// - `LengthMismatch` (`frame_len`) for another length than the channel's;
+    /// - `InvalidField` (`vcf_count_len`) for a USLP frame whose VCF Count Length is not 0;
+    /// - `BufferTooSmall` if `out` is shorter than the frame length (LNK-075).
+    pub fn raw_frame(
+        &mut self,
+        octets: &[u8],
+        out: &mut (impl ccsds_core::OutputBuffer + ?Sized),
+    ) -> Result<OutRange> {
+        let result = self.raw_frame_inner(octets, out.as_target());
+        if result.is_err() {
+            self.kernel.status.refused.incr();
+        }
+        result
+    }
+
+    /// Records a frame the caller discarded before the engine (LNK-080).
+    pub fn caller_discard(&mut self, reason: CallerDiscardReason) {
+        self.kernel.record_discard(DiscardReason::from(reason));
+    }
+
+    /// Records a Frame Loss signal from the coding sublayer (LNK-053, OI-68).
+    ///
+    /// The loss applies to the physical channel and to every configured VC ([`Self::vcs`]).
+    pub const fn frame_loss(&mut self) {
+        self.kernel.status.frame_loss.incr();
     }
 
     /// Replaces the configuration, restarting expected frame counts (LNK-003, GEN-061).
@@ -1234,30 +1255,6 @@ impl<const V: usize> FrameReceiver<V> {
         self.config = config;
         self.kernel.mc = None;
         Ok(())
-    }
-
-    fn run<B: ccsds_core::OutputBuffer + ?Sized>(
-        &mut self,
-        input: ReceiverInput<'_>,
-        out: &mut B,
-    ) -> Result<ReceiverActions> {
-        match input {
-            ReceiverInput::Frame(frame) => self.frame(&frame, out),
-            ReceiverInput::RawFrame(octets) => self.raw_frame(octets, out),
-            ReceiverInput::CallerDiscard(reason) => {
-                let reason = DiscardReason::from(reason);
-                self.kernel.record_discard(reason);
-                Ok(ReceiverActions::one(ReceiverOutput::FrameDiscarded {
-                    reason,
-                    vc: None,
-                    map: None,
-                }))
-            }
-            ReceiverInput::FrameLoss => {
-                self.kernel.status.frame_loss.incr();
-                Ok(ReceiverActions::one(ReceiverOutput::LossFlag))
-            }
-        }
     }
 
     /// The frame length is checked before the frame is read (API-058).
@@ -1305,11 +1302,11 @@ impl<const V: usize> FrameReceiver<V> {
     }
 
     /// LNK-079: the Insert Zone of a frame the caller rejected, at its fixed offset.
-    fn raw_frame<B: ccsds_core::OutputBuffer + ?Sized>(
+    fn raw_frame_inner<B: ccsds_core::OutputBuffer + ?Sized>(
         &mut self,
         octets: &[u8],
         out: &mut B,
-    ) -> Result<ReceiverActions> {
+    ) -> Result<OutRange> {
         if !self.config.raw_frames {
             return Err(Error::new(ErrorKind::InvalidConfig).with_field(field::RAW_FRAMES));
         }
@@ -1318,10 +1315,7 @@ impl<const V: usize> FrameReceiver<V> {
         let start = self.config.channel.raw_insert_zone_offset(octets)?;
         let range = write_raw_insert(octets, start, len, self.config.area_len(), out)?;
         self.kernel.status.raw_frames_in.incr();
-        Ok(ReceiverActions::one(ReceiverOutput::InsertSdu {
-            sdu: range,
-            replay: None,
-        }))
+        Ok(range)
     }
 }
 

@@ -171,15 +171,6 @@ pub struct FrameIn<'a> {
     pub truncated: bool,
 }
 
-/// An input of the `CltuPacker` (docs/04-engines.md §4).
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum CltuInput<'a> {
-    /// The next frame, in the order of transmission (LNK-044).
-    AddFrame(FrameIn<'a>),
-    /// Return the unit in progress, if any (LNK-044).
-    Flush,
-}
-
 /// A data unit for the coding sublayer (LNK-044, API-054).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct DataUnit {
@@ -191,15 +182,8 @@ pub struct DataUnit {
     pub truncated: bool,
 }
 
-/// An action of the `CltuPacker` (API-057).
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum CltuOutput {
-    /// A data unit, in the output area (LNK-044).
-    DataUnit(DataUnit),
-}
-
-/// The actions of one input of the `CltuPacker` (LNK-074).
-pub type CltuActions = Actions<CltuOutput, CLTU_PACKER_MAX_ACTIONS>;
+/// The data units emitted by one [`CltuPacker::add_frame`] call (LNK-074).
+pub type CltuActions = Actions<DataUnit, CLTU_PACKER_MAX_ACTIONS>;
 
 /// The read-only status of a `CltuPacker`, for housekeeping telemetry (API-056, LNK-002).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -224,8 +208,8 @@ impl CltuStatus {
     };
 }
 
-/// The unit in progress (RS-021: the frame sizes of `CltuInput::AddFrame` decide the next state, so a closed
-/// enum).
+/// The unit in progress (RS-021: the frame sizes of [`CltuPacker::add_frame`] decide the next
+/// state, so a closed enum).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Unit {
     Empty,
@@ -273,29 +257,17 @@ impl CltuPackerHead {
         }
     }
 
-    /// Runs one input against `unit_buf` and writes any completed data units into `out`.
-    fn step<B: OutputBuffer + ?Sized>(
+    /// Flushes the pending data unit into `out`, if any.
+    fn flush<B: OutputBuffer + ?Sized>(
         &mut self,
-        unit_buf: &mut [u8],
-        input: CltuInput<'_>,
+        unit_buf: &[u8],
         out: &mut B,
-    ) -> Result<CltuActions> {
-        let mut actions = CltuActions::new();
-        match input {
-            CltuInput::AddFrame(frame) => {
-                self.add_frame(unit_buf, &frame, out, &mut actions)?;
-            }
-            CltuInput::Flush => {
-                let area = self.config.max_unit_len;
-                if out.capacity() < area {
-                    return Err(Error::buffer_too_small(area));
-                }
-                if let Some(unit) = self.emit(unit_buf, out, 0)? {
-                    actions = CltuActions::one(CltuOutput::DataUnit(unit));
-                }
-            }
+    ) -> Result<Option<DataUnit>> {
+        let area = self.config.max_unit_len;
+        if out.capacity() < area {
+            return Err(Error::buffer_too_small(area));
         }
-        Ok(actions)
+        self.emit(unit_buf, out, 0)
     }
 
     fn reconfigure(&mut self, unit_cap: usize, config: CltuPackerConfig) -> Result<usize> {
@@ -392,10 +364,8 @@ impl CltuPackerHead {
             None
         };
         *actions = match (first, second) {
-            (Some(a), Some(b)) => {
-                CltuActions::two(CltuOutput::DataUnit(a), CltuOutput::DataUnit(b))
-            }
-            (Some(a), None) | (None, Some(a)) => CltuActions::one(CltuOutput::DataUnit(a)),
+            (Some(a), Some(b)) => CltuActions::two(a, b),
+            (Some(a), None) | (None, Some(a)) => CltuActions::one(a),
             (None, None) => CltuActions::new(),
         };
         Ok(())
@@ -520,23 +490,40 @@ impl<const U: usize> CltuPacker<U> {
         &self.head.status
     }
 
-    /// Runs one input (API-057). The packer has no timer (API-053).
+    /// Adds the next frame in transmission order, writing up to two completed data units into
+    /// `out` (LNK-044, API-057). The packer has no timer (API-053).
     ///
-    /// An input that fails leaves the unit in progress and the configuration as they were and
-    /// writes no action (API-058); the housekeeping counters count a refusal.
+    /// On error, the unit in progress and configuration are left unchanged and no unit is
+    /// returned (API-058); the housekeeping counters count a refusal.
     ///
     /// # Errors
-    /// - `AddFrame`: `LengthMismatch` (`frame_len`) for an empty frame, `OutOfRange`
-    ///   (`max_unit_len`) for a frame longer than a unit, `InvalidField` (`truncated_frame_len`)
-    ///   for a truncated frame on a protocol that has none, `BufferTooSmall` if `out` is shorter
-    ///   than twice the Maximum Length of Data Unit (LNK-075).
-    /// - `Flush`: `BufferTooSmall` if `out` is shorter than the Maximum Length of Data Unit.
-    pub fn step(
+    /// - `LengthMismatch` (`frame_len`) for an empty frame;
+    /// - `OutOfRange` (`max_unit_len`) for a frame longer than a unit;
+    /// - `InvalidField` (`truncated_frame_len`) for a truncated frame on a protocol that has none;
+    /// - `BufferTooSmall` if `out` is shorter than twice the Maximum Length of Data Unit
+    ///   (LNK-075).
+    pub fn add_frame(
         &mut self,
-        input: CltuInput<'_>,
+        frame: FrameIn<'_>,
         out: &mut (impl ccsds_core::OutputBuffer + ?Sized),
     ) -> Result<CltuActions> {
-        self.head.step(&mut self.bufs.unit, input, out.as_target())
+        let mut actions = CltuActions::new();
+        self.head
+            .add_frame(&mut self.bufs.unit, &frame, out.as_target(), &mut actions)?;
+        Ok(actions)
+    }
+
+    /// Emits the unit in progress into `out`, if any (LNK-044, API-057).
+    ///
+    /// On error, the unit in progress and configuration are left unchanged (API-058).
+    ///
+    /// # Errors
+    /// - `BufferTooSmall` if `out` is shorter than the Maximum Length of Data Unit (LNK-075).
+    pub fn flush(
+        &mut self,
+        out: &mut (impl ccsds_core::OutputBuffer + ?Sized),
+    ) -> Result<Option<DataUnit>> {
+        self.head.flush(&self.bufs.unit, out.as_target())
     }
 
     /// Replaces the configuration between data units, discarding any frames held in the unit in

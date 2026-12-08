@@ -10,16 +10,14 @@ use ccsds_core::ErrorKind;
 use ccsds_core::ids::{MapId, VcId};
 use ccsds_core::time::{Duration, Instant};
 use ccsds_link::cltu::{
-    CLTU_PACKER_MAX_ACTIONS, CltuInput, CltuPacker, CltuPackerConfig, CltuProtocol, FrameIn,
-    Repetitions,
+    CLTU_PACKER_MAX_ACTIONS, CltuPacker, CltuPackerConfig, CltuProtocol, FrameIn, Repetitions,
 };
 use ccsds_link::common::Qos;
 use ccsds_link::reassembler::{
-    FduIn, MapReassembler, MapReassemblerConfig, ReassemblerChannel, ReassemblerInput,
-    ReassemblerMap,
+    FduIn, MapReassembler, MapReassemblerConfig, ReassemblerChannel, ReassemblerMap,
 };
 use ccsds_link::segmenter::{
-    MapEntry, MapSegmenter, MapSegmenterConfig, SegmenterChannel, SegmenterInput, SegmenterService,
+    MapEntry, MapSegmenter, MapSegmenterConfig, SegmenterChannel, SegmenterService,
     UslpSegmenterParams,
 };
 use ccsds_uslp::{Upid, VcfCountLen};
@@ -91,36 +89,26 @@ fn segmenter(u: &mut Unstructured<'_>) -> Result<()> {
         now += u.int_in_range(0..=400)?;
         let m = u.int_in_range(0..=3)?;
         let bytes = data(u, 24)?;
-        let input = match u.int_in_range(0..=5)? {
-            0 => SegmenterInput::SubmitSdu {
-                map: m,
-                sdu: &bytes,
-            },
-            1 => SegmenterInput::SubmitPacket {
-                map: m,
-                packet: &bytes,
-            },
-            2 => SegmenterInput::SubmitOctets {
-                map: m,
-                octets: &bytes,
-            },
-            3 => SegmenterInput::NextFdu {
-                handle: u.int_in_range(0..=2)?,
-                qos: qos_of(u.arbitrary()?),
-            },
-            4 => SegmenterInput::Timeout,
-            _ => {
-                if let Err(e) = seg.reconfigure(config) {
-                    assert_ne!(e.kind(), ErrorKind::InternalError);
-                }
-                continue;
+        let res = match u.int_in_range(0..=5)? {
+            0 => seg.submit_sdu(m, &bytes),
+            1 => seg.submit_packet(m, &bytes),
+            2 => seg.submit_octets(m, &bytes, Instant::from_micros(now)),
+            3 => seg
+                .next_fdu(
+                    u.int_in_range(0..=2)?,
+                    qos_of(u.arbitrary()?),
+                    Instant::from_micros(now),
+                    &mut area,
+                )
+                .map(|_| ()),
+            4 => {
+                seg.timeout(Instant::from_micros(now));
+                Ok(())
             }
+            _ => seg.reconfigure(config).map(|_| ()),
         };
-        match seg.step(input, Instant::from_micros(now), &mut area) {
-            Ok(_) => {}
-            Err(e) => {
-                assert_ne!(e.kind(), ErrorKind::InternalError);
-            }
+        if let Err(e) = res {
+            assert_ne!(e.kind(), ErrorKind::InternalError);
         }
     }
     Ok(())
@@ -143,17 +131,14 @@ fn reassembler(u: &mut Unstructured<'_>) -> Result<()> {
             }
             continue;
         }
-        let input = ReassemblerInput::Fdu(FduIn {
+        let fdu = FduIn {
             vc: vc(),
             map: u.int_in_range(0..=3)?,
             gap: u.arbitrary()?,
             data: &tfdf,
-        });
-        match reas.step(input, &mut area) {
-            Ok(_) => {}
-            Err(e) => {
-                assert_ne!(e.kind(), ErrorKind::InternalError);
-            }
+        };
+        if let Err(e) = reas.push(fdu, &mut area) {
+            assert_ne!(e.kind(), ErrorKind::InternalError);
         }
     }
     Ok(())
@@ -165,20 +150,22 @@ fn packer(u: &mut Unstructured<'_>) -> Result<()> {
     let mut area = [0_u8; 40];
     for _ in 0..u.int_in_range(1..=60)? {
         let frame = vec![u.arbitrary::<u8>()?; u.int_in_range(0..=14)?];
-        let input = if u.arbitrary()? {
-            CltuInput::Flush
+        if u.arbitrary()? {
+            if let Err(e) = packer.flush(&mut area) {
+                assert_ne!(e.kind(), ErrorKind::InternalError);
+            }
         } else {
-            CltuInput::AddFrame(FrameIn {
+            let frame_in = FrameIn {
                 frame: &frame,
                 qos: qos_of(u.arbitrary()?),
                 repetitions: Repetitions::new(u.int_in_range(1..=4)?).unwrap(),
                 truncated: u.arbitrary()?,
-            })
-        };
-        match packer.step(input, &mut area) {
-            Ok(actions) => assert!(actions.len() <= CLTU_PACKER_MAX_ACTIONS),
-            Err(e) => {
-                assert_ne!(e.kind(), ErrorKind::InternalError);
+            };
+            match packer.add_frame(frame_in, &mut area) {
+                Ok(actions) => assert!(actions.len() <= CLTU_PACKER_MAX_ACTIONS),
+                Err(e) => {
+                    assert_ne!(e.kind(), ErrorKind::InternalError);
+                }
             }
         }
     }

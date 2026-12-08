@@ -16,8 +16,8 @@ use ccsds_core::ids::{MapId, SpacecraftId, VcId};
 use ccsds_link::common::Qos;
 use ccsds_link::mux::{
     AosChannel, AosVc, CHANNEL_MUX_MAX_ACTIONS, ChannelMux, ChannelMuxConfig, ChannelScope,
-    MuxChannel, MuxInput, MuxOfferMeta, MuxOutput, MuxVcParams, Offer, TmChannel, TmOffer, TmVc,
-    UslpChannel, UslpOffer, UslpVc, VcConfig,
+    MuxChannel, MuxOfferMeta, MuxOutput, MuxVcParams, Offer, TmChannel, TmOffer, TmVc, UslpChannel,
+    UslpOffer, UslpVc, VcConfig,
 };
 use ccsds_link::policy::MuxPolicy;
 use ccsds_tm::{
@@ -154,56 +154,54 @@ fn walk(
             u.bytes(n)?.to_vec()
         };
         let ocf = [u.arbitrary()?; 4];
-        let input = match u.int_in_range(0..=9)? {
+        let res = match u.int_in_range(0..=9)? {
             0..=3 => {
                 let pointer = if u.arbitrary()? {
                     Some(u.int_in_range(0..=0x7FF)?)
                 } else {
                     None
                 };
-                MuxInput::Offer(Offer {
+                mux.offer(Offer {
                     vc: u.int_in_range(0..=7)?,
                     field: &field_octets,
                     meta: offer_meta(mux.config().channel(), pointer),
                 })
             }
-            4 | 5 => MuxInput::Opportunity,
-            6 => MuxInput::SetOcf {
-                scope: if u.arbitrary()? {
+            4 | 5 => match mux.opportunity(&mut out) {
+                Ok(actions) => {
+                    assert!(actions.len() <= CHANNEL_MUX_MAX_ACTIONS);
+                    for a in actions.iter() {
+                        if let MuxOutput::Transmit(t) = a {
+                            assert_eq!(t.frame.len(), mux.config().frame_len());
+                            assert!(t.frame.end() <= F);
+                            assert!(t.security_header.end() <= t.data.start());
+                            assert!(t.data.end() <= t.security_trailer.start());
+                        }
+                    }
+                    Ok(())
+                }
+                Err(e) => Err(e),
+            },
+            6 => {
+                let scope = if u.arbitrary()? {
                     ChannelScope::MasterChannel
                 } else {
                     ChannelScope::VirtualChannel(u.int_in_range(0..=7)?)
-                },
-                ocf,
-            },
-            7 => MuxInput::SetInsert(&field_octets[..field_octets.len().min(4)]),
-            8 => MuxInput::SetFsh {
-                scope: ChannelScope::VirtualChannel(u.int_in_range(0..=7)?),
-                data: &field_octets[..field_octets.len().min(4)],
-            },
+                };
+                mux.set_ocf(scope, ocf)
+            }
+            7 => mux.set_insert(&field_octets[..field_octets.len().min(4)]),
+            8 => mux.set_fsh(
+                ChannelScope::VirtualChannel(u.int_in_range(0..=7)?),
+                &field_octets[..field_octets.len().min(4)],
+            ),
             _ => {
                 let len = u.int_in_range(20..=F + 8)?;
-                if let Err(e) = mux.reconfigure(fresh(policy(u)?, len)) {
-                    assert_ne!(e.kind(), ErrorKind::InternalError);
-                }
-                continue;
+                mux.reconfigure(fresh(policy(u)?, len)).map(|_| ())
             }
         };
-        match mux.step(input, &mut out) {
-            Ok(actions) => {
-                assert!(actions.len() <= CHANNEL_MUX_MAX_ACTIONS);
-                for a in actions.iter() {
-                    if let MuxOutput::Transmit(t) = a {
-                        assert_eq!(t.frame.len(), mux.config().frame_len());
-                        assert!(t.frame.end() <= F);
-                        assert!(t.security_header.end() <= t.data.start());
-                        assert!(t.data.end() <= t.security_trailer.start());
-                    }
-                }
-            }
-            Err(e) => {
-                assert_ne!(e.kind(), ErrorKind::InternalError);
-            }
+        if let Err(e) = res {
+            assert_ne!(e.kind(), ErrorKind::InternalError);
         }
     }
     Ok(())

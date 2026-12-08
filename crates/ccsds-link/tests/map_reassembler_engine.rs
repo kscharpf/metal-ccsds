@@ -16,8 +16,7 @@ use ccsds_core::ids::VcId;
 use ccsds_link::extractor::PacketRun;
 use ccsds_link::reassembler::{
     FduIn, MAP_REASSEMBLER_MAX_ACTIONS, MapReassembler, MapReassemblerConfig, ReassemblerActions,
-    ReassemblerChannel, ReassemblerInput, ReassemblerMap, ReassemblerOutput, ReassemblyEvent,
-    TcReassemblerParams,
+    ReassemblerChannel, ReassemblerMap, ReassemblerOutput, ReassemblyEvent, TcReassemblerParams,
 };
 
 const M: usize = 4;
@@ -117,26 +116,26 @@ type Failure = (ErrorKind, Option<ccsds_core::FieldId>);
 
 fn tc(e: &mut Engine, data: &[u8]) -> Result<Vec<Got>, Failure> {
     let mut area = [0xEE_u8; 64];
-    let input = ReassemblerInput::Fdu(FduIn {
+    let fdu = FduIn {
         vc: vc(1),
         map: 0,
         gap: false,
         data,
-    });
-    let r = e.step(input, &mut area);
+    };
+    let r = e.push(fdu, &mut area);
     r.map(|a| convert(&a, &area))
         .map_err(|e| (e.kind(), e.field()))
 }
 
 fn uslp(e: &mut Engine, v: u8, map: u8, gap: bool, data: &[u8]) -> Result<Vec<Got>, Failure> {
     let mut area = [0xEE_u8; 64];
-    let input = ReassemblerInput::Fdu(FduIn {
+    let fdu = FduIn {
         vc: vc(v),
         map,
         gap,
         data,
-    });
-    let r = e.step(input, &mut area);
+    };
+    let r = e.push(fdu, &mut area);
     r.map(|a| convert(&a, &area))
         .map_err(|e| (e.kind(), e.field()))
 }
@@ -569,30 +568,30 @@ fn an_area_that_is_too_short_fails_the_input_and_changes_nothing() {
     // MAP 1 holds 16: an FDU of 4 octets needs 16 - 1 + 4 = 19.
     let mut short = [0_u8; 18];
     let data = [0x81, 4, 5, 6, 7];
-    let input = ReassemblerInput::Fdu(FduIn {
+    let fdu = FduIn {
         vc: vc(1),
         map: 0,
         gap: false,
         data: &data,
-    });
-    let r = e.step(input, &mut short);
+    };
+    let r = e.push(fdu, &mut short);
     assert_eq!(r.err().map(|e| e.kind()), Some(ErrorKind::BufferTooSmall));
     assert_eq!(e.status().assembly.current(), 3);
     let mut area = [0_u8; 19];
-    let a = e.step(input, &mut area).unwrap();
+    let a = e.push(fdu, &mut area).unwrap();
     assert_eq!(
         convert(&a, &area),
         [Got::Sdu(1, 1, vec![1, 2, 3, 4, 5, 6, 7])]
     );
     // An event needs no area: an unknown MAP is reported with none.
     let mut none = [0_u8; 0];
-    let unknown = ReassemblerInput::Fdu(FduIn {
+    let unknown = FduIn {
         vc: vc(1),
         map: 0,
         gap: false,
         data: &[0xC9, 1],
-    });
-    assert_eq!(e.step(unknown, &mut none).unwrap().len(), 1);
+    };
+    assert_eq!(e.push(unknown, &mut none).unwrap().len(), 1);
 }
 
 #[test]
@@ -619,13 +618,13 @@ fn a_tc_fdu_needs_user_data_and_a_vc_without_a_segment_header_is_one_map() {
     );
     // A VC that is not configured is a MAP that is not configured.
     let mut area = [0_u8; 64];
-    let other = ReassemblerInput::Fdu(FduIn {
+    let other = FduIn {
         vc: vc(2),
         map: 0,
         gap: false,
         data: &block,
-    });
-    let a = e.step(other, &mut area).unwrap();
+    };
+    let a = e.push(other, &mut area).unwrap();
     assert_eq!(convert(&a, &area), [Got::Event(UnknownMap, 2, 0)]);
 }
 

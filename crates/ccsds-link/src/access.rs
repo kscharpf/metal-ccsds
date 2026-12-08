@@ -8,11 +8,11 @@
 //! 732.0 §3.2.4, §4.1.4.1.3; 732.1 §4.1.4.2.2.1.4, §4.1.4.2.4.5–6, §4.2.3.1.2–6). It holds no
 //! output queue of fields (API-059): the framework feeds the returned field to the multiplexer.
 //!
-//! **Bounds (LNK-074, LNK-075, API-062).** Every input returns at most one action
-//! ([`ACCESS_GENERATOR_MAX_ACTIONS`]). `Release` writes the data field of the VC to the output
-//! area and fails with `BufferTooSmall` when the area is shorter. The other inputs write nothing.
+//! **Bounds (LNK-074, LNK-075, API-062).** `release` writes the data field of the VC to the
+//! output area and fails with `BufferTooSmall` when the area is shorter. `submit_sdu` writes
+//! nothing.
 
-use ccsds_core::engine::{Actions, OutRange};
+use ccsds_core::engine::OutRange;
 #[cfg(any(feature = "tm", feature = "aos", feature = "uslp"))]
 use ccsds_core::ids::VcId;
 use ccsds_core::{Error, ErrorKind, FrameFormat, OutputBuffer, Result, field};
@@ -21,10 +21,6 @@ use crate::common::{Counter, Occupancy};
 #[cfg(feature = "uslp")]
 use crate::protocol::UslpParams;
 use crate::protocol::{LinkProtocol, Route};
-
-/// The most actions one input of the `AccessGenerator` returns: `Release` returns at most one
-/// `DataField` (LNK-074, docs/04-engines.md §4).
-pub const ACCESS_GENERATOR_MAX_ACTIONS: usize = 1;
 
 /// The octets that hold the length of a queued SDU.
 const PREFIX: usize = 2;
@@ -225,15 +221,6 @@ impl AccessGeneratorConfig {
     }
 }
 
-/// An input of the `AccessGenerator` (docs/04-engines.md §4).
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum AccessInput<'a> {
-    /// An SDU, whole (LNK-020).
-    SubmitSdu(&'a [u8]),
-    /// Give out the next field (LNK-020).
-    Release,
-}
-
 /// A data field the generator gives out, for the multiplexer's `Offer` (LNK-076, API-054).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct AccessField {
@@ -246,16 +233,6 @@ pub struct AccessField {
     pub pointer: Option<u16>,
     pub route: Option<Route>,
 }
-
-/// An action of the `AccessGenerator` (API-057).
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum AccessOutput {
-    /// A data field, in the output area (LNK-020).
-    DataField(AccessField),
-}
-
-/// The actions of one input of the `AccessGenerator` (LNK-074).
-pub type AccessActions = Actions<AccessOutput, ACCESS_GENERATOR_MAX_ACTIONS>;
 
 /// The read-only status of an `AccessGenerator`, for housekeeping telemetry (API-056, LNK-002).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -319,26 +296,6 @@ impl AccessGeneratorHead {
             octets: 0,
             status: AccessStatus::ZERO,
         }
-    }
-
-    fn step<B: OutputBuffer + ?Sized>(
-        &mut self,
-        queue: &mut [u8],
-        input: AccessInput<'_>,
-        out: &mut B,
-    ) -> Result<AccessActions> {
-        let mut actions = AccessActions::new();
-        match input {
-            AccessInput::SubmitSdu(sdu) => {
-                self.submit(queue, sdu)?;
-            }
-            AccessInput::Release => {
-                if let Some(field) = self.release(queue, out)? {
-                    actions = AccessActions::one(AccessOutput::DataField(field));
-                }
-            }
-        }
-        Ok(actions)
     }
 
     fn reconfigure(&mut self, queue_cap: usize, config: AccessGeneratorConfig) -> Result<usize> {
@@ -546,22 +503,31 @@ impl<const Q: usize> AccessGenerator<Q> {
         &self.head.status
     }
 
-    /// Runs one input (API-057).
+    /// Submits a whole SDU (LNK-020).
     ///
-    /// An input that fails leaves the queue and the configuration as they were and writes no
-    /// action (API-058); the housekeeping counters of the status count a refusal.
+    /// On error, the queue and configuration are left unchanged (API-058); the housekeeping
+    /// counters of the status count a refusal.
     ///
     /// # Errors
-    /// - `SubmitSdu`: `LengthMismatch` (`sdu_len`) for an SDU of another length than the data
-    ///   field (TM, AOS) or an empty one (USLP), `OutOfRange` (`max_sdu_len`) for a longer SDU;
-    ///   `WouldBlock` if the queue cannot take the SDU whole (API-052).
-    /// - `Release`: `BufferTooSmall` if `out` is shorter than the data field (LNK-075).
-    pub fn step(
+    /// - `LengthMismatch` (`sdu_len`) for an SDU of another length than the data field (TM, AOS)
+    ///   or an empty one (USLP);
+    /// - `OutOfRange` (`max_sdu_len`) for a longer SDU;
+    /// - `WouldBlock` if the queue cannot take the SDU whole (API-052).
+    pub fn submit_sdu(&mut self, sdu: &[u8]) -> Result<()> {
+        self.head.submit(&mut self.bufs.queue, sdu)
+    }
+
+    /// Releases the next data field into `out`, if one is ready (LNK-020, API-057).
+    ///
+    /// On error, the queue and configuration are left unchanged (API-058).
+    ///
+    /// # Errors
+    /// - `BufferTooSmall` if `out` is shorter than the data field (LNK-075).
+    pub fn release(
         &mut self,
-        input: AccessInput<'_>,
         out: &mut (impl ccsds_core::OutputBuffer + ?Sized),
-    ) -> Result<AccessActions> {
-        self.head.step(&mut self.bufs.queue, input, out.as_target())
+    ) -> Result<Option<AccessField>> {
+        self.head.release(&mut self.bufs.queue, out.as_target())
     }
 
     /// Replaces the configuration between data units, discarding any queued or in-progress SDUs

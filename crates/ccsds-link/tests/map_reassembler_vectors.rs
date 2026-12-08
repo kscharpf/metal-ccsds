@@ -10,8 +10,8 @@
 use ccsds_core::ids::VcId;
 use ccsds_link::extractor::PacketRun;
 use ccsds_link::reassembler::{
-    FduIn, MapReassembler, MapReassemblerConfig, ReassemblerChannel, ReassemblerInput,
-    ReassemblerMap, ReassemblerOutput, ReassemblerStatus, ReassemblyEvent, TcReassemblerParams,
+    FduIn, MapReassembler, MapReassemblerConfig, ReassemblerChannel, ReassemblerMap,
+    ReassemblerOutput, ReassemblerStatus, ReassemblyEvent, TcReassemblerParams,
 };
 use ccsds_testkit::{ScenarioFile, VectorFile, hex};
 use serde_json::{Map, Value, json};
@@ -167,14 +167,14 @@ fn run_scenario(scenario: &ccsds_testkit::ResolvedScenario<'_>) -> Vec<String> {
         let got: Vec<Value> = match key.as_str() {
             "fdu" => {
                 data = hex::decode(v["data_hex"].as_str().unwrap()).unwrap();
-                let input = ReassemblerInput::Fdu(FduIn {
+                let fdu = FduIn {
                     vc: VcId::<6>::new(small(&v["vc"])).unwrap(),
                     map: v.get("map").map_or(0, small),
                     gap: v.get("gap").is_some_and(|g| g.as_bool().unwrap()),
                     data: &data,
-                });
+                };
                 area.fill(0xEE);
-                match engine.step(input, area.as_mut_slice()) {
+                match engine.push(fdu, area.as_mut_slice()) {
                     Ok(actions) => actions.iter().flat_map(|o| outputs(o, &area)).collect(),
                     Err(e) => {
                         let mut v = Map::new();

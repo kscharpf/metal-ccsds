@@ -13,10 +13,10 @@ use core::marker::PhantomData;
 use metal_ccsds::core::ocf::Ocf;
 use metal_ccsds::core::{Error, ErrorKind};
 use metal_ccsds::link::extractor::{
-    ExtractionError, ExtractorInput, ExtractorOutput, FieldIn, PacketExtractor, PacketRun,
+    ExtractionError, ExtractorOutput, FieldIn, PacketExtractor, PacketRun,
 };
 use metal_ccsds::link::receiver::{
-    CallerDiscardReason, ChannelScope, DiscardReason, FrameReceiver, ReceiverInput, ReceiverOutput,
+    CallerDiscardReason, ChannelScope, DiscardReason, FrameReceiver, ReceiverOutput,
 };
 use metal_ccsds::tc::Clcw;
 use refapp_scenario::{Instant, Output, Variant};
@@ -191,18 +191,13 @@ impl<P: DownlinkProtocol> FrameDownlink<P> {
             Err(e) => {
                 // A frame that failed the FECF or the FHEC is counted by the receiver (LNK-080);
                 // the discard it returns is not an event.
-                if let Some(reason) = caller_discard(e.kind())
-                    && let Err(refused) = self.discard_by_caller(reason)
-                {
-                    return reject(out, refused.kind());
+                if let Some(reason) = caller_discard(e.kind()) {
+                    self.receiver.caller_discard(reason);
                 }
                 return reject(out, e.kind());
             }
         };
-        let actions = match self
-            .receiver
-            .step(ReceiverInput::Frame(frame), self.area.as_mut_slice())
-        {
+        let actions = match self.receiver.receive(frame, self.area.as_mut_slice()) {
             Ok(actions) => actions,
             Err(e) => return reject(out, e.kind()),
         };
@@ -247,28 +242,13 @@ impl<P: DownlinkProtocol> FrameDownlink<P> {
                 }
                 ReceiverOutput::FrameDiscarded { reason, .. } => discarded(reason, out),
                 // The other actions are for services this channel does not configure (no FSH,
-                // no Insert Zone, no frame loss signal) or for other protocols.
-                ReceiverOutput::LossFlag
-                | ReceiverOutput::FshSdu { .. }
+                // no Insert Zone) or for other protocols.
+                ReceiverOutput::FshSdu { .. }
                 | ReceiverOutput::InsertSdu { .. }
                 | ReceiverOutput::TcFrame { .. }
                 | ReceiverOutput::ProtocolControl { .. } => {}
             }
         }
-    }
-
-    /// Tells the receiver that the caller discarded a frame (LNK-080). The `FrameDiscarded`
-    /// action it returns has no event (APP-138).
-    ///
-    /// # Errors
-    /// The receiver's refusal of the input.
-    fn discard_by_caller(&mut self, reason: CallerDiscardReason) -> Result<(), Error> {
-        self.receiver
-            .step(
-                ReceiverInput::CallerDiscard(reason),
-                self.area.as_mut_slice(),
-            )
-            .map(|_| ())
     }
 
     /// Reports a change of the OCF word and keeps it as a CLCW (§4.4.1); returns the word.
@@ -331,7 +311,7 @@ impl<P: DownlinkProtocol> Extraction<P> {
             out.app_event(FRAME_DISCARDED, &[LAYER_RECEIVER, REASON_NOT_SERVED]);
             return Ok(());
         };
-        let actions = extractor.step(ExtractorInput::DataField(field), self.area.as_mut_slice())?;
+        let actions = extractor.extract(field, self.area.as_mut_slice())?;
         for action in actions.iter() {
             match *action {
                 ExtractorOutput::Packets { run, .. } => {

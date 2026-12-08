@@ -9,9 +9,7 @@
 )]
 
 use ccsds_core::ids::{MapId, VcId};
-use ccsds_link::access::{
-    AccessChannel, AccessGenerator, AccessGeneratorConfig, AccessInput, AccessOutput,
-};
+use ccsds_link::access::{AccessChannel, AccessField, AccessGenerator, AccessGeneratorConfig};
 use ccsds_link::common::Qos;
 use ccsds_link::protocol::UslpParams;
 use ccsds_testkit::{ScenarioFile, VectorFile, hex};
@@ -70,31 +68,36 @@ fn config(c: &Map<String, Value>) -> AccessGeneratorConfig {
     config
 }
 
-fn output(o: &AccessOutput, area: &[u8]) -> Value {
-    match o {
-        AccessOutput::DataField(f) => {
-            let mut v = Map::new();
-            v.insert("vc".to_owned(), json!(f.vc));
-            v.insert(
-                "field_hex".to_owned(),
-                json!(hex::encode(f.field.slice(area).unwrap())),
-            );
-            if let Some(lvo) = f.pointer {
-                v.insert("lvo".to_owned(), json!(lvo));
-            }
-            if let Some(route) = f.route {
-                v.insert("map".to_owned(), json!(route.map.get()));
-                v.insert(
-                    "qos".to_owned(),
-                    json!(match route.qos {
-                        Qos::SequenceControlled => "sequence_controlled",
-                        Qos::Expedited => "expedited",
-                    }),
-                );
-            }
-            json!({ "data_field": v })
-        }
+fn output(f: &AccessField, area: &[u8]) -> Value {
+    let mut v = Map::new();
+    v.insert("vc".to_owned(), json!(f.vc));
+    v.insert(
+        "field_hex".to_owned(),
+        json!(hex::encode(f.field.slice(area).unwrap())),
+    );
+    if let Some(lvo) = f.pointer {
+        v.insert("lvo".to_owned(), json!(lvo));
     }
+    if let Some(route) = f.route {
+        v.insert("map".to_owned(), json!(route.map.get()));
+        v.insert(
+            "qos".to_owned(),
+            json!(match route.qos {
+                Qos::SequenceControlled => "sequence_controlled",
+                Qos::Expedited => "expedited",
+            }),
+        );
+    }
+    json!({ "data_field": v })
+}
+
+fn err_value(e: ccsds_core::Error) -> Vec<Value> {
+    let mut v = Map::new();
+    v.insert("error".to_owned(), json!(e.kind().name()));
+    if let Some(f) = e.field() {
+        v.insert("field".to_owned(), json!(f.name()));
+    }
+    vec![Value::Object(v)]
 }
 
 fn run_scenario(scenario: &ccsds_testkit::ResolvedScenario<'_>) -> Vec<String> {
@@ -102,41 +105,28 @@ fn run_scenario(scenario: &ccsds_testkit::ResolvedScenario<'_>) -> Vec<String> {
     let mut area = vec![0xEE_u8; D];
     for (i, step) in scenario.steps.iter().enumerate() {
         let (key, v) = step.input.iter().next().unwrap();
-        let data;
-        let got: Vec<Value> = if key == "reconfigure" {
-            match engine.reconfigure(config(v["config"].as_object().unwrap())) {
+        let got: Vec<Value> = match key.as_str() {
+            "reconfigure" => match engine.reconfigure(config(v["config"].as_object().unwrap())) {
                 Ok(0) => Vec::new(),
                 Ok(octets) => vec![json!({"notify": {"kind": "Discarded", "octets": octets}})],
-                Err(e) => {
-                    let mut v = Map::new();
-                    v.insert("error".to_owned(), json!(e.kind().name()));
-                    if let Some(f) = e.field() {
-                        v.insert("field".to_owned(), json!(f.name()));
-                    }
-                    vec![Value::Object(v)]
+                Err(e) => err_value(e),
+            },
+            "submit_sdu" => {
+                let data = hex::decode(v["sdu_hex"].as_str().unwrap()).unwrap();
+                match engine.submit_sdu(&data) {
+                    Ok(()) => Vec::new(),
+                    Err(e) => err_value(e),
                 }
             }
-        } else {
-            let input = match key.as_str() {
-                "submit_sdu" => {
-                    data = hex::decode(v["sdu_hex"].as_str().unwrap()).unwrap();
-                    AccessInput::SubmitSdu(&data)
-                }
-                "release" => AccessInput::Release,
-                other => panic!("unknown input {other}"),
-            };
-            area.fill(0xEE);
-            match engine.step(input, area.as_mut_slice()) {
-                Ok(actions) => actions.iter().map(|o| output(o, &area)).collect(),
-                Err(e) => {
-                    let mut v = Map::new();
-                    v.insert("error".to_owned(), json!(e.kind().name()));
-                    if let Some(f) = e.field() {
-                        v.insert("field".to_owned(), json!(f.name()));
-                    }
-                    vec![Value::Object(v)]
+            "release" => {
+                area.fill(0xEE);
+                match engine.release(area.as_mut_slice()) {
+                    Ok(Some(f)) => vec![output(&f, &area)],
+                    Ok(None) => Vec::new(),
+                    Err(e) => err_value(e),
                 }
             }
+            other => panic!("unknown input {other}"),
         };
         let want: Vec<Value> = step.expect.iter().cloned().map(Value::Object).collect();
         if got != want {
