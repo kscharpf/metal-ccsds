@@ -1349,15 +1349,7 @@ impl<const Q: usize, const F: usize, const N: usize, P: Fop1Format> Fop1<Q, F, N
         now: Instant,
         out: &mut (impl ccsds_core::OutputBuffer + ?Sized),
     ) -> Result<Fop1Actions<N>> {
-        let out = out.as_target();
-        let classified = self.classify(input, now)?;
-        let fdu = classified.as_ref().map_or(&[][..], |(_, ctx)| ctx.fdu);
-        let mut decision = Fop1Decision::start(self, fdu);
-        if let Some((event, ctx)) = &classified {
-            decision.run(*event, ctx, out)?;
-        }
-        decision.apply_in_place();
-        Ok(decision.draft.actions)
+        self.step_with(input, now, out, Clone::clone)
     }
 
     /// Steps one input in place, passing the resulting actions by reference to `f` without moving
@@ -1382,23 +1374,6 @@ impl<const Q: usize, const F: usize, const N: usize, P: Fop1Format> Fop1<Q, F, N
         }
         decision.apply_in_place();
         Ok(f(&decision.draft.actions))
-    }
-
-    #[cfg(test)]
-    #[cfg_attr(coverage_nightly, coverage(off))]
-    fn decide_inner<'e, 'a, B: ccsds_core::OutputBuffer + ?Sized>(
-        &'e mut self,
-        input: Fop1Input<'a, P::Fdu<'a>>,
-        now: Instant,
-        out: &mut B,
-    ) -> Result<Fop1Decision<'e, 'a, Q, F, N, P>> {
-        let classified = self.classify(input, now)?;
-        let fdu = classified.as_ref().map_or(&[][..], |(_, ctx)| ctx.fdu);
-        let mut decision = Fop1Decision::start(self, fdu);
-        if let Some((event, ctx)) = &classified {
-            decision.run(*event, ctx, out)?;
-        }
-        Ok(decision)
     }
 
     /// Steps the cell of `event` in the current state with the parameters of `input` (the handle,
@@ -1783,9 +1758,14 @@ mod tests {
         };
         let before = f.clone();
         let mut out = [0u8; F];
-        let _decision = f
-            .decide_inner(request(0), Instant::from_micros(1), &mut out)
-            .unwrap();
+        {
+            let classified = f.classify(request(0), Instant::from_micros(1)).unwrap();
+            let fdu = classified.as_ref().map_or(&[][..], |(_, ctx)| ctx.fdu);
+            let mut decision = super::Fop1Decision::start(&mut f, fdu);
+            if let Some((event, ctx)) = &classified {
+                decision.run(*event, ctx, &mut out).unwrap();
+            }
+        }
         assert_eq!(f, before);
         let first = frames_of(&mut f, request(0), 1);
         frames_of(&mut f, done, 2);
