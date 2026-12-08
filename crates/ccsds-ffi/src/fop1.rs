@@ -320,7 +320,7 @@ pub struct ccsds_fop1_t {
 
 impl Storage for ccsds_fop1_t {
     type State = Engine;
-    const MAGIC: u32 = 0x414C_4650; // "ALFP"
+    const MAGIC: u32 = 0x4343_4650; // "CCFP"
 }
 
 /// The managed parameters of one FOP-1 at start-up (232.1 §7.2 Table 7-1; COP-010, COP-015,

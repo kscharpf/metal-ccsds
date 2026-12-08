@@ -1211,12 +1211,6 @@ struct Held {
 /// `V` is the capacity of VCs and `F` the capacity of a frame in octets (GEN-011); a
 /// configuration that needs more is refused with `CapacityExceeded`. The field slots hold
 /// `V × F` octets.
-///
-/// A caller builds the engine in place in its own storage, without an engine on the stack, from
-/// [`new_head`](Self::new_head) and all-zero buffers, the empty state (CABI-040, GEN-012).
-/// [`HEAD_OFFSET`](Self::HEAD_OFFSET) and [`BUFFERS_OFFSET`](Self::BUFFERS_OFFSET) are the offsets
-/// of the two fields.
-
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ChannelMux<const V: usize, const F: usize> {
     head: ChannelMuxHead<V>,

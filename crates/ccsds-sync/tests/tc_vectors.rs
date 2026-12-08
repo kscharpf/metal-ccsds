@@ -76,7 +76,7 @@ fn run_cltu_encode(case: &CodecCase) -> Outcome {
         |v| usize::try_from(v.as_u64().unwrap()).unwrap(),
     );
     let mut out = vec![0xEE_u8; out_len];
-    match cltu_encode(&data, rand, &mut out) {
+    match cltu_encode(rand, &data, out.as_mut_slice()) {
         Ok(n) => {
             let Some(written) = out.get(..n) else {
                 panic!("cltu_encode length {n} exceeds buffer {}", out.len());
@@ -120,7 +120,7 @@ fn run_cltu_decode(case: &CodecCase) -> Outcome {
         |v| usize::try_from(v.as_u64().unwrap()).unwrap(),
     );
     let mut out = vec![0xEE_u8; out_len];
-    match cltu_decode(&input, cfg, &mut out) {
+    match cltu_decode(cfg, &input, out.as_mut_slice()) {
         Ok(d) => {
             let Some(decoded) = out.get(..d.data_len()) else {
                 panic!(

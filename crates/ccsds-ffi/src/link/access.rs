@@ -84,7 +84,7 @@ pub struct ccsds_access_generator_t {
 
 impl Storage for ccsds_access_generator_t {
     type State = AccessGeneratorState;
-    const MAGIC: u32 = 0x414C_4147; // "ALAG"
+    const MAGIC: u32 = 0x4343_4147; // "CCAG"
 }
 
 /// The managed parameters of an `AccessGenerator` (LNK-020, LNK-078).

@@ -230,13 +230,13 @@ proptest! {
         };
         let cltu_len = cltu_encoded_len(data.len()).unwrap();
         let mut cltu = vec![0u8; cltu_len];
-        let written = cltu_encode(&data, rand, &mut cltu).unwrap();
+        let written = cltu_encode(rand, &data, cltu.as_mut_slice()).unwrap();
         prop_assert_eq!(written, cltu_len);
 
         let cfg = CltuConfig::new(BchDecodeMode::ErrorCorrecting, StartSeqErrors::One, rand).unwrap();
         let padded_len = data.len().div_ceil(7) * 7;
         let mut out = vec![0u8; padded_len];
-        let res = cltu_decode(&cltu, cfg, &mut out).unwrap();
+        let res = cltu_decode(cfg, &cltu, out.as_mut_slice()).unwrap();
         prop_assert_eq!(res.data_len(), padded_len);
         prop_assert!(res.terminated_by_rejection());
         prop_assert_eq!(res.consumed(), cltu_len);

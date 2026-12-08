@@ -83,7 +83,7 @@ pub struct ccsds_bitstream_generator_t {
 
 impl Storage for ccsds_bitstream_generator_t {
     type State = BitstreamGeneratorState;
-    const MAGIC: u32 = 0x414C_4247; // "ALBG"
+    const MAGIC: u32 = 0x4343_4247; // "CCBG"
 }
 
 /// The managed parameters of a `BitstreamGenerator` (732.0 §4.1.4.3, §5.5; LNK-021, LNK-078).

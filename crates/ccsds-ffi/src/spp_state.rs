@@ -106,7 +106,7 @@ pub struct ccsds_spp_tracker_t {
 
 impl Storage for ccsds_spp_tracker_t {
     type State = TrackerState;
-    const MAGIC: u32 = 0x414C_5354; // "ALST"
+    const MAGIC: u32 = 0x4343_5354; // "CCST"
 }
 
 /// An SDU segmenter in caller storage: the caller declares an object of this type, and the
@@ -120,7 +120,7 @@ pub struct ccsds_spp_segmenter_t {
 
 impl Storage for ccsds_spp_segmenter_t {
     type State = SegmenterState;
-    const MAGIC: u32 = 0x414C_5347; // "ALSG"
+    const MAGIC: u32 = 0x4343_5347; // "CCSG"
 }
 
 /// An SDU reassembler in caller storage: the caller declares an object of this type, and the
@@ -134,7 +134,7 @@ pub struct ccsds_spp_reassembler_t {
 
 impl Storage for ccsds_spp_reassembler_t {
     type State = ReassemblerState;
-    const MAGIC: u32 = 0x414C_5352; // "ALSR"
+    const MAGIC: u32 = 0x4343_5352; // "CCSR"
 }
 
 /// Configuration of a tracker (SPP-011).

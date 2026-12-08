@@ -182,7 +182,7 @@ pub struct ccsds_channel_mux_t {
 
 impl Storage for ccsds_channel_mux_t {
     type State = ChannelMuxState;
-    const MAGIC: u32 = 0x414C_434D; // "ALCM"
+    const MAGIC: u32 = 0x4343_434D; // "CCCM"
 }
 
 /// The most octets of a Secondary Header's data (132.0 §4.1.3.2.3, Table 5-2).

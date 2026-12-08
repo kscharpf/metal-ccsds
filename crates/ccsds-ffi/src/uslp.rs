@@ -612,7 +612,7 @@ pub struct ccsds_uslp_table_t {
 }
 
 impl Storage for ccsds_uslp_table_t {
-    const MAGIC: u32 = 0x414C_5553;
+    const MAGIC: u32 = 0x4343_5553; // "CCUS"
     type State = Table;
 }
 

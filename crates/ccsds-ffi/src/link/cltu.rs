@@ -96,7 +96,7 @@ pub struct ccsds_cltu_packer_t {
 
 impl Storage for ccsds_cltu_packer_t {
     type State = CltuPackerState;
-    const MAGIC: u32 = 0x414C_4350; // "ALCP"
+    const MAGIC: u32 = 0x4343_4350; // "CCCP"
 }
 
 /// The managed parameters of a `CltuPacker` (232.0 §5.1 Table 5-1; 732.1 §5.1 Table 5-1;

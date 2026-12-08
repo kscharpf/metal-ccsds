@@ -202,11 +202,18 @@ pub const fn cltu_encoded_len(data_len: usize) -> Option<usize> {
 /// - `BufferTooSmall { needed }` if `out.len() < needed`; `out` is left untouched on error
 ///   (API-022).
 pub fn cltu_encode(
-    data: &[u8],
     randomize: impl Into<CltuRandomize>,
-    out: &mut [u8],
+    data: &[u8],
+    out: &mut (impl ccsds_core::OutputBuffer + ?Sized),
 ) -> Result<usize> {
-    let randomize = randomize.into();
+    cltu_encode_inner(randomize.into(), data, out.as_target())
+}
+
+fn cltu_encode_inner<B: ccsds_core::OutputBuffer + ?Sized>(
+    randomize: CltuRandomize,
+    data: &[u8],
+    out: &mut B,
+) -> Result<usize> {
     if data.is_empty() {
         return Err(Error::new(ErrorKind::LengthMismatch));
     }
@@ -214,7 +221,7 @@ pub fn cltu_encode(
     let needed = CLTU_START_LEN
         .saturating_add(codewords.saturating_mul(BCH_CODEWORD_LEN))
         .saturating_add(CLTU_TAIL_LEN);
-    let Some(dst) = out.get_mut(..needed) else {
+    let Some(dst) = out.init_range(0, needed) else {
         return Err(Error::buffer_too_small(needed));
     };
 
@@ -256,13 +263,26 @@ pub fn cltu_encode(
 /// Fill octets are not removed (§3.4.2 Note).
 ///
 /// # Errors
-/// - `Incomplete { needed }` if `input.len() < 10` (Start Sequence + at least one 8-octet
-///   codeword).
+/// - `Incomplete { needed: 2 }` if `input.len() < 2` (Start Sequence missing).
 /// - `Malformed` if the Start Sequence exceeds the configured error tolerance, or if zero valid
 ///   codewords precede rejection.
+/// - `Incomplete { needed: 10 }` if the Start Sequence is valid but `input.len() < 10` (fewer
+///   than one 8-octet codeword after the Start Sequence).
 /// - `BufferTooSmall { needed }` if `out.len()` cannot hold the decoded octets; `out` is left
 ///   untouched on error (API-022).
-pub fn cltu_decode(input: &[u8], config: CltuConfig, out: &mut [u8]) -> Result<CltuDecoded> {
+pub fn cltu_decode(
+    config: CltuConfig,
+    input: &[u8],
+    out: &mut (impl ccsds_core::OutputBuffer + ?Sized),
+) -> Result<CltuDecoded> {
+    cltu_decode_inner(config, input, out.as_target())
+}
+
+fn cltu_decode_inner<B: ccsds_core::OutputBuffer + ?Sized>(
+    config: CltuConfig,
+    input: &[u8],
+    out: &mut B,
+) -> Result<CltuDecoded> {
     let min_len = CLTU_START_LEN.saturating_add(BCH_CODEWORD_LEN);
     let Some((start, body)) = input.split_at_checked(CLTU_START_LEN) else {
         return Err(Error::incomplete(CLTU_START_LEN));
@@ -305,7 +325,7 @@ pub fn cltu_decode(input: &[u8], config: CltuConfig, out: &mut [u8]) -> Result<C
     }
 
     let data_len = codewords.saturating_mul(BCH_INFO_LEN);
-    let Some(dst) = out.get_mut(..data_len) else {
+    let Some(dst) = out.init_range(0, data_len) else {
         return Err(Error::buffer_too_small(data_len));
     };
 
@@ -383,8 +403,8 @@ mod tests {
         let mut by_val = [0u8; 32];
         let mut by_ref = [0u8; 32];
         let cfg_ref: &CltuConfig = &cfg;
-        let n1 = cltu_encode(&[1, 2, 3], cfg, &mut by_val).unwrap();
-        let n2 = cltu_encode(&[1, 2, 3], CltuRandomize::from(cfg_ref), &mut by_ref).unwrap();
+        let n1 = cltu_encode(cfg, &[1, 2, 3], &mut by_val).unwrap();
+        let n2 = cltu_encode(CltuRandomize::from(cfg_ref), &[1, 2, 3], &mut by_ref).unwrap();
         assert_eq!(n1, n2);
         assert_eq!(&by_val[..n1], &by_ref[..n2]);
     }
@@ -401,7 +421,7 @@ mod tests {
                 let data = &payload[..len];
                 let expected_cltu_len = cltu_encoded_len(len).unwrap();
                 let mut cltu = [0u8; 64];
-                let written = cltu_encode(data, randomize, &mut cltu).unwrap();
+                let written = cltu_encode(randomize, data, &mut cltu).unwrap();
                 assert_eq!(written, expected_cltu_len);
                 assert_eq!(&cltu[..2], &CLTU_START_SEQUENCE);
                 assert_eq!(&cltu[written - 8..written], &CLTU_TAIL_SEQUENCE);
@@ -413,7 +433,7 @@ mod tests {
                 )
                 .unwrap();
                 let mut out = [0u8; 64];
-                let res = cltu_decode(&cltu[..written], cfg, &mut out).unwrap();
+                let res = cltu_decode(cfg, &cltu[..written], &mut out).unwrap();
                 let expected_cws = len.div_ceil(7);
                 assert_eq!(res.codewords, expected_cws);
                 assert_eq!(res.data_len, expected_cws * 7);
@@ -434,7 +454,7 @@ mod tests {
         // req: SYNC-022, SYNC-027
         let data = [0x20, 0x01, 0x00, 0x09, 0x00, 0xAA, 0xBB, 0xCC, 0xDD];
         let mut cltu = [0u8; 64];
-        let n = cltu_encode(&data, CltuRandomize::Enabled, &mut cltu).unwrap();
+        let n = cltu_encode(CltuRandomize::Enabled, &data, &mut cltu).unwrap();
         // Flip 1 bit in Start Sequence, 1 info bit in cw0, and 1 parity bit in cw1.
         cltu[0] ^= 0x01;
         cltu[2] ^= 0x80;
@@ -448,7 +468,7 @@ mod tests {
         .unwrap();
         let mut out = [0u8; 32];
         assert_eq!(
-            cltu_decode(&cltu[..n], ted, &mut out).unwrap_err().kind(),
+            cltu_decode(ted, &cltu[..n], &mut out).unwrap_err().kind(),
             ErrorKind::Malformed
         );
 
@@ -458,7 +478,7 @@ mod tests {
             CltuRandomize::Enabled,
         )
         .unwrap();
-        let res = cltu_decode(&cltu[..n], sec, &mut out).unwrap();
+        let res = cltu_decode(sec, &cltu[..n], &mut out).unwrap();
         assert_eq!(res.start_errors, 1);
         assert_eq!(res.corrected_errors, 2);
         assert_eq!(res.codewords, 2);
@@ -475,12 +495,12 @@ mod tests {
 
         let mut out = [0xAAu8; 32];
         assert_eq!(
-            cltu_encode(&[], CltuRandomize::Disabled, &mut out)
+            cltu_encode(CltuRandomize::Disabled, &[], &mut out)
                 .unwrap_err()
                 .kind(),
             ErrorKind::LengthMismatch
         );
-        let err = cltu_encode(&[1, 2, 3], CltuRandomize::Disabled, &mut out[..17]).unwrap_err();
+        let err = cltu_encode(CltuRandomize::Disabled, &[1, 2, 3], &mut out[..17]).unwrap_err();
         assert_eq!(err.kind(), ErrorKind::BufferTooSmall);
         assert_eq!(err.detail(), ErrorDetail::Needed(18));
         assert_eq!(out, [0xAAu8; 32]);
@@ -493,11 +513,11 @@ mod tests {
         .unwrap();
         // Too short (< 2 and < 10)
         assert_eq!(
-            cltu_decode(&[0xEB], cfg, &mut out).unwrap_err().kind(),
+            cltu_decode(cfg, &[0xEB], &mut out).unwrap_err().kind(),
             ErrorKind::Incomplete
         );
         assert_eq!(
-            cltu_decode(&[0xEB, 0x90, 0, 0], cfg, &mut out)
+            cltu_decode(cfg, &[0xEB, 0x90, 0, 0], &mut out)
                 .unwrap_err()
                 .kind(),
             ErrorKind::Incomplete
@@ -507,14 +527,14 @@ mod tests {
         imm_tail[..2].copy_from_slice(&CLTU_START_SEQUENCE);
         imm_tail[2..10].copy_from_slice(&CLTU_TAIL_SEQUENCE);
         assert_eq!(
-            cltu_decode(&imm_tail, cfg, &mut out).unwrap_err().kind(),
+            cltu_decode(cfg, &imm_tail, &mut out).unwrap_err().kind(),
             ErrorKind::Malformed
         );
 
         // BufferTooSmall leaves out untouched
         let mut cltu = [0u8; 18];
-        let n = cltu_encode(&[1, 2, 3], CltuRandomize::Disabled, &mut cltu).unwrap();
-        let err = cltu_decode(&cltu[..n], cfg, &mut out[..6]).unwrap_err();
+        let n = cltu_encode(CltuRandomize::Disabled, &[1, 2, 3], &mut cltu).unwrap();
+        let err = cltu_decode(cfg, &cltu[..n], &mut out[..6]).unwrap_err();
         assert_eq!(err.kind(), ErrorKind::BufferTooSmall);
         assert_eq!(err.detail(), ErrorDetail::Needed(7));
         assert_eq!(out, [0xAAu8; 32]);

@@ -119,7 +119,7 @@ pub struct ccsds_map_segmenter_t {
 
 impl Storage for ccsds_map_segmenter_t {
     type State = MapSegmenterState;
-    const MAGIC: u32 = 0x414C_4D53; // "ALMS"
+    const MAGIC: u32 = 0x4343_4D53; // "CCMS"
 }
 
 /// One MAP of a `MapSegmenter` (232.0 §5.4 Table 5-4; 732.1 §5.5 Table 5-4; LNK-040, LNK-042).
