@@ -8,8 +8,8 @@
 //!   `Result<Checked<F>, Rejection<R>>`.
 //! - [`CheckBytes`] checks the octets of exactly one frame (TC, USLP), where the Blue Book
 //!   lists the checks of the receiving end (232.0 §4.4.9.3.3, 732.1 §4.3.11.3.4):
-//!   [`check_bytes`] returns the frame in a [`Lenient`], whose anomaly set is empty after a
-//!   strict check (API-030, API-032).
+//!   [`check_bytes`] runs strict mode and returns [`Checked`], and [`check_bytes_lenient`] runs
+//!   lenient mode and returns a [`Lenient`] holding the [`Checked`] frame (API-030, API-032).
 //!
 //! [`Checked`] has no public constructor: a value of it is the proof that a codec's check
 //! passed, and it is made only by [`Check::check`] and [`check_bytes`] (RS-020). Neither
@@ -190,11 +190,8 @@ pub trait CheckBytes<'a>: Sized {
     fn octets(&self) -> &'a [u8];
 }
 
-/// Checks the octets of exactly one frame and returns what it matched (TC-021, TC-023,
-/// USLP-014, API-016).
-///
-/// The frame comes as a [`Checked`] one with the anomalies a lenient `mode` accepted (empty
-/// after a strict check).
+/// Checks the octets of exactly one frame in strict mode and returns what it matched (TC-021,
+/// TC-023, USLP-014, API-016, API-030).
 ///
 /// # Errors
 /// The first check that fails, as a [`Rejection`].
@@ -205,7 +202,30 @@ pub trait CheckBytes<'a>: Sized {
 pub fn check_bytes_matched<'a, F, L>(
     bytes: &'a [u8],
     lookup: &L,
-    mode: DecodeMode,
+) -> Result<(Checked<F>, F::Matched), Rejection<F::Reason>>
+where
+    F: CheckBytes<'a>,
+    L: ChannelLookup<F::Scid, F::VcId, Vc = F::Vc>
+        + MapLookup<F::Scid, F::VcId, F::MapId, Map = F::Map>
+        + PhysicalLookup<Physical = F::Physical>
+        + ?Sized,
+{
+    F::parse_exact(bytes, lookup, DecodeMode::Strict)
+        .map(|(frame, _, matched)| (Checked { frame }, matched))
+}
+
+/// Checks the octets of exactly one frame in lenient mode and returns what it matched, with the
+/// anomalies tolerated (TC-021, TC-023, USLP-014, API-016, API-030, API-032).
+///
+/// # Errors
+/// The first check that fails, as a [`Rejection`].
+#[expect(
+    clippy::type_complexity,
+    reason = "the one result type of the pipeline; an alias would only rename its parts"
+)]
+pub fn check_bytes_matched_lenient<'a, F, L>(
+    bytes: &'a [u8],
+    lookup: &L,
 ) -> Result<(Lenient<Checked<F>, F::Anomaly>, F::Matched), Rejection<F::Reason>>
 where
     F: CheckBytes<'a>,
@@ -214,12 +234,32 @@ where
         + PhysicalLookup<Physical = F::Physical>
         + ?Sized,
 {
-    F::parse_exact(bytes, lookup, mode)
+    F::parse_exact(bytes, lookup, DecodeMode::Lenient)
         .map(|(frame, anomalies, matched)| (Lenient::new(Checked { frame }, anomalies), matched))
 }
 
-/// Checks the octets `bytes` of exactly one frame as [`check_bytes_matched`] does, without the
-/// matched configurations.
+/// Checks the octets `bytes` of exactly one frame in strict mode as [`check_bytes_matched`] does,
+/// without the matched configurations (API-016, API-030).
+///
+/// # Errors
+/// The first check that fails, as a [`Rejection`].
+pub fn check_bytes<'a, F, L>(
+    bytes: &'a [u8],
+    lookup: &L,
+) -> Result<Checked<F>, Rejection<F::Reason>>
+where
+    F: CheckBytes<'a>,
+    L: ChannelLookup<F::Scid, F::VcId, Vc = F::Vc>
+        + MapLookup<F::Scid, F::VcId, F::MapId, Map = F::Map>
+        + PhysicalLookup<Physical = F::Physical>
+        + ?Sized,
+{
+    check_bytes_matched(bytes, lookup).map(|(checked, _)| checked)
+}
+
+/// Checks the octets `bytes` of exactly one frame in lenient mode as
+/// [`check_bytes_matched_lenient`] does, without the matched configurations (API-016, API-030,
+/// API-032).
 ///
 /// # Errors
 /// The first check that fails, as a [`Rejection`].
@@ -227,10 +267,9 @@ where
     clippy::type_complexity,
     reason = "the one result type of the pipeline; an alias would only rename its parts"
 )]
-pub fn check_bytes<'a, F, L>(
+pub fn check_bytes_lenient<'a, F, L>(
     bytes: &'a [u8],
     lookup: &L,
-    mode: DecodeMode,
 ) -> Result<Lenient<Checked<F>, F::Anomaly>, Rejection<F::Reason>>
 where
     F: CheckBytes<'a>,
@@ -239,13 +278,16 @@ where
         + PhysicalLookup<Physical = F::Physical>
         + ?Sized,
 {
-    check_bytes_matched(bytes, lookup, mode).map(|(checked, _)| checked)
+    check_bytes_matched_lenient(bytes, lookup).map(|(checked, _)| checked)
 }
 
 #[cfg(test)]
 #[cfg_attr(coverage_nightly, coverage(off))]
 mod tests {
-    use super::{Check, CheckBytes, Checked, Rejection, check_bytes, check_bytes_matched};
+    use super::{
+        Check, CheckBytes, Checked, Rejection, check_bytes, check_bytes_lenient,
+        check_bytes_matched, check_bytes_matched_lenient,
+    };
     use crate::anomaly::AnomalySet;
     use crate::error::{Error, ErrorKind};
     use crate::lookup::{ChannelLookup, MapLookup, PhysicalLookup};
@@ -374,17 +416,23 @@ mod tests {
     #[test]
     fn octets_are_checked_in_both_modes() {
         // req: GEN-060, API-016, API-030, API-032
-        let strict = check_bytes::<Demo, _>(&[3], &Limit(4), DecodeMode::Strict).unwrap();
-        assert!(strict.anomalies().is_empty());
-        let lenient = check_bytes::<Demo, _>(&[3], &Limit(4), DecodeMode::Lenient).unwrap();
+        let strict = check_bytes::<Demo, _>(&[3], &Limit(4)).unwrap();
+        assert_eq!(strict.into_frame(), Demo(3));
+        let lenient = check_bytes_lenient::<Demo, _>(&[3], &Limit(4)).unwrap();
         assert!(lenient.anomalies().contains(DemoAnomaly::Odd));
         assert_eq!(DemoAnomaly::ALL, &[DemoAnomaly::Odd]);
-        let (checked, matched) =
-            check_bytes_matched::<Demo, _>(&[2], &Limit(4), DecodeMode::Strict).unwrap();
-        assert_eq!((checked.into_view().into_frame(), matched), (Demo(2), 4));
-        let r = check_bytes::<Demo, _>(&[9], &Limit(4), DecodeMode::Strict).unwrap_err();
+        let (checked, matched) = check_bytes_matched::<Demo, _>(&[2], &Limit(4)).unwrap();
+        assert_eq!((checked.into_frame(), matched), (Demo(2), 4));
+        let (lenient_checked, matched) =
+            check_bytes_matched_lenient::<Demo, _>(&[3], &Limit(4)).unwrap();
+        assert!(lenient_checked.anomalies().contains(DemoAnomaly::Odd));
+        assert_eq!(
+            (lenient_checked.into_view().into_frame(), matched),
+            (Demo(3), 4)
+        );
+        let r = check_bytes::<Demo, _>(&[9], &Limit(4)).unwrap_err();
         assert_eq!(r.reason(), Why::TooBig);
-        let r = check_bytes::<Demo, _>(&[], &Limit(4), DecodeMode::Strict).unwrap_err();
+        let r = check_bytes::<Demo, _>(&[], &Limit(4)).unwrap_err();
         assert_eq!(r.error().kind(), ErrorKind::LengthMismatch);
         let _: Checked<Demo> = Demo(1).check(&1).unwrap();
     }

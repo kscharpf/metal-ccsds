@@ -4,9 +4,7 @@ The CCSDS 232.1-B-2 Communications Operation Procedure-1 as sans-I/O engines: FO
 
 ```rust
 use ccsds_cop1::{Farm1, Farm1Config, Farm1Input, Farm1Window};
-use ccsds_core::{
-    DecodeMode, SecuritySlices, ids::FrameSeqNum, security::{NoSecurity, SecurityLayout},
-};
+use ccsds_core::{ids::FrameSeqNum, security::SecurityLayout};
 use ccsds_tc::{
     ClcwStatus, FrameData, FrameFields, FrameType, PhysicalChannelConfig, SegmentHeaderUse,
     TcSpacecraftId, TcVcId, VcConfig, VcTable, check_frame, encode,
@@ -30,10 +28,9 @@ let n = encode(
     FrameData::Fdu { segment_header: None, user_data: &[0xA1, 0xB2] },
     &mut wire,
 )?;
-let plain = check_frame(&wire[..n], &table, DecodeMode::Strict)
+let plain = check_frame(&wire[..n], &table)
     .expect("valid frame")
-    .into_view()
-    .into_plain(NoSecurity)?;
+    .into_plain_unsecured()?;
 
 let config = Farm1Config {
     vc_id: vc,

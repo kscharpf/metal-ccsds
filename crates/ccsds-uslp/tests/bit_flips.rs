@@ -62,7 +62,7 @@ use ccsds_uslp::{
     MapConfig, OcfUse, PhysicalChannelConfig, Reason, SecurityScope, SourceOrDestination,
     TfdfHeader, TfdzRule, TransferFrameType, TruncatedFrameLen, Upid, UslpAnomaly, UslpFrame,
     UslpMapId, UslpSpacecraftId, UslpVcId, VcConfig, VcParams, VcTable, VcfCountLen, check_frame,
-    encode, encode_oid, encode_truncated,
+    check_frame_lenient, encode, encode_oid, encode_truncated,
 };
 
 /// `UslpFrame::decode` or `decode_lenient` as `mode` says, without the anomalies.
@@ -90,10 +90,15 @@ fn validate_with<'a>(
      ),
     mode: DecodeMode,
 ) -> Result<(UslpFrame<'a>, AnomalySet<UslpAnomaly>), Rejection<Reason>> {
-    check_frame(bytes, table, mode).map(|v| {
-        let (v, anomalies) = v.into_parts();
-        (v.into_frame(), anomalies)
-    })
+    match mode {
+        DecodeMode::Strict => {
+            check_frame(bytes, table).map(|v| (v.into_frame(), AnomalySet::empty()))
+        }
+        DecodeMode::Lenient => check_frame_lenient(bytes, table).map(|v| {
+            let (v, anomalies) = v.into_parts();
+            (v.into_frame(), anomalies)
+        }),
+    }
 }
 
 /// `validate_with` without the anomalies.
@@ -340,8 +345,8 @@ fn a_double_bit_error_32767_bits_apart_passes_the_fecf() {
     let mut bytes = longest.octets.clone();
     flip(&mut bytes, i);
     flip(&mut bytes, j);
-    let sent = check_frame(&longest.octets, &longest.table, DecodeMode::Strict).unwrap();
-    let got = check_frame(&bytes, &longest.table, DecodeMode::Strict).unwrap();
+    let sent = check_frame(&longest.octets, &longest.table).unwrap();
+    let got = check_frame(&bytes, &longest.table).unwrap();
     assert_eq!(got.len(), sent.len());
     assert_ne!(got.tfdz(), sent.tfdz());
 }

@@ -35,7 +35,6 @@ use ccsds_cop1::{
     Fop1Config, Fop1Input, Fop1Output, Fop1State, Fop1Target, FrameKind, Notification,
     SuspendState, TimeoutType, fop1_max_actions,
 };
-use ccsds_core::DecodeMode;
 use ccsds_core::ids::FrameSeqNum;
 use ccsds_core::security::SecurityLayout;
 use ccsds_core::time::{Duration, Instant};
@@ -395,9 +394,8 @@ impl World {
 
     /// A frame arrives at the flight end.
     fn frame_arrives(&mut self, bytes: &[u8]) {
-        use ccsds_core::{SecuritySlices, security::NoSecurity};
-        if let Ok(valid) = check_frame(bytes, &self.channels, DecodeMode::Strict) {
-            let plain = valid.into_view().into_plain(NoSecurity).unwrap();
+        if let Ok(valid) = check_frame(bytes, &self.channels) {
+            let plain = valid.into_plain_unsecured().unwrap();
             let input = Farm1Input::from_tc(&plain, self.buffer_free);
             self.flight_input(input);
         } else {

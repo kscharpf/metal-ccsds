@@ -6,7 +6,6 @@
 )]
 
 use crate::{Call, Execution, GroundNode, OpsEntry};
-use metal_ccsds::core::DecodeMode;
 use metal_ccsds::core::crc::Crc16;
 use metal_ccsds::core::ids::{Apid, SpacecraftId, VcId};
 use metal_ccsds::tc::{
@@ -174,10 +173,7 @@ fn the_uplink_frames_have_the_fields_of_the_schedule() {
         assert_eq!(frame[..5], head);
         assert_eq!(frame[5], segment);
         // Strict decoding with the FECF (TC-021): Type-BD, VC 0, N(S) = 0.
-        assert!(
-            check_frame(frame, &table, DecodeMode::Strict).is_ok(),
-            "frame at {when}"
-        );
+        assert!(check_frame(frame, &table).is_ok(), "frame at {when}");
         let decoded = TcFrame::decode(frame, &table).unwrap();
         assert_eq!(decoded.frame_type(), FrameType::Bd);
         assert_eq!(decoded.spacecraft_id().get(), SPACECRAFT_ID);

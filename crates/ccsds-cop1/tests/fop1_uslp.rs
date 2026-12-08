@@ -713,13 +713,10 @@ fn fop1_and_farm1_deliver_over_uslp_frames_through_a_loss() {
                 dropped = true;
                 continue;
             }
-            let checked = ccsds_core::SecuritySlices::into_plain(
-                ccsds_uslp::check_frame(&frame, &t, ccsds_core::DecodeMode::Strict)
-                    .unwrap()
-                    .into_view(),
-                ccsds_core::security::NoSecurity,
-            )
-            .unwrap();
+            let checked = ccsds_uslp::check_frame(&frame, &t)
+                .unwrap()
+                .into_plain_unsecured()
+                .unwrap();
             let (after, actions) = farm
                 .step(Farm1Input::from_uslp(&checked, true).unwrap(), &mut out)
                 .unwrap();

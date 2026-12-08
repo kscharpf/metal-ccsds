@@ -396,38 +396,35 @@ proptest! {
             let before = f.state();
             let stepped = match op {
                 FarmOp::Ad(n, buffer_available, data) => {
-                    use ccsds_core::{SecuritySlices, security::NoSecurity};
                     let seq = match n {
                         Ok(o) => f.v_r().get().wrapping_add(*o),
                         Err(abs) => abs.get(),
                     };
                     let wire = build(0x00, seq, data);
-                    let plain = ccsds_tc::check_frame(&wire, &table, ccsds_core::DecodeMode::Lenient)
+                    let plain = ccsds_tc::check_frame_lenient(&wire, &table)
                         .unwrap()
                         .into_view()
-                        .into_plain(NoSecurity)
+                        .into_plain_unsecured()
                         .unwrap();
                     f.step(Farm1Input::from_tc(&plain, *buffer_available), &mut area)
                 }
                 FarmOp::Bd(data) => {
-                    use ccsds_core::{SecuritySlices, security::NoSecurity};
                     let wire = build(0x20, 0, data);
-                    let plain = ccsds_tc::check_frame(&wire, &table, ccsds_core::DecodeMode::Lenient)
+                    let plain = ccsds_tc::check_frame_lenient(&wire, &table)
                         .unwrap()
                         .into_view()
-                        .into_plain(NoSecurity)
+                        .into_plain_unsecured()
                         .unwrap();
                     f.step(Farm1Input::from_tc(&plain, true), &mut area)
                 }
                 FarmOp::Bc(command) => {
-                    use ccsds_core::{SecuritySlices, security::NoSecurity};
                     let cmd = command.map(ControlCommand::to_octets);
                     let payload = cmd.as_ref().map_or(&[0xFF][..], |c| c.as_slice());
                     let wire = build(0x30, 0, payload);
-                    let plain = ccsds_tc::check_frame(&wire, &table, ccsds_core::DecodeMode::Lenient)
+                    let plain = ccsds_tc::check_frame_lenient(&wire, &table)
                         .unwrap()
                         .into_view()
-                        .into_plain(NoSecurity)
+                        .into_plain_unsecured()
                         .unwrap();
                     f.step(Farm1Input::from_tc(&plain, true), &mut area)
                 }

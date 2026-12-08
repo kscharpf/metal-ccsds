@@ -551,6 +551,34 @@ impl ReceiverChannel {
     }
 }
 
+#[cfg(feature = "tm")]
+impl From<TmChannel> for ReceiverChannel {
+    fn from(ch: TmChannel) -> Self {
+        Self::Tm(ch)
+    }
+}
+
+#[cfg(feature = "tc")]
+impl From<TcChannel> for ReceiverChannel {
+    fn from(ch: TcChannel) -> Self {
+        Self::Tc(ch)
+    }
+}
+
+#[cfg(feature = "aos")]
+impl From<AosChannel> for ReceiverChannel {
+    fn from(ch: AosChannel) -> Self {
+        Self::Aos(ch)
+    }
+}
+
+#[cfg(feature = "uslp")]
+impl From<UslpChannel> for ReceiverChannel {
+    fn from(ch: UslpChannel) -> Self {
+        Self::Uslp(ch)
+    }
+}
+
 /// Protocol-specific parameters of one VC in a [`FrameReceiver`] (LNK-050).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum ReceiverVcParams {
@@ -645,6 +673,20 @@ impl VcEntry {
     }
 }
 
+#[cfg(feature = "tm")]
+impl From<ccsds_tm::VcConfig> for VcEntry {
+    fn from(vc: ccsds_tm::VcConfig) -> Self {
+        Self::tm(vc.vc_id(), TmVc::new(vc, true))
+    }
+}
+
+#[cfg(feature = "aos")]
+impl From<ccsds_aos::VcConfig> for VcEntry {
+    fn from(vc: ccsds_aos::VcConfig) -> Self {
+        Self::aos(vc.vc_id(), AosVc::from(vc))
+    }
+}
+
 /// The configuration of a `FrameReceiver` (LNK-050, LNK-079; docs/04-engines.md §3.1).
 ///
 /// Built only by [`new`](Self::new) and [`with_raw_frames`](Self::with_raw_frames), which check
@@ -676,7 +718,7 @@ impl<const V: usize> FrameReceiverConfig<V> {
             return Err(Error::new(ErrorKind::CapacityExceeded).with_field(field::VC_ID));
         }
         let proto = channel.link_protocol();
-        let mut table = [None; V];
+        let mut table: [Option<VcEntry>; V] = [None; V];
         let mut dst: &mut [Option<VcEntry>] = &mut table;
         let mut rest = vcs;
         // bound: at most `V` iterations (`dst` and `rest` shrink by one each step).
@@ -724,6 +766,141 @@ impl<const V: usize> FrameReceiverConfig<V> {
             raw_frames: on,
             ..self
         })
+    }
+
+    /// Builds a configuration from `channel` and an iterator of `VcEntry` items, applying the
+    /// same checks as [`Self::new`].
+    #[cfg(any(feature = "tm", feature = "tc", feature = "aos", feature = "uslp"))]
+    fn from_entries(
+        channel: ReceiverChannel,
+        entries: impl IntoIterator<Item = VcEntry>,
+    ) -> Result<Self> {
+        let bad_len = Error::new(ErrorKind::InvalidConfig).with_field(field::FRAME_LEN);
+        let frame_len = channel.frame_len();
+        let proto = channel.link_protocol();
+        let mut table: [Option<VcEntry>; V] = [None; V];
+        let mut count = 0usize;
+        for entry in entries {
+            if !entry.params.link_protocol().eq(proto) {
+                return Err(Error::new(ErrorKind::InvalidConfig).with_field(field::LINK_PROTOCOL));
+            }
+            if table
+                .iter()
+                .take(count)
+                .any(|slot| slot.is_some_and(|e| e.vc == entry.vc))
+            {
+                return Err(Error::new(ErrorKind::InvalidConfig).with_field(field::VC_ID));
+            }
+            if !channel.agrees(entry.vc, &entry.params) {
+                return Err(Error::new(ErrorKind::InvalidConfig).with_field(field::VC_ID));
+            }
+            if !channel.fits(frame_len, Some(&entry.params)) {
+                return Err(bad_len);
+            }
+            let Some(slot) = table.get_mut(count) else {
+                return Err(Error::new(ErrorKind::CapacityExceeded).with_field(field::VC_ID));
+            };
+            *slot = Some(entry);
+            count = count.saturating_add(1);
+        }
+        Ok(Self {
+            channel,
+            vcs: table,
+            raw_frames: false,
+        })
+    }
+
+    /// Builds a TM receiver configuration directly from a codec [`ccsds_tm::TmMasterChannelConfig`],
+    /// serving every configured VC and deriving `MC_OCF`/`VC_OCF` and `MC_FSH`/`VC_FSH` delivery
+    /// services from the master channel (132.0 §5; LNK-050, LNK-053).
+    ///
+    /// # Errors
+    /// As [`Self::new`].
+    #[cfg(feature = "tm")]
+    pub fn from_tm_master(mc: &ccsds_tm::TmMasterChannelConfig) -> Result<Self> {
+        let ocf = if mc.ocf() {
+            DeliveryService::Mc
+        } else if mc.vcs().any(ccsds_tm::VcConfig::ocf) {
+            DeliveryService::Vc
+        } else {
+            DeliveryService::None
+        };
+        let fsh = if mc.fsh().is_some() {
+            DeliveryService::Mc
+        } else if mc.vcs().any(|vc| vc.fsh().is_some()) {
+            DeliveryService::Vc
+        } else {
+            DeliveryService::None
+        };
+        let mc_fsh = mc.fsh();
+        let channel = ReceiverChannel::Tm(TmChannel::new(mc.physical(), ocf, fsh));
+        Self::from_entries(
+            channel,
+            mc.vcs().map(|vc| {
+                let cfg = match mc_fsh {
+                    Some(len) => vc.with_fsh(len),
+                    None => *vc,
+                };
+                VcEntry::tm(vc.vc_id(), TmVc::new(cfg, true))
+            }),
+        )
+    }
+
+    /// Builds an AOS receiver configuration directly from a codec [`ccsds_aos::VcTable`], serving
+    /// every configured VC (732.0 §5; LNK-050).
+    ///
+    /// # Errors
+    /// As [`Self::new`].
+    #[cfg(feature = "aos")]
+    pub fn from_aos_table<const N: usize>(table: &ccsds_aos::VcTable<N>) -> Result<Self> {
+        let channel = ReceiverChannel::Aos(AosChannel::new(table.physical()));
+        Self::from_entries(channel, table.vcs().copied().map(VcEntry::from))
+    }
+
+    /// Builds a TC receiver configuration directly from a codec [`ccsds_tc::VcTable`], serving
+    /// every configured VC (232.0 §5; LNK-050).
+    ///
+    /// # Errors
+    /// As [`Self::new`].
+    #[cfg(feature = "tc")]
+    pub fn from_tc_table<const N: usize, const M: usize>(
+        table: &ccsds_tc::VcTable<N, M>,
+    ) -> Result<Self> {
+        let channel = ReceiverChannel::Tc(TcChannel::new(table.physical()));
+        Self::from_entries(
+            channel,
+            table.vcs().map(|vc| VcEntry::tc(vc.vc_id(), TcVc::SERVED)),
+        )
+    }
+
+    /// Builds a USLP receiver configuration directly from a codec [`ccsds_uslp::VcTable`], serving
+    /// every configured non-OID VC with its configured MAPs, OCF delivery service `ocf`, and COP
+    /// mode `cop` (732.1 §5; LNK-050).
+    ///
+    /// # Errors
+    /// As [`UslpChannel::new`] and [`Self::new`].
+    #[cfg(feature = "uslp")]
+    pub fn from_uslp_table<const N: usize, const M: usize>(
+        table: &ccsds_uslp::VcTable<N, M>,
+        ocf: DeliveryService,
+        cop: CopInEffect,
+    ) -> Result<Self> {
+        let channel = ReceiverChannel::Uslp(UslpChannel::new(table.physical(), ocf)?);
+        Self::from_entries(
+            channel,
+            table
+                .vcs()
+                .filter(|vc| vc.vc_id().get() != ccsds_uslp::OID_VCID)
+                .map(|vc| {
+                    let maps = table
+                        .maps()
+                        .filter(|m| {
+                            m.spacecraft_id() == vc.spacecraft_id() && m.vc_id() == vc.vc_id()
+                        })
+                        .fold(MapSet::default(), |set, m| set.with(m.map_id()));
+                    VcEntry::uslp(vc.vc_id(), UslpVc::new(maps, cop, VcService::Served))
+                }),
+        )
     }
 
     /// The frame length of the physical channel.

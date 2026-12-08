@@ -92,6 +92,17 @@ impl MapSet {
         Self(set)
     }
 
+    /// The same set with `map` added.
+    #[must_use]
+    #[expect(
+        clippy::as_conversions,
+        reason = "lossless widening u8 (4-bit MapId) -> u32 for const shift"
+    )]
+    pub const fn with(self, map: MapId<4>) -> Self {
+        // wrap: cannot overflow, 4-bit `MapId` is in `0..=15 < u16::BITS`
+        Self(self.0 | 1u16.wrapping_shl(map.get() as u32))
+    }
+
     /// Whether `map` is in the set.
     #[must_use]
     #[expect(

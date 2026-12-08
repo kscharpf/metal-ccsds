@@ -182,11 +182,11 @@ Failure modes of `ccsds-aos` and its C ABI (the AOS functions), in the format of
 | Status | `residual` |
 | Severity | S1 |
 | Failure mode | A header field read by the caller from the input octets differs from the one `AosFrame` reports, after the FHEC corrected one or two symbols |
-| Cause | `as_bytes()` returns the whole frame as received, header octets uncorrected (`file:crates/ccsds-aos/src/view.rs`); `header()`, `scid()`, `vcid()`, and the other accessors report the corrected values. A caller that routes on a VCID it peeked from the input, or recomputes a CRC over `as_bytes()`, uses the uncorrected header |
+| Cause | `octets()` returns the whole frame as received, header octets uncorrected (`file:crates/ccsds-aos/src/view.rs`); `header()`, `spacecraft_id()`, `vc_id()`, and the other accessors report the corrected values. A caller that routes on a VCID it peeked from the input, or recomputes a CRC over `octets()`, uses the uncorrected header |
 | Mission effect | A frame routed on a symbol the FHEC had corrected: the channel of the damaged header, not of the frame sent |
 | Requirements | AOS-014, API-014 |
 | Evidence | `vector:aos-fhec-c1-011`; `vector:aos-fhec-c2-002`; `vector:aos-fhecf-dec-002-s`; `vector:aos-fhecf-hdr-001`; `test:crates/ccsds-aos/tests/properties.rs::two_symbol_errors_are_corrected`; `test:crates/ccsds-aos/src/view.rs::length_fhec_and_fecf_come_first`; `test:crates/ccsds-aos/src/header.rs::fhec_corrects_before_fields_are_read`; `test:crates/ccsds-ffi/tests/aos.rs::the_header_decodes_alone`; `test:crates/ccsds-ffi/tests/aos.rs::the_fhec_takes_whole_headers` |
-| Residual risk | The tests show the corrected header equal to the one sent while `as_bytes()` still holds the damaged octets (`two_symbol_errors_are_corrected`, `length_fhec_and_fecf_come_first`), and the accessor's documentation says the octets may differ. The C ABI returns the corrected octets in the corrected-octets field of the C header struct. Nothing stops a caller from reading the input; that use is outside the library |
+| Residual risk | The tests show the corrected header equal to the one sent while `octets()` still holds the damaged octets (`two_symbol_errors_are_corrected`, `length_fhec_and_fecf_come_first`), and the accessor's documentation says the octets may differ. The C ABI returns the corrected octets in the corrected-octets field of the C header struct. Nothing stops a caller from reading the input; that use is outside the library |
 | Assumptions | — |
 | Proposals | — |
 | Claims | `ac:AC-1.3`; `ac:AC-5.5` |

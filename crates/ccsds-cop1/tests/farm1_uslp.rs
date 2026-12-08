@@ -15,7 +15,7 @@ use ccsds_cop1::{
 };
 use ccsds_core::ids::FrameSeqNum;
 use ccsds_core::security::SecurityLayout;
-use ccsds_core::{Checked, DecodeMode, ErrorKind, field};
+use ccsds_core::{Checked, ErrorKind, field};
 use ccsds_tc::{ClcwStatus, ControlCommand, TcVcId};
 use ccsds_uslp::{
     FrameContent, FrameFields, FrameKind, MapConfig, OcfUse, PhysicalChannelConfig,
@@ -87,11 +87,9 @@ fn encoded(
 }
 
 fn check<'a>(table: &VcTable<1, 1>, octets: &'a [u8]) -> ccsds_core::Plain<Checked<UslpFrame<'a>>> {
-    use ccsds_core::{SecuritySlices, security::NoSecurity};
-    check_frame(octets, table, DecodeMode::Strict)
+    check_frame(octets, table)
         .unwrap()
-        .into_view()
-        .into_plain(NoSecurity)
+        .into_plain_unsecured()
         .unwrap()
 }
 

@@ -198,7 +198,7 @@ mod tests {
     use crate::tfdf::TfdzRule;
     use crate::upid::Upid;
     use crate::view::UslpFrame;
-    use ccsds_core::{DecodeMode, ErrorDetail, ErrorKind};
+    use ccsds_core::{ErrorDetail, ErrorKind};
     use std::vec;
 
     #[test]
@@ -263,12 +263,9 @@ mod tests {
         let t = variable();
         let mut bytes = vec![0xC0, 0x15, 0x58, 0x85, 0xE5];
         bytes.extend(1..=7);
-        assert_eq!(
-            check_frame(&bytes, &t, DecodeMode::Strict).map(|f| f.len()),
-            Ok(12)
-        );
+        assert_eq!(check_frame(&bytes, &t).map(|f| f.len()), Ok(12));
         bytes.push(0);
-        let r = check_frame(&bytes, &t, DecodeMode::Strict).unwrap_err();
+        let r = check_frame(&bytes, &t).unwrap_err();
         assert_eq!(r.reason(), Reason::LengthMismatch);
         assert_eq!(r.error().field(), Some(field::FRAME_LEN));
     }

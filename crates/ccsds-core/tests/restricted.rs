@@ -712,6 +712,42 @@ proptest! {
             None => prop_assert!(len > whole.len()),
         }
     }
+
+    #[test]
+    fn plain_unsecured_accepts_only_empty_security_fields(
+        header in prop::collection::vec(any::<u8>(), 0..8),
+        data in prop::collection::vec(any::<u8>(), 0..16),
+        trailer in prop::collection::vec(any::<u8>(), 0..8),
+    ) {
+        // restricted: Plain
+        // req: API-017, API-070, API-074, RS-023, VER-023
+        struct SliceFrame<'a> {
+            header: &'a [u8],
+            data: &'a [u8],
+            trailer: &'a [u8],
+        }
+        impl ccsds_core::SecuritySlices for SliceFrame<'_> {
+            fn frame_octets(&self) -> &[u8] { self.data }
+            fn security_header(&self) -> &[u8] { self.header }
+            fn data_field(&self) -> &[u8] { self.data }
+            fn security_trailer(&self) -> &[u8] { self.trailer }
+        }
+        let frame = SliceFrame {
+            header: &header,
+            data: &data,
+            trailer: &trailer,
+        };
+        match ccsds_core::Plain::unsecured(frame) {
+            Ok(plain) => {
+                prop_assert!(header.is_empty() && trailer.is_empty());
+                prop_assert_eq!(plain.data, data.as_slice());
+            }
+            Err(e) => {
+                prop_assert!(!header.is_empty() || !trailer.is_empty());
+                prop_assert_eq!(e.kind(), ErrorKind::InvalidField);
+            }
+        }
+    }
 }
 
 /// Bypass and Control Command Flags: three of the four combinations are frame kinds, each with

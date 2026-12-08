@@ -1894,3 +1894,403 @@ fn aos_fhec_corrected_header_drives_routing_and_counting() {
         "expected 1-frame gap on VC 1 after count 2 -> 4, got {out4:?}"
     );
 }
+
+#[test]
+fn tm_mc_ocf_accepts_vc_without_vc_ocf_flag() {
+    // req: LNK-050, LNK-053
+    use ccsds_core::ids::SpacecraftId;
+    use ccsds_tm::{
+        DataFieldContent, FshLen, PhysicalChannelConfig, TmMasterChannelConfig, VcConfig,
+    };
+
+    let pc = PhysicalChannelConfig::new(LEN, false).unwrap();
+    let scid = SpacecraftId::<10>::new(0x123).unwrap();
+    // MC_OCF = true, MC_FSH = Some(2), VC has neither ocf nor fsh set.
+    let mc = TmMasterChannelConfig::new(pc, scid, FshLen::new(2), true)
+        .with_vc(VcConfig::new(
+            VcId::<3>::new(0).unwrap(),
+            DataFieldContent::Packets,
+        ))
+        .unwrap();
+    let cfg = FrameReceiverConfig::<2>::from_tm_master(&mc).unwrap();
+    assert!(matches!(
+        cfg.channel(),
+        ReceiverChannel::Tm(ch) if ch.ocf() == DeliveryService::Mc && ch.fsh() == DeliveryService::Mc
+    ));
+    let mut rx = FrameReceiver::new(cfg);
+    // Frame carrying OCF + 2-octet FSH is accepted and delivers both at MasterChannel scope.
+    let ok = tm_frame(0, 0, 0, 0, false, &[0x01, 0xAA], Some(CLCW));
+    let plain = ccsds_tm::check_frame(&ok, &mc)
+        .unwrap()
+        .into_unsecured()
+        .unwrap();
+    let mut area = [0_u8; LEN];
+    let actions = rx.receive(PlainFrame::from(plain), &mut area).unwrap();
+    assert!(actions.iter().any(|a| matches!(
+        a,
+        ReceiverOutput::Ocf {
+            scope: ChannelScope::MasterChannel,
+            ..
+        }
+    )));
+    assert!(actions.iter().any(|a| matches!(
+        a,
+        ReceiverOutput::FshSdu {
+            scope: ChannelScope::MasterChannel,
+            ..
+        }
+    )));
+    // Frame missing OCF on an MC_OCF channel is refused with InvalidField(ocf_flag).
+    let no_ocf = tm_frame(0, 1, 1, 0, false, &[0x01, 0xAA], None);
+    let plain_no_ocf =
+        ccsds_core::Plain::unsecured(ccsds_tm::TmFrame::decode(&no_ocf, &pc).unwrap()).unwrap();
+    let err = rx
+        .receive(PlainFrame::from(plain_no_ocf), &mut area)
+        .unwrap_err();
+    assert_eq!(
+        (err.kind(), err.field()),
+        (ErrorKind::InvalidField, Some(field::OCF_FLAG))
+    );
+
+    // VC_OCF / VC_FSH and None branches of from_tm_master + capacity exceeded.
+    let mc_vc = TmMasterChannelConfig::new(pc, scid, None, false)
+        .with_vc(
+            VcConfig::new(VcId::<3>::new(0).unwrap(), DataFieldContent::Packets)
+                .with_ocf()
+                .with_fsh(FshLen::new(2).unwrap()),
+        )
+        .unwrap()
+        .with_vc(VcConfig::new(
+            VcId::<3>::new(1).unwrap(),
+            DataFieldContent::VcaSdu,
+        ))
+        .unwrap();
+    let cfg_vc = FrameReceiverConfig::<2>::from_tm_master(&mc_vc).unwrap();
+    assert!(matches!(
+        cfg_vc.channel(),
+        ReceiverChannel::Tm(ch) if ch.ocf() == DeliveryService::Vc && ch.fsh() == DeliveryService::Vc
+    ));
+    assert_eq!(
+        FrameReceiverConfig::<1>::from_tm_master(&mc_vc)
+            .unwrap_err()
+            .kind(),
+        ErrorKind::CapacityExceeded
+    );
+    let mc_none = TmMasterChannelConfig::new(pc, scid, None, false)
+        .with_vc(VcConfig::new(
+            VcId::<3>::new(0).unwrap(),
+            DataFieldContent::Packets,
+        ))
+        .unwrap();
+    let cfg_none = FrameReceiverConfig::<1>::from_tm_master(&mc_none).unwrap();
+    assert!(matches!(
+        cfg_none.channel(),
+        ReceiverChannel::Tm(ch) if ch.ocf() == DeliveryService::None && ch.fsh() == DeliveryService::None
+    ));
+}
+
+#[test]
+#[expect(
+    clippy::too_many_lines,
+    reason = "exercises all four protocol table constructors and From conversions"
+)]
+fn receiver_table_constructors() {
+    // req: LNK-050
+    use ccsds_core::ids::{MapId, SpacecraftId, VcId};
+    use ccsds_core::security::SecurityLayout;
+    use ccsds_link::protocol::LinkProtocol;
+
+    // AOS table -> FrameReceiverConfig (all 4 DataFieldContent variants + unserved).
+    let scid10 = SpacecraftId::<10>::new(7).unwrap();
+    let aos_pc =
+        ccsds_aos::PhysicalChannelConfig::new(LEN, false, 0, false, ccsds_aos::AosEdition::Issue5)
+            .unwrap();
+    let aos_vc0 = ccsds_aos::VcConfig::new(
+        scid10,
+        VcId::<6>::new(0).unwrap(),
+        ccsds_aos::DataFieldContent::Mpdu,
+    )
+    .unwrap()
+    .with_ocf();
+    let aos_vc1 = ccsds_aos::VcConfig::new(
+        scid10,
+        VcId::<6>::new(1).unwrap(),
+        ccsds_aos::DataFieldContent::VcaSdu,
+    )
+    .unwrap();
+    let aos_vc2 = ccsds_aos::VcConfig::new(
+        scid10,
+        VcId::<6>::new(2).unwrap(),
+        ccsds_aos::DataFieldContent::Bpdu,
+    )
+    .unwrap();
+    let aos_vc3 = ccsds_aos::VcConfig::new(
+        scid10,
+        VcId::<6>::new(3).unwrap(),
+        ccsds_aos::DataFieldContent::IdleData,
+    )
+    .unwrap();
+    let aos_table =
+        ccsds_aos::VcTable::<4>::new(aos_pc, &[aos_vc0, aos_vc1, aos_vc2, aos_vc3]).unwrap();
+    let aos_rx = FrameReceiverConfig::<4>::from_aos_table(&aos_table).unwrap();
+    assert_eq!(aos_rx.vcs().count(), 4);
+    assert_eq!(
+        AosVc::from_config(&aos_vc0, false).content(),
+        AosContent::Unserved
+    );
+    assert_eq!(
+        ReceiverChannel::from(AosChannel::from(aos_pc)).link_protocol(),
+        LinkProtocol::Aos
+    );
+    assert_eq!(
+        VcEntry::from(ccsds_tm::VcConfig::new(
+            VcId::<3>::new(0).unwrap(),
+            ccsds_tm::DataFieldContent::Packets,
+        ))
+        .vc(),
+        0
+    );
+
+    // TC table -> FrameReceiverConfig.
+    let tc_phys = ccsds_tc::PhysicalChannelConfig::new(64, false).unwrap();
+    let tc_chan = ccsds_tc::VcConfig::new(
+        scid10,
+        VcId::<6>::new(1).unwrap(),
+        64,
+        ccsds_tc::SegmentHeaderUse::Present,
+    )
+    .unwrap();
+    let tc_map = ccsds_tc::MapConfig::new(
+        scid10,
+        VcId::<6>::new(1).unwrap(),
+        MapId::<6>::new(2).unwrap(),
+        SecurityLayout::NONE,
+    );
+    let tc_table = ccsds_tc::VcTable::<1, 1>::new(tc_phys, &[tc_chan], &[tc_map]).unwrap();
+    assert_eq!(
+        FrameReceiverConfig::<1>::from_tc_table(&tc_table)
+            .unwrap()
+            .vcs()
+            .count(),
+        1
+    );
+    assert_eq!(
+        ReceiverChannel::from(TcChannel::from(tc_phys)).link_protocol(),
+        LinkProtocol::Tc
+    );
+
+    // USLP table -> FrameReceiverConfig (skips OID VC 63).
+    let scid16 = SpacecraftId::<16>::new(7).unwrap();
+    let uslp_phys =
+        ccsds_uslp::PhysicalChannelConfig::new(ccsds_uslp::TransferFrameType::Fixed, LEN, 0, false)
+            .unwrap();
+    let uslp_chan = ccsds_uslp::VcConfig::new(
+        scid16,
+        VcId::<6>::new(0).unwrap(),
+        ccsds_uslp::VcParams::new(ccsds_uslp::TransferFrameType::Fixed),
+    )
+    .unwrap();
+    let uslp_oid = ccsds_uslp::VcConfig::new(
+        scid16,
+        VcId::<6>::new(ccsds_uslp::OID_VCID).unwrap(),
+        ccsds_uslp::VcParams::new(ccsds_uslp::TransferFrameType::Fixed),
+    )
+    .unwrap();
+    let uslp_map = ccsds_uslp::MapConfig::new(
+        scid16,
+        VcId::<6>::new(0).unwrap(),
+        MapId::<4>::new(0).unwrap(),
+        SecurityLayout::NONE,
+    );
+    let uslp_table =
+        ccsds_uslp::VcTable::<2, 1>::new(uslp_phys, &[uslp_chan, uslp_oid], &[uslp_map]).unwrap();
+    assert_eq!(
+        FrameReceiverConfig::<2>::from_uslp_table(
+            &uslp_table,
+            DeliveryService::None,
+            CopInEffect::Disabled,
+        )
+        .unwrap()
+        .vcs()
+        .count(),
+        1
+    );
+    assert_eq!(
+        ReceiverChannel::from(UslpChannel::new(uslp_phys, DeliveryService::None).unwrap())
+            .link_protocol(),
+        LinkProtocol::Uslp
+    );
+    let tm_physical = ccsds_tm::PhysicalChannelConfig::new(LEN, false).unwrap();
+    assert_eq!(
+        ReceiverChannel::from(TmChannel::new(
+            tm_physical,
+            DeliveryService::None,
+            DeliveryService::None
+        ))
+        .link_protocol(),
+        LinkProtocol::Tm
+    );
+}
+
+#[test]
+#[expect(
+    clippy::too_many_lines,
+    reason = "exercises mux, extractor, and reassembler config helpers across protocols"
+)]
+fn mux_extractor_and_reassembler_helpers() {
+    // req: LNK-060, LNK-070, LNK-073
+    use ccsds_core::ids::{MapId, SpacecraftId, VcId};
+    use ccsds_core::security::SecurityLayout;
+    use ccsds_link::common::{Qos, ValidPvns};
+    use ccsds_link::extractor::PacketExtractorConfig;
+    use ccsds_link::mux::{
+        AosChannel as MuxAosChannel, AosVc as MuxAosVc, MuxChannel, MuxVcParams,
+        TmChannel as MuxTmChannel, TmVc as MuxTmVc, UslpChannel as MuxUslpChannel,
+        UslpVc as MuxUslpVc, VcConfig as MuxVcConfig,
+    };
+    use ccsds_link::protocol::LinkProtocol;
+    use ccsds_link::protocol::UslpParams;
+    use ccsds_link::reassembler::{
+        MapReassemblerConfig, ReassemblerChannel, ReassemblerMap, TcReassemblerParams,
+    };
+
+    let scid10 = SpacecraftId::<10>::new(7).unwrap();
+    let scid16 = SpacecraftId::<16>::new(7).unwrap();
+    let tm_physical = ccsds_tm::PhysicalChannelConfig::new(LEN, false).unwrap();
+    let aos_pc =
+        ccsds_aos::PhysicalChannelConfig::new(LEN, false, 0, false, ccsds_aos::AosEdition::Issue5)
+            .unwrap();
+    let uslp_phys =
+        ccsds_uslp::PhysicalChannelConfig::new(ccsds_uslp::TransferFrameType::Fixed, LEN, 0, false)
+            .unwrap();
+
+    // Mux From conversions.
+    assert_eq!(
+        MuxChannel::from(MuxTmChannel::new(
+            tm_physical,
+            scid10,
+            VcId::<3>::new(7).unwrap()
+        ))
+        .link_protocol(),
+        LinkProtocol::Tm
+    );
+    assert_eq!(
+        MuxChannel::from(MuxAosChannel::new(aos_pc, scid10, false).unwrap()).link_protocol(),
+        LinkProtocol::Aos
+    );
+    assert_eq!(
+        MuxChannel::from(
+            MuxUslpChannel::new(
+                uslp_phys,
+                scid16,
+                ccsds_uslp::SourceOrDestination::Source,
+                ccsds_uslp::VcfCountLen::NONE,
+                None,
+            )
+            .unwrap()
+        )
+        .link_protocol(),
+        LinkProtocol::Uslp
+    );
+    let tm_vc_cfg = ccsds_tm::VcConfig::new(
+        VcId::<3>::new(0).unwrap(),
+        ccsds_tm::DataFieldContent::Packets,
+    );
+    assert_eq!(MuxVcConfig::from(tm_vc_cfg).vc(), 0);
+    assert_eq!(MuxVcConfig::from(MuxTmVc::new(tm_vc_cfg)).vc(), 0);
+    assert_eq!(
+        MuxVcConfig::new(MuxVcParams::from(MuxTmVc::new(tm_vc_cfg))).vc(),
+        0
+    );
+    let aos_vc0 = ccsds_aos::VcConfig::new(
+        scid10,
+        VcId::<6>::new(1).unwrap(),
+        ccsds_aos::DataFieldContent::Mpdu,
+    )
+    .unwrap();
+    assert_eq!(MuxVcConfig::from(aos_vc0).vc(), 1);
+    assert_eq!(MuxVcConfig::from(MuxAosVc::new(aos_vc0)).vc(), 1);
+    assert_eq!(
+        MuxVcConfig::new(MuxVcParams::from(MuxAosVc::new(aos_vc0))).vc(),
+        1
+    );
+    let uslp_chan = ccsds_uslp::VcConfig::new(
+        scid16,
+        VcId::<6>::new(2).unwrap(),
+        ccsds_uslp::VcParams::new(ccsds_uslp::TransferFrameType::Fixed),
+    )
+    .unwrap();
+    let mux_uslp_vc = MuxUslpVc::new(
+        uslp_chan,
+        MapId::<4>::new(0).unwrap(),
+        Qos::Expedited,
+        false,
+    )
+    .unwrap();
+    assert_eq!(MuxVcConfig::from(mux_uslp_vc).vc(), 2);
+    assert_eq!(MuxVcConfig::new(MuxVcParams::from(mux_uslp_vc)).vc(), 2);
+
+    // PacketExtractorConfig protocol helpers.
+    let pvns = ValidPvns::from_versions(&[0]).unwrap();
+    assert_eq!(
+        PacketExtractorConfig::tm(pvns, 128)
+            .unwrap()
+            .max_packet_len(),
+        128
+    );
+    assert_eq!(
+        PacketExtractorConfig::aos(ccsds_aos::AosEdition::Issue5, pvns, 128)
+            .unwrap()
+            .max_packet_len(),
+        128
+    );
+    assert_eq!(
+        PacketExtractorConfig::uslp(
+            UslpParams::new(
+                ccsds_uslp::Upid::Packets,
+                MapId::<4>::new(0).unwrap(),
+                Qos::Expedited,
+            )
+            .unwrap(),
+            pvns,
+            128,
+        )
+        .unwrap()
+        .max_packet_len(),
+        128
+    );
+
+    // MapReassemblerConfig and ReassemblerMap helpers.
+    let tc_map = ccsds_tc::MapConfig::new(
+        scid10,
+        VcId::<6>::new(1).unwrap(),
+        MapId::<6>::new(2).unwrap(),
+        SecurityLayout::NONE,
+    );
+    let tc_reasm_map = ReassemblerMap::tc_packets(&tc_map, 128).unwrap();
+    assert_eq!(
+        ReassemblerChannel::from(TcReassemblerParams::with_segment_header()).link_protocol(),
+        LinkProtocol::Tc
+    );
+    assert_eq!(
+        MapReassemblerConfig::<1>::tc(TcReassemblerParams::with_segment_header(), &[tc_reasm_map])
+            .unwrap()
+            .maps()
+            .count(),
+        1
+    );
+    let uslp_map = ccsds_uslp::MapConfig::new(
+        scid16,
+        VcId::<6>::new(0).unwrap(),
+        MapId::<4>::new(0).unwrap(),
+        SecurityLayout::NONE,
+    );
+    let uslp_reasm_map = ReassemblerMap::uslp_packets(&uslp_map, 128).unwrap();
+    assert_eq!(
+        MapReassemblerConfig::<1>::uslp(&[uslp_reasm_map])
+            .unwrap()
+            .maps()
+            .count(),
+        1
+    );
+}

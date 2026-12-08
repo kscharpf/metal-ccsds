@@ -13,13 +13,13 @@ use metal_ccsds::cop1::{
     FARM1_MAX_ACTIONS, Farm1, Farm1Actions, Farm1Config, Farm1Event, Farm1Input, Farm1Notify,
     Farm1Output, Farm1State, Farm1Window, FduKind,
 };
+use metal_ccsds::core::Result;
 use metal_ccsds::core::ids::FrameSeqNum;
-use metal_ccsds::core::security::{NoSecurity, SecurityLayout};
+use metal_ccsds::core::security::SecurityLayout;
 use metal_ccsds::core::time::Instant;
-use metal_ccsds::core::{DecodeMode, Result, SecuritySlices};
 use metal_ccsds::tc::{
     ClcwStatus, PhysicalChannelConfig, SegmentHeaderUse, TcSpacecraftId, TcVcId, VcConfig, VcTable,
-    check_frame,
+    check_frame_lenient,
 };
 
 use crate::abi::{self, Out, flag};
@@ -332,9 +332,8 @@ fn step_engine(
     match parse::<ccsds_farm1_input>(input.kind)? {
         ccsds_farm1_input::CCSDS_FARM1_INPUT_FRAME => {
             let buffer_available = flag(input.buffer_available)?;
-            let checked =
-                check_frame(data, &state.table, DecodeMode::Lenient).map_err(|r| r.error())?;
-            let plain = checked.into_view().into_plain(NoSecurity)?;
+            let checked = check_frame_lenient(data, &state.table).map_err(|r| r.error())?;
+            let plain = checked.into_view().into_plain_unsecured()?;
             state
                 .farm
                 .step(Farm1Input::from_tc(&plain, buffer_available), area)

@@ -19,7 +19,8 @@ use core::iter::FusedIterator;
 use core::marker::PhantomData;
 use core::num::NonZeroUsize;
 
-use crate::checked::{CheckBytes, Checked, check_bytes_matched};
+use crate::anomaly::AnomalySet;
+use crate::checked::{CheckBytes, Checked, check_bytes_matched, check_bytes_matched_lenient};
 use crate::error::{Error, ErrorKind};
 use crate::field::{FRAME_DATA_FIELD, FRAME_LEN};
 use crate::lookup::{ChannelLookup, MapLookup, PhysicalLookup};
@@ -487,16 +488,24 @@ where
         Peek::Frame(len) => {
             if let Some((frame_bytes, remaining)) = all.split_at_checked(len.get()) {
                 *rest = remaining;
-                return Some(
-                    match check_bytes_matched::<D::Frame<'a>, L>(frame_bytes, channels, mode) {
-                        Ok((frame, (vc, map))) => IntakeItem::Accepted { frame, vc, map },
-                        Err(rejection) => IntakeItem::Discarded {
-                            reason: D::Reason::from(rejection.reason()),
-                            octets: frame_bytes,
-                            error: rejection.error(),
-                        },
+                let checked = match mode {
+                    DecodeMode::Strict => {
+                        check_bytes_matched::<D::Frame<'a>, L>(frame_bytes, channels).map(
+                            |(frame, matched)| (Lenient::new(frame, AnomalySet::empty()), matched),
+                        )
+                    }
+                    DecodeMode::Lenient => {
+                        check_bytes_matched_lenient::<D::Frame<'a>, L>(frame_bytes, channels)
+                    }
+                };
+                return Some(match checked {
+                    Ok((frame, (vc, map))) => IntakeItem::Accepted { frame, vc, map },
+                    Err(rejection) => IntakeItem::Discarded {
+                        reason: D::Reason::from(rejection.reason()),
+                        octets: frame_bytes,
+                        error: rejection.error(),
                     },
-                );
+                });
             }
             match D::incomplete(all, len.get(), channels, mode) {
                 Some((reason, error)) => {

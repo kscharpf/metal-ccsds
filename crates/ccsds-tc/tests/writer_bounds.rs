@@ -13,7 +13,6 @@
     reason = "test fixtures fail loudly, and bookkeeping on lengths the fixtures bound (RS-018)"
 )]
 
-use ccsds_core::DecodeMode;
 use ccsds_core::ErrorKind;
 use ccsds_core::ids::FrameSeqNum;
 use ccsds_core::security::{FrameCtx, PreFilledSecurity, SecurityLayout};
@@ -124,7 +123,7 @@ fn encode_writes_only_the_frame() {
         let n = encode(&t, f, data, out.as_mut_slice()).unwrap();
         assert!(n < BUFFER);
         assert_eq!(out[n..], before[n..], "{f:?}");
-        assert!(check_frame(&out[..n], &t, DecodeMode::Strict).is_ok());
+        assert!(check_frame(&out[..n], &t).is_ok());
         // The buffer exactly as long as the frame.
         let mut exact = before[..n].to_vec();
         assert_eq!(encode(&t, f, data, exact.as_mut_slice()), Ok(n));
@@ -222,7 +221,7 @@ fn begin_and_finish_write_only_the_reservation() {
             assert_eq!(out[total..], before[total..], "vc {vc_id}, {user_len}");
             let frame = TcFrame::decode(&out[..n], &t).unwrap();
             assert_eq!(frame.len(), n);
-            assert!(check_frame(&out[..n], &t, DecodeMode::Strict).is_ok());
+            assert!(check_frame(&out[..n], &t).is_ok());
         }
         // `begin` alone writes within the reservation.
         let before = pattern(BUFFER);

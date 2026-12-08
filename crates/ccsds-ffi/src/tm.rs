@@ -1123,8 +1123,7 @@ pub unsafe extern "C" fn ccsds_tm_encode(
 /// API-020).
 ///
 /// The frame goes into the start of `out`, its data field filled with the next octets of the OID
-/// generator `oid`, as `ccsds_tm::encode_oid` does with the Fibonacci form, and
-/// `encode_oid_galois` with the Galois form, which gives the same octets.
+/// generator `oid`, as `ccsds_tm::encode_oid` does.
 ///
 /// The First Header Pointer is `0x7FE`. `content` gives the Secondary Header Data Field and the
 /// OCF (132.0 §4.1.4.6.3 note 1); its other buffers must be empty, since the library fills the
