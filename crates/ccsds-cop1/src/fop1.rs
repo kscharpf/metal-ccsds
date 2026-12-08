@@ -1910,6 +1910,40 @@ mod tests {
         )
         .unwrap_err();
         assert_eq!(err.kind(), ErrorKind::InvalidField);
+        // Exercise the exact same four paths through `Fop1::step` directly.
+        assert_eq!(
+            f.step(Fop1Input::Timeout, Instant::from_micros(2), &mut out)
+                .unwrap()
+                .len(),
+            0
+        );
+        assert_eq!(
+            f.step(
+                Fop1Input::RequestAd {
+                    handle: 2,
+                    fdu: &[]
+                },
+                Instant::from_micros(3),
+                &mut out,
+            )
+            .unwrap_err()
+            .kind(),
+            ErrorKind::InvalidField
+        );
+        let mut g = active();
+        assert_eq!(
+            g.step(
+                Fop1Input::RequestAd {
+                    handle: 2,
+                    fdu: &fdu
+                },
+                Instant::from_micros(3),
+                &mut [],
+            )
+            .unwrap_err()
+            .kind(),
+            ErrorKind::BufferTooSmall
+        );
         assert_eq!(f, before);
         // Error inside `decision.run` (buffer too small): state is unchanged.
         let mut tiny = [0u8; 2];
