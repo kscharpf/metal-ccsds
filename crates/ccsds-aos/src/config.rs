@@ -383,13 +383,6 @@ impl<const N: usize> VcTable<N> {
         self.pc
     }
 
-    /// The slots of the virtual channels, the lookup that
-    /// [`Check`](ccsds_core::Check) for `AosFrame` checks a frame against (AOS-010, AOS-016).
-    #[must_use]
-    pub const fn slots(&self) -> &[Option<VcConfig>] {
-        &self.vcs
-    }
-
     /// The virtual channels, in the order given (Table 5-3).
     pub fn vcs(&self) -> impl Iterator<Item = &VcConfig> {
         self.vcs.iter().flatten()
