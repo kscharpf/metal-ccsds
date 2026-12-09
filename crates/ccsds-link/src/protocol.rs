@@ -11,7 +11,6 @@
 //! fixed-length TFDZ with an Encapsulation Idle Packet and the extractor delimits one (732.1
 //! §4.1.4.3.4; LNK-013, LNK-063).
 
-use ccsds_core::ids::MapId;
 #[cfg(all(
     any(feature = "spp", feature = "epp"),
     any(
@@ -20,7 +19,10 @@ use ccsds_core::ids::MapId;
         all(feature = "uslp", feature = "epp")
     )
 ))]
-use ccsds_core::{Error, FrameFormat, Result};
+use ccsds_core::FrameFormat;
+use ccsds_core::ids::MapId;
+#[cfg(any(feature = "tm", feature = "tc", feature = "aos", feature = "uslp"))]
+use ccsds_core::{Error, Result};
 
 #[cfg(all(
     any(feature = "spp", feature = "epp"),
