@@ -519,7 +519,7 @@ impl<const Q: usize> AccessGenerator<Q> {
     /// - `BufferTooSmall` if `out` is shorter than the data field (LNK-075).
     pub fn release(
         &mut self,
-        out: &mut (impl ccsds_core::OutputBuffer + ?Sized),
+        out: &mut (impl OutputBuffer + ?Sized),
     ) -> Result<Option<AccessField>> {
         self.head.release(&mut self.bufs.queue, out.as_target())
     }

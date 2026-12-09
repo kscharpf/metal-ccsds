@@ -759,7 +759,7 @@ mod tests {
             if fields.trailer().end.saturating_add(2) != frame.len()
                 || frame.last_chunk::<2>() != Some(&[0, 0])
             {
-                return Err(ccsds_core::Error::new(ccsds_core::ErrorKind::Security));
+                return Err(Error::new(ErrorKind::Security));
             }
             frame[fields.header()].fill(0xA5);
             frame[fields.trailer()].fill(0x5A);
@@ -790,7 +790,7 @@ mod tests {
             _: &mut [u8],
             _: &SecuredFields,
         ) -> ccsds_core::Result<()> {
-            Err(ccsds_core::Error::new(ErrorKind::Security))
+            Err(Error::new(ErrorKind::Security))
         }
 
         fn verify(

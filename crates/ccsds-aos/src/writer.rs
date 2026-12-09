@@ -665,7 +665,7 @@ mod tests {
         ) -> ccsds_core::Result<()> {
             // Neither the FHEC nor the FECF is computed yet.
             if frame.get(6..8) != Some(&[0, 0][..]) || frame.last_chunk::<2>() != Some(&[0, 0]) {
-                return Err(ccsds_core::Error::new(ccsds_core::ErrorKind::Security));
+                return Err(ccsds_core::Error::new(ErrorKind::Security));
             }
             frame[fields.header()].fill(0xA5);
             frame[fields.trailer()].fill(0x5A);

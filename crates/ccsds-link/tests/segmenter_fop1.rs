@@ -43,7 +43,7 @@ fn tc_physical(fecf: bool) -> ccsds_tc::PhysicalChannelConfig {
 /// The segmenter's parameters of a variable-length USLP VC with the VCF Count Lengths `sc` and
 /// `exp`.
 fn uslp_params(sc: VcfCountLen, exp: VcfCountLen) -> UslpSegmenterParams {
-    let mut vc = ccsds_uslp::VcParams::new(ccsds_uslp::TransferFrameType::Variable);
+    let mut vc = VcParams::new(TransferFrameType::Variable);
     vc.vcf_count_len_sequence = sc;
     vc.vcf_count_len_expedited = exp;
     UslpSegmenterParams::new(vc).unwrap()

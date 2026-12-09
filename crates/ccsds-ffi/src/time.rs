@@ -633,10 +633,10 @@ pub(crate) fn decoded(d: &Decoded, anomalies: AnomalySet<TimeAnomaly>) -> ccsds_
 }
 
 fn fraction_in(value: u64, digits: u8) -> Result<Fraction> {
-    if digits > metal_ccsds::time::MAX_FRACTION_DIGITS {
+    if digits > MAX_FRACTION_DIGITS {
         return Err(Error::out_of_range(
             field::FRACTION_DIGITS,
-            u64::from(metal_ccsds::time::MAX_FRACTION_DIGITS),
+            u64::from(MAX_FRACTION_DIGITS),
             u64::from(digits),
         ));
     }
@@ -774,7 +774,7 @@ fn convert(
 
 fn write_octets(
     octets: &[u8],
-    out: &mut crate::abi::UninitBuf<'_>,
+    out: &mut abi::UninitBuf<'_>,
     out_len: Out<'_, usize>,
 ) -> Result<()> {
     let dst = out
@@ -1328,8 +1328,6 @@ pub unsafe extern "C" fn ccsds_time_convert(
 mod tests {
     use super::*;
     use metal_ccsds::core::Anomaly as _;
-    use metal_ccsds::core::ErrorKind;
-    use metal_ccsds::time::TimeAnomaly;
 
     /// A CABI-022 rejection.
     const ARG: Error = Error::new(ErrorKind::InvalidField);

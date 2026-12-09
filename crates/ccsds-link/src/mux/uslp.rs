@@ -51,10 +51,7 @@ impl UslpChannel {
         oid_vcf_len: VcfCountLen,
         mc_ocf: Option<[u8; OCF_LEN]>,
     ) -> Result<Self> {
-        if matches!(
-            physical.frame_type(),
-            ccsds_uslp::TransferFrameType::Variable
-        ) {
+        if matches!(physical.frame_type(), TransferFrameType::Variable) {
             return Err(Error::new(ErrorKind::InvalidConfig).with_field(field::TRANSFER_FRAME_TYPE));
         }
         Ok(Self {

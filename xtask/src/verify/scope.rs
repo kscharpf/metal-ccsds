@@ -1220,7 +1220,7 @@ mod tests {
     }
 
     fn all_checks() -> Vec<Check> {
-        super::super::checks::all()
+        all()
     }
 
     // req: VER-056

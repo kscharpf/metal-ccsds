@@ -1931,8 +1931,8 @@ mod tests {
     fn vc_counts_scale_with_v_and_survive_reconfigure_reorder() {
         // req: LNK-032, LNK-003
         assert!(
-            core::mem::size_of::<super::ChannelMuxBuffers<4, 64>>()
-                < core::mem::size_of::<super::ChannelMuxBuffers<8, 64>>()
+            size_of::<super::ChannelMuxBuffers<4, 64>>()
+                < size_of::<super::ChannelMuxBuffers<8, 64>>()
         );
         let physical =
             AosPhysicalChannelConfig::new(28, false, 0, true, AosEdition::Issue5).unwrap();

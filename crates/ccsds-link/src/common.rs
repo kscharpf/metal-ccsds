@@ -5,8 +5,16 @@
 //! defined over these types once, so that their housekeeping status and their configuration
 //! constructors agree (docs/04-engines.md §1, §5).
 
+#[cfg(any(
+    feature = "spp",
+    feature = "epp",
+    feature = "tm",
+    feature = "aos",
+    feature = "uslp"
+))]
+use ccsds_core::{Error, Result};
 #[cfg(any(feature = "spp", feature = "epp"))]
-use ccsds_core::{Error, ErrorKind, Result, field};
+use ccsds_core::{ErrorKind, field};
 
 /// What a MAP carries (232.0 §4.4, §5.3 Table 5-3; 732.1 §4.3.2-4, §5.4 Table 5-4): the kind both
 /// MAP engines serve (LNK-040…LNK-043, LNK-070…LNK-073; OI-96).
@@ -295,9 +303,9 @@ impl IdlePacketKind {
     feature = "uslp",
     all(feature = "tc", any(feature = "spp", feature = "epp"))
 ))]
-pub(crate) const fn check_empty_area(capacity: usize, needed: usize) -> ccsds_core::Result<()> {
+pub(crate) const fn check_empty_area(capacity: usize, needed: usize) -> Result<()> {
     if capacity < needed {
-        Err(ccsds_core::Error::buffer_too_small(needed))
+        Err(Error::buffer_too_small(needed))
     } else {
         Ok(())
     }

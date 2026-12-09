@@ -51,6 +51,7 @@ pub const CCSDS_TC_TABLE_WORDS: usize = 276;
 /// and passes `const` pointers to it into [`ccsds_tc_decode`], [`ccsds_tc_stream_next`], and
 /// [`ccsds_tc_encode`] (CABI-032, OI-45). The words are the library's.
 #[repr(C)]
+#[derive(Debug)]
 pub struct ccsds_tc_table_t {
     /// The slot of [`handle`]: the tag, then the validated `VcTable`.
     pub words: [u64; CCSDS_TC_TABLE_WORDS],
@@ -1300,7 +1301,7 @@ pub unsafe extern "C" fn ccsds_clcw_encode(
 mod tests {
     use super::*;
     use metal_ccsds::core::Anomaly as _;
-    use metal_ccsds::tc::{MAX_FRAME_LEN, MIN_FRAME_LEN, Reason, SEGMENT_HEADER_LEN, TcAnomaly};
+    use metal_ccsds::tc::{MAX_FRAME_LEN, MIN_FRAME_LEN, Reason, SEGMENT_HEADER_LEN};
 
     #[test]
     fn constants_are_the_crate_values() {

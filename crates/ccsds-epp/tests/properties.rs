@@ -14,7 +14,6 @@ use ccsds_testkit::strategies::epp::{
     accept_all, encapsulation_packet, encapsulation_packet_decoder_input,
 };
 use ccsds_testkit::strategies::proptest::prelude::*;
-use ccsds_testkit::strategies::proptest::test_runner::TestCaseError;
 use ccsds_testkit::strategies::{self, octets};
 
 /// Failing cases are saved here and replayed first.

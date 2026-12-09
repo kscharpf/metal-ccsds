@@ -141,8 +141,7 @@ mod tests {
     // req: VER-056
     #[test]
     fn the_image_installs_the_pinned_verus() {
-        let containerfile =
-            crate::repo::read(&crate::repo::root().join("xtask/verify/Containerfile")).unwrap();
+        let containerfile = repo::read(&repo::root().join("xtask/verify/Containerfile")).unwrap();
         assert!(
             containerfile.contains(&format!("verus-{VERUS_VERSION}-$varch-linux.zip")),
             "Containerfile must install verus-{VERUS_VERSION}-$varch-linux.zip"

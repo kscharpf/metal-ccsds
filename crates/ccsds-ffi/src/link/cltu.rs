@@ -48,8 +48,7 @@ const _: () = assert!(CCSDS_CLTU_PACKER_MAX_ACTIONS == CLTU_PACKER_MAX_ACTIONS);
 /// capacity; the build fails when it outgrows it.
 pub const CCSDS_CLTU_PACKER_WORDS: usize = 270;
 
-const _: () =
-    assert!(size_of::<crate::handle::Slot<CltuPackerState>>() <= CCSDS_CLTU_PACKER_WORDS * 8);
+const _: () = assert!(size_of::<handle::Slot<CltuPackerState>>() <= CCSDS_CLTU_PACKER_WORDS * 8);
 
 /// The `CltuPacker` of the protocol chosen at `ccsds_cltu_packer_init` (LNK-001).
 pub(crate) type CltuPackerState = CltuPacker<U>;
@@ -90,6 +89,7 @@ mirror!(pub ccsds_cltu_packer_action: u32 {
 /// A `CltuPacker` in caller storage: the caller declares an object of this type, and the pointer
 /// to it is the handle (LNK-044, CABI-031, CABI-032). The words are the library's.
 #[repr(C)]
+#[derive(Debug)]
 pub struct ccsds_cltu_packer_t {
     pub words: [u64; CCSDS_CLTU_PACKER_WORDS],
 }
@@ -208,7 +208,7 @@ fn cp_run(
     engine: &mut CltuPackerState,
     input: &ccsds_cltu_packer_input_t,
     data: &[u8],
-    area: &mut crate::abi::UninitBuf<'_>,
+    area: &mut abi::UninitBuf<'_>,
 ) -> Result<ccsds_cltu_packer_actions_t> {
     let mut result = ccsds_cltu_packer_actions_t::default();
     match parse::<ccsds_cltu_packer_input>(input.kind)? {
@@ -306,7 +306,7 @@ impl handle::Step for ccsds_cltu_packer_t {
         state: &mut CltuPackerState,
         input: &ccsds_cltu_packer_input_t,
         data: &[u8],
-        area: &mut crate::abi::UninitBuf<'_>,
+        area: &mut abi::UninitBuf<'_>,
         actions: Out<'_, ccsds_cltu_packer_actions_t>,
     ) -> Result<()> {
         let result = cp_run(state, input, data, area)?;

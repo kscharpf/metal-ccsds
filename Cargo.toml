@@ -34,8 +34,35 @@ repository = "https://github.com/kscharpf/metal-ccsds"
 # ccsds-ffi inherits this table too (GEN-071); every other crate also carries
 # #![forbid(unsafe_code)] at its target roots, which `cargo xtask unsafe-forbid` checks (GEN-070).
 [workspace.lints.rust]
+# Edition & idiom enforcement (groups first at lowest priority so individual lints can refine them).
+rust_2018_idioms = { level = "deny", priority = -1 }
+rust_2024_compatibility = { level = "deny", priority = -1 }
+# Safety & FFI correctness.
 unsafe_code = "deny"
+unsafe_op_in_unsafe_fn = "deny"
+ffi_unwind_calls = "deny"
+# Documentation & API hygiene.
+missing_debug_implementations = "deny"
 unreachable_pub = "deny"
+# Casts, lifetimes & code clarity.
+ambiguous_negative_literals = "deny"
+deref_into_dyn_supertrait = "deny"
+explicit_outlives_requirements = "deny"
+impl_trait_redundant_captures = "deny"
+let_underscore_drop = "deny"
+macro_use_extern_crate = "deny"
+meta_variable_misuse = "deny"
+non_ascii_idents = "deny"
+redundant_imports = "deny"
+redundant_lifetimes = "deny"
+single_use_lifetimes = "deny"
+trivial_casts = "deny"
+trivial_numeric_casts = "deny"
+unit_bindings = "deny"
+unused_import_braces = "deny"
+unused_lifetimes = "deny"
+unused_macro_rules = "deny"
+unused_qualifications = "deny"
 # cargo-llvm-cov sets cfg(coverage_nightly) so test modules can be excluded from coverage (VER-024);
 # Verus sets cfg(verus_keep_ghost) for deductive proof specifications (docs/verification/formal-verification.md).
 unexpected_cfgs = { level = "warn", check-cfg = ["cfg(coverage_nightly)", "cfg(verus_keep_ghost)"] }

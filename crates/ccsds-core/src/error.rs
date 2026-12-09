@@ -446,11 +446,8 @@ mod tests {
         assert_eq!(field::APID.code().get(), 5);
         assert_eq!(field::MAX_DATA_LEN.code().get(), 64);
         assert_eq!(field::APID.name(), "apid");
-        assert_eq!(
-            core::mem::size_of::<FieldId>(),
-            core::mem::size_of::<core::num::NonZeroU16>()
-        );
-        assert!(core::mem::size_of::<Error>() <= 32);
+        assert_eq!(size_of::<FieldId>(), size_of::<core::num::NonZeroU16>());
+        assert!(size_of::<Error>() <= 32);
         assert_eq!(field::name_of(0), "");
         for f in field::ALL {
             assert_ne!(f.name(), "");

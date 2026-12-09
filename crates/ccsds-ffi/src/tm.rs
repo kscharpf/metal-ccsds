@@ -58,6 +58,7 @@ pub const CCSDS_TM_TABLE_WORDS: usize = 141;
 /// [`ccsds_tm_decode_unchecked_with`], [`ccsds_tm_validate`], [`ccsds_tm_encode`], and
 /// [`ccsds_tm_encode_oid`] (CABI-032, OI-45). The words are the library's.
 #[repr(C)]
+#[derive(Debug)]
 pub struct ccsds_tm_table_t {
     /// The slot of [`handle`]: the tag, then the validated `TmMasterChannelConfig`.
     pub words: [u64; CCSDS_TM_TABLE_WORDS],
@@ -1089,7 +1090,7 @@ pub unsafe extern "C" fn ccsds_tm_encode(
             security_header,
             data,
             security_trailer,
-            ocf: self::ocf(ocf_bytes)?,
+            ocf: ocf(ocf_bytes)?,
         };
         let [fsh, sh, data_buf, st, oc] = c.buffers();
         // SAFETY: `out` is valid for writes of `cap` octets as `# Safety` states;
@@ -1183,7 +1184,7 @@ pub unsafe extern "C" fn ccsds_tm_encode_oid(
         let fsh_data = unsafe { abi::bytes(c.fsh_data, c.fsh_data_len) }?;
         // SAFETY: `c.ocf` is valid for `c.ocf_len` octets (or NULL with 0).
         let ocf_bytes = unsafe { abi::bytes(c.ocf, c.ocf_len) }?;
-        let ocf = self::ocf(ocf_bytes)?;
+        let ocf = ocf(ocf_bytes)?;
         // SAFETY: `oid` is a valid or detectably invalid handle as `# Safety` states.
         let mut h = unsafe { generator(oid) }?;
         let [fsh, _, _, _, oc] = c.buffers();
@@ -1213,7 +1214,6 @@ mod tests {
     use super::*;
     use metal_ccsds::core::Anomaly as _;
     use metal_ccsds::core::layout::LayoutSpec;
-    use metal_ccsds::tm::TmAnomaly;
 
     #[test]
     fn layout_fsh_data_follows_the_identification_field() {

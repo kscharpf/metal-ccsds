@@ -53,9 +53,8 @@ const _: () = assert!(CCSDS_MAP_REASSEMBLER_MAX_ACTIONS == MAP_REASSEMBLER_MAX_A
 
 /// 64-bit words of one `ccsds_map_reassembler_t` (CABI-031).
 pub const CCSDS_MAP_REASSEMBLER_WORDS: usize = 4173;
-const _: () = assert!(
-    size_of::<crate::handle::Slot<MapReassemblerState>>() <= CCSDS_MAP_REASSEMBLER_WORDS * 8
-);
+const _: () =
+    assert!(size_of::<handle::Slot<MapReassemblerState>>() <= CCSDS_MAP_REASSEMBLER_WORDS * 8);
 
 /// The `MapReassembler` state stored in an `ccsds_map_reassembler_t` slot (LNK-001).
 pub(crate) type MapReassemblerState = MapReassembler<M, S>;
@@ -121,6 +120,7 @@ mirror!(pub ccsds_map_reassembly_event: u32 {
 /// A `MapReassembler` in caller storage: the caller declares an object of this type, and the
 /// pointer to it is the handle (LNK-070, CABI-031, CABI-032). The words are the library's.
 #[repr(C)]
+#[derive(Debug)]
 pub struct ccsds_map_reassembler_t {
     pub words: [u64; CCSDS_MAP_REASSEMBLER_WORDS],
 }
@@ -300,7 +300,7 @@ fn ra_run(
     engine: &mut MapReassemblerState,
     input: &ccsds_map_reassembler_input_t,
     data: &[u8],
-    area: &mut crate::abi::UninitBuf<'_>,
+    area: &mut abi::UninitBuf<'_>,
 ) -> Result<ccsds_map_reassembler_actions_t> {
     match parse::<ccsds_map_reassembler_input>(input.kind)? {
         ccsds_map_reassembler_input::CCSDS_MAP_REASSEMBLER_INPUT_FDU => {
@@ -449,7 +449,7 @@ impl handle::Step for ccsds_map_reassembler_t {
         state: &mut MapReassemblerState,
         input: &ccsds_map_reassembler_input_t,
         data: &[u8],
-        area: &mut crate::abi::UninitBuf<'_>,
+        area: &mut abi::UninitBuf<'_>,
         actions: Out<'_, ccsds_map_reassembler_actions_t>,
     ) -> Result<()> {
         actions.set(ra_run(state, input, data, area)?);

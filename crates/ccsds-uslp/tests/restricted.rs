@@ -40,7 +40,7 @@ fn decode_in<'a>(
          + PhysicalLookup<Physical = PhysicalChannelConfig>
      ),
     mode: DecodeMode,
-) -> Result<UslpFrame<'a>, ccsds_core::Error> {
+) -> Result<UslpFrame<'a>, Error> {
     mode.dispatch(
         || UslpFrame::decode(bytes, table),
         || UslpFrame::decode_lenient(bytes, table),
@@ -910,7 +910,7 @@ proptest! {
         let t = &f.channels.table;
         let vcs: Vec<VcConfig> = t.vcs().copied().collect();
         let maps: Vec<MapConfig> = t.maps().copied().collect();
-        let again = ccsds_testkit::strategies::uslp::Channels::new(t.physical(), &vcs, &maps);
+        let again = strategies::uslp::Channels::new(t.physical(), &vcs, &maps);
         prop_assert_eq!(again.as_ref(), Ok(t));
         prop_assert!(UslpFrame::decode(&f.octets, t).is_ok());
     }

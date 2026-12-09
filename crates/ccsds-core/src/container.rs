@@ -116,8 +116,7 @@ mod tests {
     fn footprint_is_known_at_compile_time() {
         // req: GEN-012
         // Evaluated by the compiler: an engine's footprint is a compile-time constant.
-        const _: () =
-            assert!(core::mem::size_of::<FixedVec<u16, 4>>() >= 4 * core::mem::size_of::<u16>());
+        const _: () = assert!(size_of::<FixedVec<u16, 4>>() >= 4 * size_of::<u16>());
     }
 
     #[test]

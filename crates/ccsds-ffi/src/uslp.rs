@@ -606,6 +606,7 @@ pub const CCSDS_USLP_TABLE_WORDS: usize = 125;
 /// [`ccsds_uslp_encode_truncated`], and [`ccsds_uslp_encode_oid`]. Do not copy or relocate an
 /// initialized handle (`handle.rs`, CABI-032).
 #[repr(C)]
+#[derive(Debug)]
 pub struct ccsds_uslp_table_t {
     /// Opaque storage; written only by `ccsds_uslp_table_*`.
     pub words: [u64; CCSDS_USLP_TABLE_WORDS],
@@ -1373,7 +1374,7 @@ pub unsafe extern "C" fn ccsds_uslp_encode_oid(
 mod tests {
     use super::*;
     use metal_ccsds::core::Anomaly as _;
-    use metal_ccsds::uslp::{Reason, UnassignedUpid, UslpAnomaly};
+    use metal_ccsds::uslp::{Reason, UnassignedUpid};
 
     #[test]
     fn constants_are_the_crate_values() {
@@ -1578,7 +1579,7 @@ mod tests {
             frame_len: 16,
             primary_header_len: 4,
             secondary_len: 0,
-            security: metal_ccsds::core::security::SecurityLayout::NONE,
+            security: SecurityLayout::NONE,
             ocf: false,
             fecf: false,
         };

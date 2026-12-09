@@ -536,7 +536,7 @@ mod tests {
     #[test]
     fn layout_limits() {
         // req: API-070, API-071, API-075
-        const _: () = assert!(core::mem::size_of::<SecurityLayout>() == 4);
+        const _: () = assert!(size_of::<SecurityLayout>() == 4);
         assert!(SecurityLayout::NONE.is_none());
         assert_eq!(SecurityLayout::default(), SecurityLayout::NONE);
         let l = SecurityLayout::new(

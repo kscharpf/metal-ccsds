@@ -325,10 +325,7 @@ impl<const Q: usize> BitstreamGenerator<Q> {
     ///
     /// # Errors
     /// - `BufferTooSmall` if `out` is shorter than the `B_PDU` (LNK-075).
-    pub fn release(
-        &mut self,
-        out: &mut (impl ccsds_core::OutputBuffer + ?Sized),
-    ) -> Result<BitstreamField> {
+    pub fn release(&mut self, out: &mut (impl OutputBuffer + ?Sized)) -> Result<BitstreamField> {
         self.head.release(&mut self.bufs.queue, out.as_target())
     }
 

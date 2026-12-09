@@ -768,7 +768,7 @@ impl<const M: usize> PacketExtractor<M> {
     pub fn extract(
         &mut self,
         field: FieldIn<'_>,
-        out: &mut (impl ccsds_core::OutputBuffer + ?Sized),
+        out: &mut (impl OutputBuffer + ?Sized),
     ) -> Result<ExtractorActions> {
         let ParsedField { pointer, zone } = self
             .head

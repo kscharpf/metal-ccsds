@@ -153,8 +153,8 @@ fn truncated_uslp(
     use ccsds_core::SecuritySlices;
     use ccsds_core::security::{NoSecurity, SecurityLayout};
     use ccsds_uslp::{
-        MapConfig, PhysicalChannelConfig as UslpPhysical, TransferFrameType, TruncatedFrameLen,
-        UslpFrame, UslpMapId, UslpSpacecraftId, UslpVcId, VcConfig, VcParams, VcTable,
+        MapConfig, PhysicalChannelConfig as UslpPhysical, TruncatedFrameLen, UslpFrame, UslpMapId,
+        UslpSpacecraftId, UslpVcId, VcConfig, VcParams, VcTable,
     };
 
     let pc = UslpPhysical::new(TransferFrameType::Variable, 40, 0, false)?;
@@ -2003,8 +2003,7 @@ fn receiver_table_constructors() {
     // AOS table -> FrameReceiverConfig (all 4 DataFieldContent variants + unserved).
     let scid10 = SpacecraftId::<10>::new(7).unwrap();
     let aos_pc =
-        ccsds_aos::PhysicalChannelConfig::new(LEN, false, 0, false, ccsds_aos::AosEdition::Issue5)
-            .unwrap();
+        ccsds_aos::PhysicalChannelConfig::new(LEN, false, 0, false, AosEdition::Issue5).unwrap();
     let aos_vc0 = ccsds_aos::VcConfig::new(
         scid10,
         VcId::<6>::new(0).unwrap(),
@@ -2051,7 +2050,7 @@ fn receiver_table_constructors() {
     assert_eq!(
         VcEntry::from(ccsds_tm::VcConfig::new(
             VcId::<3>::new(0).unwrap(),
-            ccsds_tm::DataFieldContent::Packets,
+            DataFieldContent::Packets,
         ))
         .vc(),
         0
@@ -2095,30 +2094,29 @@ fn receiver_table_constructors() {
     let scid16 = SpacecraftId::<16>::new(7).unwrap();
     let other_scid16 = SpacecraftId::<16>::new(8).unwrap();
     let uslp_phys =
-        ccsds_uslp::PhysicalChannelConfig::new(ccsds_uslp::TransferFrameType::Fixed, LEN, 0, false)
-            .unwrap();
+        ccsds_uslp::PhysicalChannelConfig::new(TransferFrameType::Fixed, LEN, 0, false).unwrap();
     let uslp_chan = ccsds_uslp::VcConfig::new(
         scid16,
         VcId::<6>::new(0).unwrap(),
-        ccsds_uslp::VcParams::new(ccsds_uslp::TransferFrameType::Fixed),
+        ccsds_uslp::VcParams::new(TransferFrameType::Fixed),
     )
     .unwrap();
     let uslp_chan1 = ccsds_uslp::VcConfig::new(
         scid16,
         VcId::<6>::new(1).unwrap(),
-        ccsds_uslp::VcParams::new(ccsds_uslp::TransferFrameType::Fixed),
+        ccsds_uslp::VcParams::new(TransferFrameType::Fixed),
     )
     .unwrap();
     let uslp_other_scid_vc = ccsds_uslp::VcConfig::new(
         other_scid16,
         VcId::<6>::new(2).unwrap(),
-        ccsds_uslp::VcParams::new(ccsds_uslp::TransferFrameType::Fixed),
+        ccsds_uslp::VcParams::new(TransferFrameType::Fixed),
     )
     .unwrap();
     let uslp_oid = ccsds_uslp::VcConfig::new(
         scid16,
         VcId::<6>::new(ccsds_uslp::OID_VCID).unwrap(),
-        ccsds_uslp::VcParams::new(ccsds_uslp::TransferFrameType::Fixed),
+        ccsds_uslp::VcParams::new(TransferFrameType::Fixed),
     )
     .unwrap();
     let uslp_map = ccsds_uslp::MapConfig::new(
@@ -2160,7 +2158,7 @@ fn receiver_table_constructors() {
     let dup_vc = ccsds_uslp::VcConfig::new(
         other_scid16,
         VcId::<6>::new(0).unwrap(),
-        ccsds_uslp::VcParams::new(ccsds_uslp::TransferFrameType::Fixed),
+        ccsds_uslp::VcParams::new(TransferFrameType::Fixed),
     )
     .unwrap();
     let dup_table = ccsds_uslp::VcTable::<2, 0>::new(uslp_phys, &[uslp_chan, dup_vc], &[]).unwrap();
@@ -2190,11 +2188,9 @@ fn receiver_table_constructors() {
         LinkProtocol::Uslp
     );
     let tm_physical = ccsds_tm::PhysicalChannelConfig::new(LEN, false).unwrap();
-    let tm_vc_plain = ccsds_tm::VcConfig::new(
-        VcId::<3>::new(0).unwrap(),
-        ccsds_tm::DataFieldContent::Packets,
-    );
-    let tm_fsh_len = ccsds_tm::FshLen::new(4).unwrap();
+    let tm_vc_plain =
+        ccsds_tm::VcConfig::new(VcId::<3>::new(0).unwrap(), DataFieldContent::Packets);
+    let tm_fsh_len = FshLen::new(4).unwrap();
     // MC-level OCF and MC-level FSH (DeliveryService::Mc).
     let tm_mc_both =
         ccsds_tm::TmMasterChannelConfig::new(tm_physical, scid10, Some(tm_fsh_len), true)
@@ -2273,11 +2269,9 @@ fn mux_extractor_and_reassembler_helpers() {
     let scid16 = SpacecraftId::<16>::new(7).unwrap();
     let tm_physical = ccsds_tm::PhysicalChannelConfig::new(LEN, false).unwrap();
     let aos_pc =
-        ccsds_aos::PhysicalChannelConfig::new(LEN, false, 0, false, ccsds_aos::AosEdition::Issue5)
-            .unwrap();
+        ccsds_aos::PhysicalChannelConfig::new(LEN, false, 0, false, AosEdition::Issue5).unwrap();
     let uslp_phys =
-        ccsds_uslp::PhysicalChannelConfig::new(ccsds_uslp::TransferFrameType::Fixed, LEN, 0, false)
-            .unwrap();
+        ccsds_uslp::PhysicalChannelConfig::new(TransferFrameType::Fixed, LEN, 0, false).unwrap();
 
     // Mux From conversions.
     assert_eq!(
@@ -2307,10 +2301,7 @@ fn mux_extractor_and_reassembler_helpers() {
         .link_protocol(),
         LinkProtocol::Uslp
     );
-    let tm_vc_cfg = ccsds_tm::VcConfig::new(
-        VcId::<3>::new(0).unwrap(),
-        ccsds_tm::DataFieldContent::Packets,
-    );
+    let tm_vc_cfg = ccsds_tm::VcConfig::new(VcId::<3>::new(0).unwrap(), DataFieldContent::Packets);
     assert_eq!(MuxVcConfig::from(tm_vc_cfg).vc(), 0);
     assert_eq!(MuxVcConfig::from(MuxTmVc::new(tm_vc_cfg)).vc(), 0);
     assert_eq!(
@@ -2332,7 +2323,7 @@ fn mux_extractor_and_reassembler_helpers() {
     let uslp_chan = ccsds_uslp::VcConfig::new(
         scid16,
         VcId::<6>::new(2).unwrap(),
-        ccsds_uslp::VcParams::new(ccsds_uslp::TransferFrameType::Fixed),
+        ccsds_uslp::VcParams::new(TransferFrameType::Fixed),
     )
     .unwrap();
     let mux_uslp_vc = MuxUslpVc::new(
@@ -2354,7 +2345,7 @@ fn mux_extractor_and_reassembler_helpers() {
         128
     );
     assert_eq!(
-        PacketExtractorConfig::aos(ccsds_aos::AosEdition::Issue5, pvns, 128)
+        PacketExtractorConfig::aos(AosEdition::Issue5, pvns, 128)
             .unwrap()
             .max_packet_len(),
         128

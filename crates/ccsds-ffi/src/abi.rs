@@ -184,7 +184,7 @@ pub(crate) unsafe fn inout<'a, T: Copy>(
     if ptr.is_null() || !ptr.is_aligned() {
         return Err(invalid_argument());
     }
-    let size = core::mem::size_of::<T>();
+    let size = size_of::<T>();
     let Some((start, end)) = range(ptr.cast::<u8>(), size) else {
         return Err(invalid_argument());
     };
@@ -216,7 +216,7 @@ pub(crate) unsafe fn out_disjoint<'a, T>(
 ) -> Result<Out<'a, T>> {
     // SAFETY: caller guaranteed ptr is valid for one write of T.
     let out = unsafe { out(ptr) }?;
-    let size = core::mem::size_of::<T>();
+    let size = size_of::<T>();
     let Some((start, end)) = range(ptr.cast::<u8>(), size) else {
         return Err(invalid_argument());
     };

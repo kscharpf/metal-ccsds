@@ -113,6 +113,7 @@ mirror!(pub ccsds_sync_search_state: u32 {
 /// An ASM search engine in caller storage: the caller declares an object of this type, and the
 /// pointer to it is the handle (SYNC-007, CABI-031, CABI-032). The words are the library's.
 #[repr(C)]
+#[derive(Debug)]
 pub struct ccsds_sync_search_t {
     pub words: [u64; CCSDS_SYNC_SEARCH_WORDS],
 }
@@ -381,7 +382,7 @@ impl handle::Step for ccsds_sync_search_t {
         state: &mut Engine,
         input: &ccsds_sync_search_input_t,
         data: &[u8],
-        area: &mut crate::abi::UninitBuf<'_>,
+        area: &mut abi::UninitBuf<'_>,
         actions: Out<'_, ccsds_sync_search_actions_t>,
     ) -> Result<()> {
         match parse::<ccsds_sync_search_input>(input.kind)? {

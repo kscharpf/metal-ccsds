@@ -19,7 +19,6 @@ use ccsds_testkit::strategies::aos::{
     AosTable, aos_frame, aos_frame_decoder_input, vc_frame_count, vc_table,
 };
 use ccsds_testkit::strategies::proptest::prelude::*;
-use ccsds_testkit::strategies::proptest::test_runner::TestCaseError;
 use ccsds_testkit::strategies::{self, octets};
 
 /// Failing cases are saved here and replayed first.

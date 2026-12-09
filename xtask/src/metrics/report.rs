@@ -278,7 +278,7 @@ fn overhead_section(r: &Report, t: &Totals, out: &mut String) {
         "| | Process-only | Product-only | Mixed |\n|---|---:|---:|---:|"
     )
     .expect("write to String");
-    let counts = |m: &std::collections::BTreeMap<Class, usize>| {
+    let counts = |m: &BTreeMap<Class, usize>| {
         let wide = overhead::wide(m);
         Class::ALL
             .iter()

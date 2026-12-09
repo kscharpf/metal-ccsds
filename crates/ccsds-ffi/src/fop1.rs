@@ -314,6 +314,7 @@ mirror!(pub ccsds_fop1_alert: u32 {
 ///
 /// The words are the library's: a C caller never reads or writes them.
 #[repr(C)]
+#[derive(Debug)]
 pub struct ccsds_fop1_t {
     pub words: [u64; CCSDS_FOP1_WORDS],
 }
@@ -955,7 +956,7 @@ fn step_tc(
     input: &ccsds_fop1_input_t,
     now: Instant,
     data: &[u8],
-    area: &mut crate::abi::UninitBuf<'_>,
+    area: &mut abi::UninitBuf<'_>,
     actions: &Out<'_, ccsds_fop1_actions_t>,
 ) -> Result<()> {
     let input = engine_input(input, data, |_, d| Ok(d))?;
@@ -973,7 +974,7 @@ fn step_uslp(
     input: &ccsds_fop1_input_t,
     now: Instant,
     data: &[u8],
-    area: &mut crate::abi::UninitBuf<'_>,
+    area: &mut abi::UninitBuf<'_>,
     actions: &Out<'_, ccsds_fop1_actions_t>,
 ) -> Result<()> {
     let input = engine_input(input, data, uslp_fdu)?;
@@ -998,7 +999,7 @@ impl handle::TimedStep for ccsds_fop1_t {
         input: &ccsds_fop1_input_t,
         now: Instant,
         data: &[u8],
-        area: &mut crate::abi::UninitBuf<'_>,
+        area: &mut abi::UninitBuf<'_>,
         actions: Out<'_, ccsds_fop1_actions_t>,
     ) -> Result<()> {
         match state {

@@ -51,9 +51,8 @@ const _: () = assert!(CCSDS_PACKET_EXTRACTOR_MAX_ACTIONS == EXTRACTOR_MAX_ACTION
 /// 64-bit words of one `ccsds_packet_extractor_t` (CABI-031): the tag and the engine at the build
 /// capacities; the build fails when it outgrows it.
 pub const CCSDS_PACKET_EXTRACTOR_WORDS: usize = 1042;
-const _: () = assert!(
-    size_of::<crate::handle::Slot<PacketExtractorState>>() <= CCSDS_PACKET_EXTRACTOR_WORDS * 8
-);
+const _: () =
+    assert!(size_of::<handle::Slot<PacketExtractorState>>() <= CCSDS_PACKET_EXTRACTOR_WORDS * 8);
 
 /// The `PacketExtractor` of the protocol chosen at `ccsds_packet_extractor_init` (LNK-001).
 pub(crate) type PacketExtractorState = PacketExtractor<M>;
@@ -112,6 +111,7 @@ mirror!(pub ccsds_packet_extractor_error: u32 {
 /// A `PacketExtractor` in caller storage: the caller declares an object of this type, and the
 /// pointer to it is the handle (LNK-060, CABI-031, CABI-032). The words are the library's.
 #[repr(C)]
+#[derive(Debug)]
 pub struct ccsds_packet_extractor_t {
     pub words: [u64; CCSDS_PACKET_EXTRACTOR_WORDS],
 }
@@ -267,7 +267,7 @@ fn pe_run(
     engine: &mut PacketExtractorState,
     input: &ccsds_packet_extractor_input_t,
     data: &[u8],
-    area: &mut crate::abi::UninitBuf<'_>,
+    area: &mut abi::UninitBuf<'_>,
 ) -> Result<ExtractorActions> {
     match parse::<ccsds_packet_extractor_input>(input.kind)? {
         ccsds_packet_extractor_input::CCSDS_PACKET_EXTRACTOR_INPUT_DATA_FIELD => {
@@ -375,7 +375,7 @@ impl handle::Step for ccsds_packet_extractor_t {
         state: &mut PacketExtractorState,
         input: &ccsds_packet_extractor_input_t,
         data: &[u8],
-        area: &mut crate::abi::UninitBuf<'_>,
+        area: &mut abi::UninitBuf<'_>,
         actions: Out<'_, ccsds_packet_extractor_actions_t>,
     ) -> Result<()> {
         let list = pe_run(state, input, data, area)?;

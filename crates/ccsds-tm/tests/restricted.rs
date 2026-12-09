@@ -17,7 +17,6 @@ use ccsds_core::ids::{SpacecraftId, VcId};
 use ccsds_core::{Error, ErrorDetail, ErrorKind};
 use ccsds_testkit::strategies::common::{spacecraft_id, vc_id};
 use ccsds_testkit::strategies::proptest::prelude::*;
-use ccsds_testkit::strategies::proptest::test_runner::TestCaseError;
 use ccsds_testkit::strategies::tm::{
     first_header_pointer, fsh_len, packet_offset, physical_channel, segment_length_id,
 };

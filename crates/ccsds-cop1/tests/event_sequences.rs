@@ -372,7 +372,7 @@ proptest! {
         for op in &ops {
             let mut area = [0u8; 8];
             let vc = TcVcId::new(VCID).unwrap();
-            let scid = ccsds_tc::TcSpacecraftId::new(0).unwrap();
+            let scid = TcSpacecraftId::new(0).unwrap();
             let pc = ccsds_tc::PhysicalChannelConfig::new(1024, false).unwrap();
             let vcc = ccsds_tc::VcConfig::new(
                 scid,

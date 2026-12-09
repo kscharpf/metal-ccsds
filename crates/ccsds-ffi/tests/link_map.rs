@@ -16,7 +16,6 @@ use core::ptr::{null, null_mut};
 use ccsds_ffi::capacities::{
     CCSDS_LINK_MAX_FRAME_OCTETS, CCSDS_LINK_MAX_MAP_CHANNELS, CCSDS_LINK_PACKET_QUEUE_OCTETS,
 };
-use ccsds_ffi::ccsds_error_detail_t;
 use ccsds_ffi::error::*;
 use ccsds_ffi::field::{
     CCSDS_FIELD_BLOCKING, CCSDS_FIELD_DATA_FIELD_CONTENT, CCSDS_FIELD_FRAME_DATA_FIELD,

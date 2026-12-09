@@ -11,7 +11,6 @@
 //! fixed-length TFDZ with an Encapsulation Idle Packet and the extractor delimits one (732.1
 //! §4.1.4.3.4; LNK-013, LNK-063).
 
-use ccsds_core::ids::MapId;
 #[cfg(all(
     any(feature = "spp", feature = "epp"),
     any(
@@ -20,7 +19,10 @@ use ccsds_core::ids::MapId;
         all(feature = "uslp", feature = "epp")
     )
 ))]
-use ccsds_core::{Error, FrameFormat, Result};
+use ccsds_core::FrameFormat;
+use ccsds_core::ids::MapId;
+#[cfg(any(feature = "tm", feature = "tc", feature = "aos", feature = "uslp"))]
+use ccsds_core::{Error, Result};
 
 #[cfg(all(
     any(feature = "spp", feature = "epp"),
@@ -61,22 +63,22 @@ impl LinkProtocol {
 
     /// Rejects a reconfiguration that attempts to change an engine's protocol (LNK-003).
     #[cfg(any(feature = "tm", feature = "tc", feature = "aos", feature = "uslp"))]
-    pub(crate) const fn check_same(self, next: Self) -> ccsds_core::Result<()> {
+    pub(crate) const fn check_same(self, next: Self) -> Result<()> {
         if self.eq(next) {
             Ok(())
         } else {
-            Err(ccsds_core::Error::new(ccsds_core::ErrorKind::InvalidConfig)
+            Err(Error::new(ccsds_core::ErrorKind::InvalidConfig)
                 .with_field(ccsds_core::field::LINK_PROTOCOL))
         }
     }
 
     /// Rejects a frame whose protocol does not match the receiver's configured protocol (LNK-001).
     #[cfg(any(feature = "tm", feature = "tc", feature = "aos", feature = "uslp"))]
-    pub(crate) const fn check_frame(self, frame: Self) -> ccsds_core::Result<()> {
+    pub(crate) const fn check_frame(self, frame: Self) -> Result<()> {
         if self.eq(frame) {
             Ok(())
         } else {
-            Err(ccsds_core::Error::new(ccsds_core::ErrorKind::InvalidField)
+            Err(Error::new(ccsds_core::ErrorKind::InvalidField)
                 .with_field(ccsds_core::field::LINK_PROTOCOL))
         }
     }

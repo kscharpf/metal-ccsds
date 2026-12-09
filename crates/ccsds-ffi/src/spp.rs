@@ -683,7 +683,6 @@ pub unsafe extern "C" fn ccsds_spp_split(
 mod tests {
     use super::*;
     use metal_ccsds::core::Anomaly as _;
-    use metal_ccsds::spp::SppAnomaly;
 
     #[test]
     fn anomaly_constants_are_the_flag_bits() {

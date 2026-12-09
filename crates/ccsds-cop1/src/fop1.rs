@@ -1782,7 +1782,7 @@ mod tests {
         // The engine equals one that reached the same queue without the history: the unused
         // positions are zero.
         let mut g = f.clone();
-        let _ = frames_of(&mut g, clcw(false, false, false, 3), 10);
+        drop(frames_of(&mut g, clcw(false, false, false, 3), 10));
         assert_eq!(g.sent_queue_len(), 0);
         assert!(
             g.store
@@ -2292,15 +2292,15 @@ mod tests {
         let actions = f
             .step(
                 Fop1Input::Clcw(Clcw {
-                    status: ccsds_tc::ClcwStatus::new(0).unwrap(),
-                    cop_in_effect: ccsds_tc::CopInEffect::COP_1,
+                    status: ClcwStatus::new(0).unwrap(),
+                    cop_in_effect: CopInEffect::COP_1,
                     vc_id: TcVcId::new(1).unwrap(),
                     no_rf_available: false,
                     no_bit_lock: false,
                     lockout: false,
                     wait: false,
                     retransmit: false,
-                    farm_b_counter: ccsds_tc::FarmBCounter::default(),
+                    farm_b_counter: FarmBCounter::default(),
                     report_value: FrameSeqNum::new(0),
                 }),
                 Instant::from_micros(2),

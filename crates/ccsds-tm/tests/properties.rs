@@ -10,7 +10,6 @@
 use ccsds_core::security::{FrameCtx, PreFilledSecurity};
 use ccsds_core::{Check, ErrorKind};
 use ccsds_testkit::strategies::proptest::prelude::*;
-use ccsds_testkit::strategies::proptest::test_runner::TestCaseError;
 use ccsds_testkit::strategies::tm::{tm_frame, tm_frame_decoder_input};
 use ccsds_testkit::strategies::{self, octets};
 use ccsds_tm::{

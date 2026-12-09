@@ -100,7 +100,7 @@ mod tests {
     use crate::security::{HookLayout, SecurityLayout};
 
     fn is_state<S: FrameState>() -> usize {
-        core::mem::size_of::<core::marker::PhantomData<S>>()
+        size_of::<core::marker::PhantomData<S>>()
     }
 
     #[test]

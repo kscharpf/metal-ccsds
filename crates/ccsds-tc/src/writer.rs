@@ -531,7 +531,7 @@ mod tests {
                 || (fields.header(), fields.data(), fields.trailer()) != (6..9, 9..11, 11..12)
                 || frame.last_chunk::<2>() != Some(&[0xEE, 0xEE])
             {
-                return Err(ccsds_core::Error::new(ccsds_core::ErrorKind::Security));
+                return Err(ccsds_core::Error::new(ErrorKind::Security));
             }
             frame[fields.header()].fill(0xA5);
             frame[fields.trailer()].fill(0x5A);

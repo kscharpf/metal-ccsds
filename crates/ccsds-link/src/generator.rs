@@ -788,7 +788,7 @@ impl<const D: usize, const Q: usize> PacketGenerator<D, Q> {
     pub fn release(
         &mut self,
         now: Instant,
-        out: &mut (impl ccsds_core::OutputBuffer + ?Sized),
+        out: &mut (impl OutputBuffer + ?Sized),
     ) -> Result<Option<DataField>> {
         self.head.release(
             &mut self.bufs.zone,

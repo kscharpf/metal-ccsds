@@ -100,6 +100,7 @@ pub(crate) struct TrackerState {
 ///
 /// The words are the library's: a C caller never reads or writes them.
 #[repr(C)]
+#[derive(Debug)]
 pub struct ccsds_spp_tracker_t {
     pub words: [u64; CCSDS_SPP_TRACKER_WORDS],
 }
@@ -114,6 +115,7 @@ impl Storage for ccsds_spp_tracker_t {
 ///
 /// The words are the library's: a C caller never reads or writes them.
 #[repr(C)]
+#[derive(Debug)]
 pub struct ccsds_spp_segmenter_t {
     pub words: [u64; CCSDS_SPP_SEGMENTER_WORDS],
 }
@@ -128,6 +130,7 @@ impl Storage for ccsds_spp_segmenter_t {
 ///
 /// The words are the library's: a C caller never reads or writes them.
 #[repr(C)]
+#[derive(Debug)]
 pub struct ccsds_spp_reassembler_t {
     pub words: [u64; CCSDS_SPP_REASSEMBLER_WORDS],
 }

@@ -63,7 +63,7 @@ pub const CCSDS_MAP_SEGMENTER_MAX_ACTIONS: usize = 1;
 /// build capacities; the build fails when it outgrows it.
 pub const CCSDS_MAP_SEGMENTER_WORDS: usize = 1171;
 const _: () =
-    assert!(size_of::<crate::handle::Slot<MapSegmenterState>>() <= CCSDS_MAP_SEGMENTER_WORDS * 8);
+    assert!(size_of::<handle::Slot<MapSegmenterState>>() <= CCSDS_MAP_SEGMENTER_WORDS * 8);
 
 /// The `MapSegmenter` state stored in an `ccsds_map_segmenter_t` slot (LNK-001).
 pub(crate) type MapSegmenterState = MapSegmenter<M, Q>;
@@ -113,6 +113,7 @@ mirror!(pub ccsds_map_segmenter_action: u32 {
 /// A `MapSegmenter` in caller storage: the caller declares an object of this type, and the
 /// pointer to it is the handle (LNK-040, CABI-031, CABI-032). The words are the library's.
 #[repr(C)]
+#[derive(Debug)]
 pub struct ccsds_map_segmenter_t {
     pub words: [u64; CCSDS_MAP_SEGMENTER_WORDS],
 }
@@ -374,7 +375,7 @@ fn sg_run(
     input: &ccsds_map_segmenter_input_t,
     data: &[u8],
     now: Instant,
-    area: &mut crate::abi::UninitBuf<'_>,
+    area: &mut abi::UninitBuf<'_>,
 ) -> Result<ccsds_map_segmenter_actions_t> {
     let mut result = ccsds_map_segmenter_actions_t::default();
     match parse::<ccsds_map_segmenter_input>(input.kind)? {
@@ -480,7 +481,7 @@ impl handle::TimedStep for ccsds_map_segmenter_t {
         input: &ccsds_map_segmenter_input_t,
         now: Instant,
         data: &[u8],
-        area: &mut crate::abi::UninitBuf<'_>,
+        area: &mut abi::UninitBuf<'_>,
         actions: Out<'_, ccsds_map_segmenter_actions_t>,
     ) -> Result<()> {
         actions.set(sg_run(state, input, data, now, area)?);
