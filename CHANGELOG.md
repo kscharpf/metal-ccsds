@@ -6,7 +6,64 @@ All notable changes to metal-ccsds are recorded here. The format follows [Keep a
 
 Generated at release: `cargo xtask changelog` lists the pull requests merged after the base commit below, from their titles (conventional commits: `feat` is Added, `fix` is Fixed, `perf`, `refactor`, and any `!` are Changed, with **Breaking:** for `!`; `docs`, `chore`, `test`, `ci`, and `build` are not listed); `cargo xtask changelog release <version> <YYYY-MM-DD>` writes the section.
 
-<!-- changelog-base: 8d4863ebb4889f9e65fc01e300f832ca9e7cd8a1 -->
+<!-- changelog-base: b2dd8077fe759cd5b21ab088cd5935e15631966b -->
+
+## [0.10.0] — 2026-12-08
+
+Renames the workspace and C ABI from `aldis` to `metal-ccsds` / `ccsds-*` (`CCSDS_ABI_VERSION = 0.20.0`), adds SDLS (`ccsds-sdls`), opt-in SEU state integrity (`GuardedState`), TC BCH/CLTU sync (231.0-B-4), TM Reed-Solomon & convolutional coding (131.0-B-6), and 7 Verus-verified production kernels (35 requirements traced to method `P`, `DF-2` closed), and delivers the pre-`v1.0` Rust API overhaul (non-generic `ccsds-link` engines with direct typed methods, hidden FFI internals, `Fop1` staged in-place step, unified `check_frame` / `Plain::unsecured` / shared channel descriptors).
+
+### Added
+- sdls: CCSDS 355.0-B-2 core crate (aldis-sdls) and Plain::verify_with (#230) (#756)
+- sdls: restore aldis-sdls Layer 1 crate and gate NoOpProvider behind test-hooks (#761)
+- unify xtask crate registry, gate ffi panic paths, add typestate doctests, cut stack frames, and extend SDLS/YAMCS assurance (#772)
+- add GEN-031/032 purity check, const AOS/USLP tables, FFI stack reductions, and link waiver cleanup (#773)
+- shrink FieldId/Error, scale ChannelMux VC counts, and make all engines const-constructible (#775)
+- core,engines: add opt-in CRC-32C state integrity checksums (GEN-015) (#776)
+- cop1,verus: verify real FOP-1 kernel directly with Verus and wire gating check (#777)
+- cop1: make Fop1Target::uslp const fn (#661) (#787)
+- cop1: TC Segment Header FDUs and USLP multi-MAP per-FDU TFDF headers (#794)
+- cop1: deliver TC Segment Header in FARM-1 Deliver FDU (#795)
+- ffi: expose USLP FOP-1 C ABI and remove unused sdls FFI feature (#798)
+- verus: verify aldis-time 128-bit CUC conversions (#786) (#805)
+- verus: complete Phase 2 Verus proofs and OI-42 method letter P (#806, #807, #808, #809) (#810)
+- sync: add CCSDS 231.0-B-4 TC BCH(63,56), CLTU, randomizer, and Verus kernel (#786) (#813)
+- sync: add CCSDS 131.0-B-6 RS(255,223)/(255,239) and convolutional r=1/2 K=7 coding (#786) (#814)
+
+### Changed
+- link: audit unwrap_or fallbacks and remove 15 unreachable ones (#782)
+- **Breaking:** api: replace two-bool public signatures with distinct two-variant enums (#784)
+- **Breaking:** sana: refresh uslp_protocol_id snapshot (unassign UPID 6 and 8) (#791)
+- **Breaking:** ffi,link: pre-validated channel table handles and reduced channel mux stack (#796)
+- link,ffi: extract non-generic link kernels and deduplicate FFI scaffolding (#801)
+- link,ffi: replace <P: Protocol> generics with concrete protocol enums (#802)
+- link: merge non-generic kernels into Head structs and drop bridging types (#804)
+- Chore/rename metal ccsds (#812)
+- docs: trim repeated rustdoc boilerplate and update RS-015 (#819)
+- lints,docs: narrow RS-015 doc check to public types/fns and trim field/variant/const docs (#821)
+- cop1,sdls,time: replace positional and invariant comments with checked code (#824)
+- ffi,xtask: move cbindgen enum defaults to config and compact field docs (#826)
+- time,core,ffi: use saturating arithmetic in time/crc and factor handle::write_tag (#827)
+- core,link,cop1,sync: hide FFI internals and simplify public API surface (#830)
+- spp,epp,time,sdls: simplify packet, time, and SDLS Rust APIs (#831)
+- link,cop1,sync: extract reconfigure/reset methods and simplify FOP-1 and sync ergonomics (#832)
+- core,tm,tc,aos,uslp: unify frame codec APIs, channel lookup, OID, and writer ergonomics (#833)
+- link,docs: replace monolithic step(Input) with direct typed engine methods (#835)
+- core,codecs,link,docs: unify decode/check/plain pipelines and share channel descriptors (#836)
+- **Breaking:** sync,ffi: clean up pre-v0.10.0 polish items (#778) (#838)
+
+### Fixed
+- link: skip pre-gap Unit::Last packet check on gap in MapReassembler (#763)
+- ffi: validate SPP out pointers, tighten aliasing/wrap checks, and bound Handle load/store (#762)
+- core,link: harden Plain::verify_with and preserve SDLS layout in FrameReceiver (#764)
+- cop1,ffi: require Plain in FARM-1, use OutputBuffer/MaybeUninit at FFI, and bump C ABI to 0.15.0 (#769)
+- crosscheck: replace deprecated TimeWriter::write_to_bytes for spacepackets 0.19 (#771)
+- refapp: harden interop UDP/log bounds, harness paths/timeouts, YAMCS container/scripts, and time-tag horizon (#770)
+- link: route FrameReceiver<Aos> on FHEC-corrected header (#780)
+- ci: keep checkout credentials in verify part job for private repo (#803)
+- verify: warn instead of failing when non-publishing run cannot fetch origin/main (#811)
+
+### Deviations fixed
+- **Breaking:** report Repetitions = 1 (NonZeroU8) for FOP-1 Type-BD frames (#783)
 
 ## [0.9.0] — 2026-11-23
 

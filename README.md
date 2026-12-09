@@ -152,7 +152,7 @@ The crates are not on crates.io. From Rust, depend on the facade crate `metal-cc
 
 ```toml
 [dependencies]
-metal-ccsds = { git = "https://github.com/kscharpf/metal-ccsds", tag = "v0.9.0", default-features = false, features = ["core", "spp"] }
+metal-ccsds = { git = "https://github.com/kscharpf/metal-ccsds", tag = "v0.10.0", default-features = false, features = ["core", "spp"] }
 ```
 
 From C or C++, build the static library `libccsds_ffi.a` from a clone of the repository; Cargo writes it to `target/release/`. The header `include/ccsds/ccsds.h` is generated and committed, and `include/ccsds/ccsds.hpp` is the header-only C++ wrapper of the engine handles. Add `include/` to the include path and link the library:
@@ -183,14 +183,15 @@ The [ccsds-ffi README](crates/ccsds-ffi/README.md) has the conventions, the bare
 | Reference application: C and C++ flight side | Deferred past `v0.9.0` |
 | Simplifying the crate architecture | Released |
 | Interoperability against an independent ground system (YAMCS 5.14.0, black box): TM frames, TC frames, and COP-1, nominal and lossy-link cases | Complete (no release; no new vectors or hazards) |
-| SDLS (355.0-B-2 Security Header/Trailer, SA table, AAD masking, pluggable AEAD provider) | On `main` (post-`v0.9.0`) |
-| Opt-in CRC-32C engine-state integrity checksums (`GuardedState`) and Verus FOP-1 proofs | On `main` (post-`v0.9.0`) |
+| SDLS (355.0-B-2 Security Header/Trailer, SA table, AAD masking, pluggable AEAD provider) | Released (`v0.10.0`) |
+| TC BCH/CLTU sync (231.0-B-4) and TM Reed-Solomon / convolutional channel coding (131.0-B-6) | Released (`v0.10.0`) |
+| Opt-in CRC-32C engine-state integrity checksums (`GuardedState`) and Verus deductive proofs (7 kernels) | Released (`v0.10.0`) |
 
 Each released row has its tests, test vectors, and hazard analysis. The [roadmap](docs/08-roadmap.md) has the milestone detail, and its [coverage table](docs/08-roadmap.md#9-ccsds-document-coverage) lists the CCSDS documents and sections covered.
 
 ## Limits
 
-- v1.0 is not released: `v0.9.0` keeps `CCSDS_ABI_VERSION_MAJOR = 0` and defers the stable 1.0 API/ABI freeze to a future maintainer decision ([roadmap §5](docs/08-roadmap.md#5-releases)).
+- v1.0 is not released: `v0.10.0` keeps `CCSDS_ABI_VERSION_MAJOR = 0` and defers the stable 1.0 API/ABI freeze to a future maintainer decision ([roadmap §5](docs/08-roadmap.md#5-releases)).
 - metal-ccsds has not been qualified against any standard and claims compliance with none. It is designed so that a later qualification (for example NASA NPR 7150.2 Class B/C, ECSS-E-ST-40C/Q-80C, or DO-178C) needs evidence collection rather than redesign ([assurance target](docs/06-verification.md)).
 - Its wire behaviour has been exercised against one independent implementation, YAMCS 5.14.0, in the nominal and lossy-link COP-1 cases (AINT, [record](docs/verification/records/APP-155.md)); YAMCS cannot send the scenario's segmented table upload, so the YAMCS runs use a 100-octet table. Other ground systems and the other cases are not exercised.
 - Its API may change in any 0.x release (pre-1.0 versions promise no stability); the [changelog](CHANGELOG.md) lists the breaking changes.

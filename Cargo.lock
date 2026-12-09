@@ -74,7 +74,7 @@ checksum = "fc652a48c352aef3ea3aed32080501cf3ef6ed5da78602a020c991775b0aff04"
 
 [[package]]
 name = "ccsds-aos"
-version = "0.9.0"
+version = "0.10.0"
 dependencies = [
  "ccsds-core",
  "ccsds-testkit",
@@ -83,7 +83,7 @@ dependencies = [
 
 [[package]]
 name = "ccsds-cop1"
-version = "0.9.0"
+version = "0.10.0"
 dependencies = [
  "ccsds-core",
  "ccsds-tc",
@@ -94,7 +94,7 @@ dependencies = [
 
 [[package]]
 name = "ccsds-core"
-version = "0.9.0"
+version = "0.10.0"
 dependencies = [
  "ccsds-testkit",
  "serde_json",
@@ -102,7 +102,7 @@ dependencies = [
 
 [[package]]
 name = "ccsds-epp"
-version = "0.9.0"
+version = "0.10.0"
 dependencies = [
  "ccsds-core",
  "ccsds-testkit",
@@ -111,7 +111,7 @@ dependencies = [
 
 [[package]]
 name = "ccsds-ffi"
-version = "0.9.0"
+version = "0.10.0"
 dependencies = [
  "ccsds-core",
  "ccsds-testkit",
@@ -121,7 +121,7 @@ dependencies = [
 
 [[package]]
 name = "ccsds-link"
-version = "0.9.0"
+version = "0.10.0"
 dependencies = [
  "ccsds-aos",
  "ccsds-cop1",
@@ -137,7 +137,7 @@ dependencies = [
 
 [[package]]
 name = "ccsds-sdls"
-version = "0.9.0"
+version = "0.10.0"
 dependencies = [
  "ccsds-aos",
  "ccsds-core",
@@ -151,7 +151,7 @@ dependencies = [
 
 [[package]]
 name = "ccsds-spp"
-version = "0.9.0"
+version = "0.10.0"
 dependencies = [
  "ccsds-core",
  "ccsds-testkit",
@@ -161,7 +161,7 @@ dependencies = [
 
 [[package]]
 name = "ccsds-sync"
-version = "0.9.0"
+version = "0.10.0"
 dependencies = [
  "ccsds-core",
  "ccsds-testkit",
@@ -170,7 +170,7 @@ dependencies = [
 
 [[package]]
 name = "ccsds-tc"
-version = "0.9.0"
+version = "0.10.0"
 dependencies = [
  "ccsds-core",
  "ccsds-testkit",
@@ -179,7 +179,7 @@ dependencies = [
 
 [[package]]
 name = "ccsds-testkit"
-version = "0.9.0"
+version = "0.10.0"
 dependencies = [
  "ccsds-aos",
  "ccsds-core",
@@ -197,7 +197,7 @@ dependencies = [
 
 [[package]]
 name = "ccsds-time"
-version = "0.9.0"
+version = "0.10.0"
 dependencies = [
  "ccsds-core",
  "ccsds-testkit",
@@ -206,7 +206,7 @@ dependencies = [
 
 [[package]]
 name = "ccsds-tm"
-version = "0.9.0"
+version = "0.10.0"
 dependencies = [
  "ccsds-core",
  "ccsds-testkit",
@@ -215,7 +215,7 @@ dependencies = [
 
 [[package]]
 name = "ccsds-uslp"
-version = "0.9.0"
+version = "0.10.0"
 dependencies = [
  "ccsds-core",
  "ccsds-tc",
@@ -384,7 +384,7 @@ checksum = "cf8baf1c55e62ffcace7a9f06f4bd9cd3f0c4beb022d3b367256b91b87513d98"
 
 [[package]]
 name = "metal-ccsds"
-version = "0.9.0"
+version = "0.10.0"
 dependencies = [
  "ccsds-aos",
  "ccsds-cop1",
@@ -747,7 +747,7 @@ dependencies = [
 
 [[package]]
 name = "xtask"
-version = "0.9.0"
+version = "0.10.0"
 dependencies = [
  "ccsds-aos",
  "ccsds-core",
