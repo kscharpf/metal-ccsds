@@ -1195,10 +1195,10 @@ mod tests {
         let e = framed(&frame[..11], layout.clone())
             .err()
             .map(|r| r.error().kind());
-        assert_eq!(e, Some(ccsds_core::ErrorKind::InternalError));
+        assert_eq!(e, Some(ErrorKind::InternalError));
         let e = split_full(&frame[..11], layout, false)
             .err()
             .map(|r| r.error().kind());
-        assert_eq!(e, Some(ccsds_core::ErrorKind::InternalError));
+        assert_eq!(e, Some(ErrorKind::InternalError));
     }
 }

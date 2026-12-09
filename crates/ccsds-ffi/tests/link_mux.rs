@@ -15,7 +15,6 @@
 use core::ptr::{null, null_mut};
 
 use ccsds_ffi::aos::{CCSDS_AOS_EDITION_ISSUE4, CCSDS_AOS_EDITION_ISSUE5};
-use ccsds_ffi::ccsds_error_detail_t;
 use ccsds_ffi::error::*;
 use ccsds_ffi::field::{
     CCSDS_FIELD_CAPACITY, CCSDS_FIELD_COP_IN_EFFECT, CCSDS_FIELD_DATA_FIELD_CONTENT,

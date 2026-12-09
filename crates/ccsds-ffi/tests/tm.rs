@@ -12,7 +12,7 @@ use ccsds_ffi::field::{
 };
 use ccsds_ffi::oid::*;
 use ccsds_ffi::tm::*;
-use ccsds_ffi::{CCSDS_MODE_LENIENT, CCSDS_MODE_STRICT, ccsds_error_detail_t};
+use ccsds_ffi::{CCSDS_MODE_LENIENT, CCSDS_MODE_STRICT};
 
 fn detail() -> ccsds_error_detail_t {
     ccsds_error_detail_t::default()

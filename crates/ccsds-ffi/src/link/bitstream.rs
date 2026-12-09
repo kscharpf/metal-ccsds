@@ -35,8 +35,7 @@ pub const CCSDS_BITSTREAM_GENERATOR_MAX_ACTIONS: usize = 1;
 /// 64-bit words of one `ccsds_bitstream_generator_t` (CABI-031).
 pub const CCSDS_BITSTREAM_GENERATOR_WORDS: usize = 1037;
 const _: () = assert!(
-    size_of::<crate::handle::Slot<BitstreamGeneratorState>>()
-        <= CCSDS_BITSTREAM_GENERATOR_WORDS * 8
+    size_of::<handle::Slot<BitstreamGeneratorState>>() <= CCSDS_BITSTREAM_GENERATOR_WORDS * 8
 );
 
 /// The `BitstreamGenerator` of AOS (LNK-021; the only protocol with a Bitstream Service).
@@ -77,6 +76,7 @@ mirror!(pub ccsds_bitstream_generator_action: u32 {
 /// A `BitstreamGenerator` in caller storage: the caller declares an object of this type, and the
 /// pointer to it is the handle (LNK-021, CABI-031, CABI-032). The words are the library's.
 #[repr(C)]
+#[derive(Debug)]
 pub struct ccsds_bitstream_generator_t {
     pub words: [u64; CCSDS_BITSTREAM_GENERATOR_WORDS],
 }
@@ -183,7 +183,7 @@ fn bg_run(
     engine: &mut BitstreamGeneratorState,
     input: &ccsds_bitstream_generator_input_t,
     data: &[u8],
-    area: &mut crate::abi::UninitBuf<'_>,
+    area: &mut abi::UninitBuf<'_>,
 ) -> Result<ccsds_bitstream_generator_actions_t> {
     let mut result = ccsds_bitstream_generator_actions_t::default();
     match parse::<ccsds_bitstream_generator_input>(input.kind)? {
@@ -279,7 +279,7 @@ impl handle::Step for ccsds_bitstream_generator_t {
         engine: &mut BitstreamGeneratorState,
         input: &ccsds_bitstream_generator_input_t,
         data: &[u8],
-        area: &mut crate::abi::UninitBuf<'_>,
+        area: &mut abi::UninitBuf<'_>,
         actions: Out<'_, ccsds_bitstream_generator_actions_t>,
     ) -> Result<()> {
         let result = bg_run(engine, input, data, area)?;

@@ -174,7 +174,7 @@ pub fn ffi_imports(target: &str) -> Result<usize, String> {
     // repository root if relative), else under `target/`.
     let target_dir = std::env::var_os("CARGO_TARGET_DIR").map_or_else(
         || repo::root().join("target"),
-        |dir| repo::root().join(std::path::PathBuf::from(dir)),
+        |dir| repo::root().join(PathBuf::from(dir)),
     );
     let lib = target_dir.join(target).join("release/libccsds_ffi.a");
     if !lib.is_file() {

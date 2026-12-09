@@ -104,7 +104,7 @@ const _: () = assert!(CCSDS_FRAME_RECEIVER_MAX_ACTIONS == FRAME_RECEIVER_MAX_ACT
 /// build capacities.
 pub const CCSDS_FRAME_RECEIVER_WORDS: usize = 76;
 const _: () =
-    assert!(size_of::<crate::handle::Slot<FrameReceiverState>>() <= CCSDS_FRAME_RECEIVER_WORDS * 8);
+    assert!(size_of::<handle::Slot<FrameReceiverState>>() <= CCSDS_FRAME_RECEIVER_WORDS * 8);
 
 /// The `FrameReceiver` state stored in an `ccsds_frame_receiver_t` slot (LNK-001).
 ///
@@ -181,6 +181,7 @@ mirror!(pub ccsds_frame_receiver_action: u32 {
 /// A `FrameReceiver` in caller storage: the caller declares an object of this type, and the
 /// pointer to it is the handle (LNK-050, CABI-031, CABI-032). The words are the library's.
 #[repr(C)]
+#[derive(Debug)]
 pub struct ccsds_frame_receiver_t {
     pub words: [u64; CCSDS_FRAME_RECEIVER_WORDS],
 }
@@ -835,7 +836,7 @@ fn rx_run(
     engine: &mut FrameReceiverState,
     input: &ccsds_frame_receiver_input_t,
     data: &[u8],
-    area: &mut crate::abi::UninitBuf<'_>,
+    area: &mut abi::UninitBuf<'_>,
 ) -> Result<ccsds_frame_receiver_actions_t> {
     let list = match parse::<ccsds_frame_receiver_input>(input.kind)? {
         ccsds_frame_receiver_input::CCSDS_FRAME_RECEIVER_INPUT_FRAME => {
@@ -934,7 +935,7 @@ impl handle::Step for ccsds_frame_receiver_t {
         state: &mut FrameReceiverState,
         input: &ccsds_frame_receiver_input_t,
         data: &[u8],
-        area: &mut crate::abi::UninitBuf<'_>,
+        area: &mut abi::UninitBuf<'_>,
         actions: Out<'_, ccsds_frame_receiver_actions_t>,
     ) -> Result<()> {
         actions.set(rx_run(state, input, data, area)?);

@@ -778,7 +778,7 @@ proptest! {
     fn vc_tables_from_the_strategies_rebuild(f in aos_frame()) {
         // req: API-040, VER-023, VER-054
         let vcs: Vec<VcConfig> = f.table.vcs().copied().collect();
-        let again = ccsds_testkit::strategies::aos::AosTable::new(f.pc(), &vcs).unwrap();
+        let again = strategies::aos::AosTable::new(f.pc(), &vcs).unwrap();
         prop_assert_eq!(&again, &f.table);
         prop_assert!(AosFrame::decode(&f.octets, &f.pc(), &again).is_ok());
     }

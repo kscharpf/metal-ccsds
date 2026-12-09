@@ -70,12 +70,7 @@ const fn tfdf(rule: TfdzRule, upid: Upid) -> TfdfHeader {
 
 const OCTET_STREAM: Upid = Upid::OctetStream;
 
-fn encoded(
-    table: &VcTable<1, 1>,
-    f: FrameFields,
-    header: TfdfHeader,
-    tfdz: &[u8],
-) -> std::vec::Vec<u8> {
+fn encoded(table: &VcTable<1, 1>, f: FrameFields, header: TfdfHeader, tfdz: &[u8]) -> Vec<u8> {
     let content = FrameContent {
         tfdf: header,
         insert_zone: &[],
@@ -149,7 +144,7 @@ const fn as_hand(frame: CheckedFarm1Frame<'_>) -> HandFrame<'_> {
     }
 }
 
-fn bc_frame(header: TfdfHeader, tfdz: &[u8]) -> std::vec::Vec<u8> {
+fn bc_frame(header: TfdfHeader, tfdz: &[u8]) -> Vec<u8> {
     encoded(
         &channels(1),
         fields(FrameKind::ProtocolControl, 0),

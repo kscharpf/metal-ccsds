@@ -477,10 +477,7 @@ fn maintainer_comments(repo: &str, maintainer: &str, since: i64) -> Result<Vec<i
         &format!("repos/{repo}/issues/comments"),
         &[
             ("per_page", "100"),
-            (
-                "since",
-                &crate::verify::utc(u64::try_from(since).unwrap_or(0)),
-            ),
+            ("since", &verify::utc(u64::try_from(since).unwrap_or(0))),
         ],
     )?;
     Ok(comments

@@ -11,7 +11,6 @@
 use ccsds_core::ErrorKind;
 use ccsds_testkit::strategies;
 use ccsds_testkit::strategies::proptest::prelude::*;
-use ccsds_testkit::strategies::proptest::test_runner::TestCaseError;
 use ccsds_testkit::strategies::time::{
     ascii_parser_input, ccs, cds_in, cuc_coarse, cuc_format, nanos, time_code_decoder_input,
 };

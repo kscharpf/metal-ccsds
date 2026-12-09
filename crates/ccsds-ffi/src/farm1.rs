@@ -98,6 +98,7 @@ mirror!(pub ccsds_farm1_fdu: u32 { CCSDS_FARM1_FDU_AD, CCSDS_FARM1_FDU_BD });
 
 /// The state stored inside [`ccsds_farm1_t`]: the FARM-1 engine and the single-VC TC channel
 /// table used to validate incoming frames before FARM-1 processes them (TC-021, TC-023, COP-037).
+#[derive(Debug)]
 pub struct Farm1Handle {
     farm: Farm1,
     table: VcTable<1, 0>,
@@ -108,6 +109,7 @@ pub struct Farm1Handle {
 ///
 /// The words are the library's: a C caller never reads or writes them.
 #[repr(C)]
+#[derive(Debug)]
 pub struct ccsds_farm1_t {
     pub words: [u64; CCSDS_FARM1_WORDS],
 }
@@ -327,7 +329,7 @@ fn step_engine(
     state: &Farm1Handle,
     input: &ccsds_farm1_input_t,
     data: &[u8],
-    area: &mut crate::abi::UninitBuf<'_>,
+    area: &mut abi::UninitBuf<'_>,
 ) -> Result<(Farm1, Farm1Actions)> {
     match parse::<ccsds_farm1_input>(input.kind)? {
         ccsds_farm1_input::CCSDS_FARM1_INPUT_FRAME => {
@@ -407,7 +409,7 @@ impl handle::TimedStep for ccsds_farm1_t {
         input: &ccsds_farm1_input_t,
         _now: Instant,
         data: &[u8],
-        area: &mut crate::abi::UninitBuf<'_>,
+        area: &mut abi::UninitBuf<'_>,
         actions: Out<'_, ccsds_farm1_actions_t>,
     ) -> Result<()> {
         let (next, list) = step_engine(state, input, data, area)?;

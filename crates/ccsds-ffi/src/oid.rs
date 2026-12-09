@@ -43,6 +43,7 @@ pub(crate) type GeneratorState = OidGenerator;
 ///
 /// The words are the library's: a C caller never reads or writes them.
 #[repr(C)]
+#[derive(Debug)]
 pub struct ccsds_oid_generator_t {
     pub words: [u64; CCSDS_OID_GENERATOR_WORDS],
 }

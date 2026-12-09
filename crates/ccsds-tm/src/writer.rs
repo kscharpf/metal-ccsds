@@ -650,7 +650,7 @@ mod tests {
         ) -> ccsds_core::Result<()> {
             // The FECF is not yet computed: the last two octets are still zero.
             if frame.last_chunk::<2>() != Some(&[0, 0]) {
-                return Err(ccsds_core::Error::new(ccsds_core::ErrorKind::Security));
+                return Err(ccsds_core::Error::new(ErrorKind::Security));
             }
             frame[fields.header()].fill(0xA5);
             frame[fields.trailer()].fill(0x5A);

@@ -14,7 +14,7 @@ use ccsds_ffi::spp_state::*;
 use ccsds_ffi::time::*;
 use ccsds_ffi::{
     CCSDS_ABI_VERSION, CCSDS_ABI_VERSION_MAJOR, CCSDS_ABI_VERSION_MINOR, CCSDS_ABI_VERSION_PATCH,
-    CCSDS_MODE_STRICT, ccsds_abi_version, ccsds_error_detail_t,
+    CCSDS_MODE_STRICT, ccsds_abi_version,
 };
 
 fn size<T>() -> u32 {
@@ -232,7 +232,7 @@ fn configurations_are_checked_where_they_are_parsed() {
     let rc = unsafe { ccsds_spp_config_check(&raw const ok, null_mut()) };
     assert_eq!(rc, CCSDS_OK);
     // SAFETY: NULL is rejected before any read.
-    let rc = unsafe { ccsds_spp_config_check(core::ptr::null(), null_mut()) };
+    let rc = unsafe { ccsds_spp_config_check(null(), null_mut()) };
     assert_eq!(rc, CCSDS_ERR_INVALID_FIELD);
     let bad = ccsds_spp_config_t { max_packet_len: 6 };
     let mut d = ccsds_error_detail_t::default();
@@ -1185,9 +1185,9 @@ fn non_binary_flag_arguments_are_rejected() {
     // SAFETY: all pointers are to live locals.
     unsafe {
         assert_eq!(
-            ccsds_ffi::spp::ccsds_spp_octet_string_encode(
+            ccsds_spp_octet_string_encode(
                 &raw const spp_cfg,
-                ccsds_ffi::spp::CCSDS_SPP_TELEMETRY,
+                CCSDS_SPP_TELEMETRY,
                 5,
                 0,
                 2,
@@ -1219,16 +1219,16 @@ fn non_binary_flag_arguments_are_rejected() {
     }
 
     // `ccsds_time_encode`: `include_pfield = 2`
-    let fmt = ccsds_ffi::time::ccsds_time_format_t {
-        code: ccsds_ffi::time::CCSDS_TIME_CUC,
+    let fmt = ccsds_time_format_t {
+        code: CCSDS_TIME_CUC,
         coarse_octets: 2,
-        ..ccsds_ffi::time::ccsds_time_format_t::default()
+        ..ccsds_time_format_t::default()
     };
-    let val = ccsds_ffi::time::ccsds_time_value_t::default();
+    let val = ccsds_time_value_t::default();
     // SAFETY: all pointers are to live locals.
     unsafe {
         assert_eq!(
-            ccsds_ffi::time::ccsds_time_encode(
+            ccsds_time_encode(
                 &raw const fmt,
                 &raw const val,
                 2,
@@ -1252,9 +1252,9 @@ fn uninitialized_output_buffers_have_no_ub() {
         max_packet_len: 128,
     };
     let fields = ccsds_spp_fields_t {
-        packet_type: ccsds_ffi::spp::CCSDS_SPP_TELEMETRY,
+        packet_type: CCSDS_SPP_TELEMETRY,
         apid: 10,
-        sequence_flags: ccsds_ffi::spp::CCSDS_SPP_SEQ_UNSEGMENTED,
+        sequence_flags: CCSDS_SPP_SEQ_UNSEGMENTED,
         sequence_count: 1,
     };
     let user = [0xDE_u8, 0xAD, 0xBE, 0xEF];
@@ -1282,20 +1282,20 @@ fn uninitialized_output_buffers_have_no_ub() {
     assert_eq!(&written[6..10], &user);
 
     // 2. `ccsds_time_encode` with genuinely uninitialized output buffer.
-    let fmt = ccsds_ffi::time::ccsds_time_format_t {
-        code: ccsds_ffi::time::CCSDS_TIME_CUC,
+    let fmt = ccsds_time_format_t {
+        code: CCSDS_TIME_CUC,
         coarse_octets: 2,
-        ..ccsds_ffi::time::ccsds_time_format_t::default()
+        ..ccsds_time_format_t::default()
     };
-    let val = ccsds_ffi::time::ccsds_time_value_t {
+    let val = ccsds_time_value_t {
         coarse: 0x0102,
-        ..ccsds_ffi::time::ccsds_time_value_t::default()
+        ..ccsds_time_value_t::default()
     };
     let mut time_out = [MaybeUninit::<u8>::uninit(); 16];
     let mut time_len = 0_usize;
     // SAFETY: `time_out` is valid for writes of 16 octets (uninitialized).
     let rc = unsafe {
-        ccsds_ffi::time::ccsds_time_encode(
+        ccsds_time_encode(
             &raw const fmt,
             &raw const val,
             1,
@@ -1466,7 +1466,7 @@ fn uninitialized_spp_reassembler_buffer_preserves_prefix() {
         let mut pkt = [0_u8; 16];
         let mut len = 0_usize;
         let fields = ccsds_spp_fields_t {
-            packet_type: ccsds_ffi::spp::CCSDS_SPP_TELEMETRY,
+            packet_type: CCSDS_SPP_TELEMETRY,
             apid: 5,
             sequence_flags: flags,
             sequence_count: seq,
@@ -1491,36 +1491,26 @@ fn uninitialized_spp_reassembler_buffer_preserves_prefix() {
         }
         (pkt, len)
     };
-    let (pkt1, pkt1_len) = encode_seg(ccsds_ffi::spp::CCSDS_SPP_SEQ_FIRST, 1, &[1, 2, 3]);
-    let (pkt2, pkt2_len) = encode_seg(ccsds_ffi::spp::CCSDS_SPP_SEQ_LAST, 2, &[4, 5]);
-    let mut storage = MaybeUninit::<ccsds_ffi::spp_state::ccsds_spp_reassembler_t>::uninit();
-    let layout = ccsds_ffi::spp::ccsds_spp_secondary_layout_t::default();
+    let (pkt1, pkt1_len) = encode_seg(CCSDS_SPP_SEQ_FIRST, 1, &[1, 2, 3]);
+    let (pkt2, pkt2_len) = encode_seg(CCSDS_SPP_SEQ_LAST, 2, &[4, 5]);
+    let mut storage = MaybeUninit::<ccsds_spp_reassembler_t>::uninit();
+    let layout = ccsds_spp_secondary_layout_t::default();
     let mut sdu_buf = [MaybeUninit::<u8>::uninit(); 32];
-    let mut res = ccsds_ffi::spp_state::ccsds_spp_reassembly_t::default();
+    let mut res = ccsds_spp_reassembly_t::default();
     // SAFETY: `storage` points to live aligned handle storage.
-    let rc = unsafe {
-        ccsds_ffi::spp_state::ccsds_spp_reassembler_init(storage.as_mut_ptr(), 5, null_mut())
-    };
+    let rc = unsafe { ccsds_spp_reassembler_init(storage.as_mut_ptr(), 5, null_mut()) };
     assert_eq!(rc, CCSDS_OK);
     for (pkt, pkt_len, want_status) in [
-        (
-            &pkt1,
-            pkt1_len,
-            ccsds_ffi::spp_state::CCSDS_SPP_REASSEMBLY_IN_PROGRESS,
-        ),
-        (
-            &pkt2,
-            pkt2_len,
-            ccsds_ffi::spp_state::CCSDS_SPP_REASSEMBLY_COMPLETE,
-        ),
+        (&pkt1, pkt1_len, CCSDS_SPP_REASSEMBLY_IN_PROGRESS),
+        (&pkt2, pkt2_len, CCSDS_SPP_REASSEMBLY_COMPLETE),
     ] {
         // SAFETY: all pointers are to live locals; `sdu_buf` is valid for writes.
         let rc = unsafe {
-            ccsds_ffi::spp_state::ccsds_spp_reassembler_push(
+            ccsds_spp_reassembler_push(
                 storage.as_mut_ptr(),
                 pkt.as_ptr(),
                 pkt_len,
-                ccsds_ffi::CCSDS_MODE_STRICT,
+                CCSDS_MODE_STRICT,
                 &raw const layout,
                 sdu_buf.as_mut_ptr().cast::<u8>(),
                 sdu_buf.len(),
@@ -1537,6 +1527,6 @@ fn uninitialized_spp_reassembler_buffer_preserves_prefix() {
     assert_eq!(sdu, &[1, 2, 3, 4, 5]);
     // SAFETY: `storage` was initialized by `ccsds_spp_reassembler_init`.
     unsafe {
-        ccsds_ffi::spp_state::ccsds_spp_reassembler_deinit(storage.as_mut_ptr());
+        ccsds_spp_reassembler_deinit(storage.as_mut_ptr());
     }
 }

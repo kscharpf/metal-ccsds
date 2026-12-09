@@ -159,7 +159,7 @@ fn workspace() -> Result<BTreeMap<String, Vec<Dep>>, String> {
     let cargo = std::env::var("CARGO").unwrap_or_else(|_| "cargo".to_owned());
     let out = Command::new(cargo)
         .args(["metadata", "--format-version", "1", "--no-deps"])
-        .current_dir(crate::repo::root())
+        .current_dir(repo::root())
         .output()
         .map_err(|e| format!("cargo metadata: {e}"))?;
     if !out.status.success() {

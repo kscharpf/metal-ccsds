@@ -2590,7 +2590,7 @@ fn uslp_encode_truncated(case: &CodecCase, table: &UslpTable) -> R<Value> {
 fn uslp_oid_frame(case: &CodecCase, table: &UslpTable, form: u32) -> R<String> {
     let p = params(case);
     let oid = Oid::new(form);
-    let _ = oid.fill(usize_of(&p, "oid_skip_octets"));
+    drop(oid.fill(usize_of(&p, "oid_skip_octets")));
     let fields = uslp_fields(&p);
     let (iz, ocf) = (hex_of(&p, "insert_zone_hex"), uslp_ocf(&p));
     let content = ccsds_uslp_content_t {

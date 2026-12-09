@@ -143,7 +143,7 @@ pub(crate) fn view(
 
 fn write_header(
     h: &EncapsulationHeader,
-    out: &mut crate::abi::UninitBuf<'_>,
+    out: &mut abi::UninitBuf<'_>,
     out_len: Out<'_, usize>,
 ) -> Result<()> {
     out_len.set(h.encode(out)?);
@@ -543,7 +543,6 @@ pub unsafe extern "C" fn ccsds_epp_config_check(
 mod tests {
     use super::*;
     use metal_ccsds::core::Anomaly as _;
-    use metal_ccsds::epp::EppAnomaly;
 
     #[test]
     fn constants_are_the_crate_values() {

@@ -1,6 +1,40 @@
 # Rust lint rationale
 
-This file is the rationale for human readers. An implementing agent does not need it: Clippy enforces the lints, and [AGENTS.md](../../AGENTS.md) and the [Rust profile](rust.md) §5 hold the rules an agent follows. The lints themselves are `[workspace.lints]` in the root `Cargo.toml`, the lint table of `crates/ccsds-ffi/Cargo.toml`, and the lint tables of the separate workspaces (the tooling profile of RS-017). The tables below record why each restriction lint and nursery lint is denied, deferred, or not adopted (RS-016 to RS-019).
+This file is the rationale for human readers. An implementing agent does not need it: Clippy enforces the lints, and [AGENTS.md](../../AGENTS.md) and the [Rust profile](rust.md) §5 hold the rules an agent follows. The lints themselves are `[workspace.lints]` in the root `Cargo.toml`, the lint table of `crates/ccsds-ffi/Cargo.toml`, and the lint tables of the separate workspaces (the tooling profile of RS-017). The tables below record why each `rustc` lint, Clippy restriction lint, and Clippy nursery lint is denied, deferred, or not adopted (RS-016 to RS-019).
+
+The workspace `[workspace.lints.rust]` table denies the edition/idiom groups (`rust_2018_idioms`, `rust_2024_compatibility`) at priority `-1` and the individual allow-by-default `rustc` lints below:
+
+| `rustc` lint | Decision | Reason |
+|---|---|---|
+| `rust_2018_idioms` (group) | Denied | Enforces Rust 2018+ module/lifetime idioms (`elided_lifetimes_in_paths`, `unused_extern_crates`, etc.). |
+| `rust_2024_compatibility` (group) | Denied | Guards against edition-2024 compatibility hazards. |
+| `unsafe_code` | Denied (`forbid` at target roots) | GEN-070/GEN-071: `ccsds-ffi` inherits `deny`; every other workspace crate carries `#![forbid(unsafe_code)]`. |
+| `unsafe_op_in_unsafe_fn` | Denied | Requires explicit `unsafe {}` blocks with `// SAFETY:` comments inside `unsafe fn` (GEN-070, CABI-004). |
+| `ffi_unwind_calls` | Denied | Blocks calls to `"C-unwind"` FFI functions in a `panic = "abort"` codebase. |
+| `missing_debug_implementations` | Denied | Every public type implements `Debug` for diagnostics and test assertions. |
+| `unreachable_pub` | Denied | Keeps public API surfaces intentional and matches `cargo xtask consistency` (RS-015). |
+| `ambiguous_negative_literals` | Denied | Prevents `-1i32.abs()` precedence bugs. |
+| `deref_into_dyn_supertrait` | Denied | Prevents `Deref` implementations shadowed by trait upcasting. |
+| `explicit_outlives_requirements` | Denied | Removes redundant `T: 'a` bounds inferred by the compiler. |
+| `impl_trait_redundant_captures` | Denied | Removes redundant `use<...>` captures on `impl Trait`. |
+| `let_underscore_drop` | Denied | Prevents accidental immediate drops via `let _ = val;` on types implementing `Drop`; use `drop(val)` when intentional. |
+| `macro_use_extern_crate` | Denied | Requires importing macros via the module system rather than `#[macro_use] extern crate`. |
+| `meta_variable_misuse` | Denied | Catches unused or mismatched metavariables in `macro_rules!`. |
+| `non_ascii_idents` | Denied | Restricts identifiers to ASCII (companion to `clippy::disallowed_script_idents`). |
+| `redundant_imports` | Denied | Removes duplicate `use` imports. |
+| `redundant_lifetimes` | Denied | Removes lifetime parameters equal to another named lifetime. |
+| `single_use_lifetimes` | Denied | Removes lifetime parameters used only once where elision suffices. |
+| `trivial_casts`, `trivial_numeric_casts` | Denied | Catches no-op casts alongside `clippy::as_conversions`. |
+| `unit_bindings` | Denied | Catches `let x = ...;` bindings of type `()`. |
+| `unused_import_braces` | Denied | Removes redundant braces in `use foo::{Bar};` (companion to `clippy::unnecessary_self_imports`). |
+| `unused_lifetimes` | Denied | Removes unused lifetime parameters. |
+| `unused_macro_rules` | Denied | Removes dead `macro_rules!` arms. |
+| `unused_qualifications` | Denied | Removes redundant path prefixes already in scope. |
+| `missing_docs` | Not adopted | Deliberately omitted per RS-015: `cargo xtask consistency` checks public types, functions, and module roots without forcing boilerplate docs on self-explanatory fields, variants, and constants. |
+| `missing_copy_implementations` | Not adopted | Flags stateful engines (`OidGenerator`, `AsmSearch`, link engines) and caller-owned FFI storage handles that must not be `Copy`. |
+| `unnameable_types` | Not adopted | False positives on standard sealed-trait supertraits (`sealed::Sealed`). |
+| `variant_size_differences` | Not adopted | Flags tiny enums (e.g. 15 bytes vs 4 bytes) where boxing is impossible in `no_std`; `clippy::large_enum_variant` (denied via `pedantic`) covers large enums. |
+| `unused_results` | Not adopted | Too noisy on builders and test helpers; `#[must_use]` and `clippy::let_underscore_must_use` cover important return values. |
 
 The `cargo` group is denied at the lowest priority in every lint table. The lints below the restriction block are decided one by one; `undocumented_unsafe_blocks` and `too_many_lines` were already denied. The tooling profile of `xtask` takes the general-hygiene lints listed below (`else_if_without_else` is `allow` there, the maintainer's decision; the flight-only restriction lints marked `Denied (flight profile)` are omitted); `fuzz/`, `crosscheck/`, `ccsds-testkit`, and the reference application's tooling crates keep the tooling profile of RS-017 without them. A lint is relaxed only as RS-016 says, with `#[expect(clippy::<lint>, reason = "…")]` on the smallest item; `allow_attributes` makes any `#[allow]` an error, so `#[expect]` is the only form left.
 

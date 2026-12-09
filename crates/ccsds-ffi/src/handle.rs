@@ -838,14 +838,12 @@ pub(crate) unsafe fn stream_next<S: Storage, F, Item>(
         }?;
         h.read(|table| {
             if current_offset > unit_len {
-                return Err(abi::invalid_argument());
+                return Err(invalid_argument());
             }
             let step = if current_offset == unit_len {
                 StreamNext::End
             } else {
-                let rest = unit
-                    .get(current_offset..)
-                    .ok_or_else(abi::invalid_argument)?;
+                let rest = unit.get(current_offset..).ok_or_else(invalid_argument)?;
                 next(rest, table, mode)
             };
             match &step {
@@ -853,7 +851,7 @@ pub(crate) unsafe fn stream_next<S: Storage, F, Item>(
                 StreamNext::Accepted { len, .. } | StreamNext::Discarded { len, .. } => {
                     *offset_ref = current_offset
                         .checked_add(*len)
-                        .ok_or_else(abi::invalid_argument)?;
+                        .ok_or_else(invalid_argument)?;
                 }
             }
             out.set(build(current_offset, step));

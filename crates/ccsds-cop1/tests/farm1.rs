@@ -1042,7 +1042,7 @@ fn the_input_of_a_validated_frame_carries_its_type_vcid_and_data() {
 
 fn check_plain_seg<'a>(
     wire: &'a [u8],
-    channels: &ccsds_tc::VcTable<1, 2>,
+    channels: &VcTable<1, 2>,
 ) -> ccsds_core::Plain<ccsds_core::Checked<ccsds_tc::TcFrame<'a>>> {
     ccsds_tc::check_frame(wire, channels)
         .unwrap()
@@ -1050,11 +1050,7 @@ fn check_plain_seg<'a>(
         .unwrap()
 }
 
-fn delivered_bytes<'a>(
-    actions: &ccsds_cop1::Farm1Actions,
-    kind: FduKind,
-    out: &'a [u8],
-) -> &'a [u8] {
+fn delivered_bytes<'a>(actions: &Farm1Actions, kind: FduKind, out: &'a [u8]) -> &'a [u8] {
     let delivered = actions.iter().find_map(|a| {
         if let Farm1Output::Deliver {
             kind: got_kind,

@@ -36,9 +36,8 @@ pub const CCSDS_ACCESS_GENERATOR_MAX_ACTIONS: usize = 1;
 
 /// 64-bit words of one `ccsds_access_generator_t` (CABI-031).
 pub const CCSDS_ACCESS_GENERATOR_WORDS: usize = 1039;
-const _: () = assert!(
-    size_of::<crate::handle::Slot<AccessGeneratorState>>() <= CCSDS_ACCESS_GENERATOR_WORDS * 8
-);
+const _: () =
+    assert!(size_of::<handle::Slot<AccessGeneratorState>>() <= CCSDS_ACCESS_GENERATOR_WORDS * 8);
 
 /// The `AccessGenerator` of the protocol chosen at `ccsds_access_generator_init` (LNK-001).
 pub(crate) type AccessGeneratorState = AccessGenerator<Q>;
@@ -78,6 +77,7 @@ mirror!(pub ccsds_access_generator_action: u32 {
 /// An `AccessGenerator` in caller storage: the caller declares an object of this type, and the
 /// pointer to it is the handle (LNK-020, CABI-031, CABI-032). The words are the library's.
 #[repr(C)]
+#[derive(Debug)]
 pub struct ccsds_access_generator_t {
     pub words: [u64; CCSDS_ACCESS_GENERATOR_WORDS],
 }
@@ -206,7 +206,7 @@ fn ag_run(
     engine: &mut AccessGeneratorState,
     input: &ccsds_access_generator_input_t,
     data: &[u8],
-    area: &mut crate::abi::UninitBuf<'_>,
+    area: &mut abi::UninitBuf<'_>,
 ) -> Result<ccsds_access_generator_actions_t> {
     let mut result = ccsds_access_generator_actions_t::default();
     match parse::<ccsds_access_generator_input>(input.kind)? {
@@ -311,7 +311,7 @@ impl handle::Step for ccsds_access_generator_t {
         state: &mut AccessGeneratorState,
         input: &ccsds_access_generator_input_t,
         data: &[u8],
-        area: &mut crate::abi::UninitBuf<'_>,
+        area: &mut abi::UninitBuf<'_>,
         actions: Out<'_, ccsds_access_generator_actions_t>,
     ) -> Result<()> {
         actions.set(ag_run(state, input, data, area)?);

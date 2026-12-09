@@ -26,8 +26,6 @@ fn detail() -> ccsds_error_detail_t {
     }
 }
 
-use ccsds_ffi::ccsds_error_detail_t;
-
 fn farm1_storage() -> Box<ccsds_farm1_t> {
     Box::new(ccsds_farm1_t {
         words: [0xA5A5_A5A5_A5A5_A5A5; CCSDS_FARM1_WORDS],
@@ -917,13 +915,13 @@ fn instants_and_durations_are_u64_microseconds() {
         *mut u8,
         usize,
         *mut ccsds_fop1_actions_t,
-        *mut ccsds_ffi::ccsds_error_detail_t,
+        *mut ccsds_error_detail_t,
     ) -> u32 = ccsds_fop1_step;
     let next: unsafe extern "C" fn(
         *mut ccsds_fop1_t,
         *mut u8,
         *mut u64,
-        *mut ccsds_ffi::ccsds_error_detail_t,
+        *mut ccsds_error_detail_t,
     ) -> u32 = ccsds_fop1_next_deadline;
     let duration: u64 = fop1_config().t1_initial_us;
     core::hint::black_box((step, next, duration));

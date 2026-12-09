@@ -177,7 +177,7 @@ impl ccsds_core::security::SecurityHook for PassThroughHook {
 }
 
 fn plain_checked_tc<'a>(
-    f: &'a ccsds_testkit::strategies::tc::EncodedTcFrame,
+    f: &'a strategies::tc::EncodedTcFrame,
     buf: &'a mut [u8],
 ) -> ccsds_core::Plain<ccsds_core::Checked<ccsds_tc::TcFrame<'a>>> {
     use ccsds_core::Plain;

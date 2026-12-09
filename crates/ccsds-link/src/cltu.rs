@@ -499,7 +499,7 @@ impl<const U: usize> CltuPacker<U> {
     pub fn add_frame(
         &mut self,
         frame: FrameIn<'_>,
-        out: &mut (impl ccsds_core::OutputBuffer + ?Sized),
+        out: &mut (impl OutputBuffer + ?Sized),
     ) -> Result<CltuActions> {
         let mut actions = CltuActions::new();
         self.head
@@ -513,10 +513,7 @@ impl<const U: usize> CltuPacker<U> {
     ///
     /// # Errors
     /// - `BufferTooSmall` if `out` is shorter than the Maximum Length of Data Unit (LNK-075).
-    pub fn flush(
-        &mut self,
-        out: &mut (impl ccsds_core::OutputBuffer + ?Sized),
-    ) -> Result<Option<DataUnit>> {
+    pub fn flush(&mut self, out: &mut (impl OutputBuffer + ?Sized)) -> Result<Option<DataUnit>> {
         self.head.flush(&self.bufs.unit, out.as_target())
     }
 

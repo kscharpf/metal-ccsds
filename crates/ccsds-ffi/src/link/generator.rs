@@ -45,9 +45,8 @@ pub const CCSDS_PACKET_GENERATOR_MAX_ACTIONS: usize = 1;
 /// 64-bit words of one `ccsds_packet_generator_t` (CABI-031): the tag and the engine at the build
 /// capacities; the build fails when it outgrows it.
 pub const CCSDS_PACKET_GENERATOR_WORDS: usize = 1307;
-const _: () = assert!(
-    size_of::<crate::handle::Slot<PacketGeneratorState>>() <= CCSDS_PACKET_GENERATOR_WORDS * 8
-);
+const _: () =
+    assert!(size_of::<handle::Slot<PacketGeneratorState>>() <= CCSDS_PACKET_GENERATOR_WORDS * 8);
 
 /// The `PacketGenerator` of the protocol chosen at `ccsds_packet_generator_init` (LNK-001).
 pub(crate) type PacketGeneratorState = PacketGenerator<D, Q>;
@@ -91,6 +90,7 @@ mirror!(pub ccsds_packet_generator_action: u32 {
 /// A `PacketGenerator` in caller storage: the caller declares an object of this type, and the
 /// pointer to it is the handle (LNK-010, CABI-031, CABI-032). The words are the library's.
 #[repr(C)]
+#[derive(Debug)]
 pub struct ccsds_packet_generator_t {
     pub words: [u64; CCSDS_PACKET_GENERATOR_WORDS],
 }
@@ -246,7 +246,7 @@ fn pg_run(
     input: &ccsds_packet_generator_input_t,
     data: &[u8],
     now: Instant,
-    area: &mut crate::abi::UninitBuf<'_>,
+    area: &mut abi::UninitBuf<'_>,
 ) -> Result<ccsds_packet_generator_actions_t> {
     let mut result = ccsds_packet_generator_actions_t::default();
     match parse::<ccsds_packet_generator_input>(input.kind)? {
@@ -344,7 +344,7 @@ impl handle::TimedStep for ccsds_packet_generator_t {
         input: &ccsds_packet_generator_input_t,
         now: Instant,
         data: &[u8],
-        area: &mut crate::abi::UninitBuf<'_>,
+        area: &mut abi::UninitBuf<'_>,
         actions: Out<'_, ccsds_packet_generator_actions_t>,
     ) -> Result<()> {
         actions.set(pg_run(state, input, data, now, area)?);

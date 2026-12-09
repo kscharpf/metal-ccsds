@@ -256,12 +256,8 @@ impl World {
     fn new(s: Scenario, seed: u64) -> Self {
         let scid = TcSpacecraftId::new(SCID).unwrap();
         let vc = TcVcId::new(VCID).unwrap();
-        let target = Fop1Target::tc(
-            scid,
-            vc,
-            ccsds_tc::PhysicalChannelConfig::new(F, true).unwrap(),
-        )
-        .unwrap();
+        let target =
+            Fop1Target::tc(scid, vc, PhysicalChannelConfig::new(F, true).unwrap()).unwrap();
         let ground = Ground::new(Fop1Config {
             target,
             t1_initial: Duration::from_micros(s.t1_us),

@@ -62,6 +62,7 @@ pub const CCSDS_AOS_TABLE_WORDS: usize = 89;
 /// [`ccsds_aos_encode`], and [`ccsds_aos_encode_oid`] (CABI-032, OI-45). The words are the
 /// library's.
 #[repr(C)]
+#[derive(Debug)]
 pub struct ccsds_aos_table_t {
     /// The slot of [`handle`]: the tag, then the validated master channel table.
     pub words: [u64; CCSDS_AOS_TABLE_WORDS],
@@ -469,6 +470,7 @@ const TABLE: usize = CCSDS_AOS_MAX_VCS + 1;
 /// A master channel parsed from C structs: its physical channel, its Spacecraft ID, and the
 /// table of its virtual channels (732.0 §5; GEN-060, API-040).
 #[doc(hidden)]
+#[derive(Debug)]
 pub struct Master {
     pc: PhysicalChannelConfig,
     scid: SpacecraftId<10>,
@@ -1253,7 +1255,7 @@ pub unsafe extern "C" fn ccsds_aos_encode(
             security_header,
             zone,
             security_trailer,
-            ocf: self::ocf(ocf_bytes)?,
+            ocf: ocf(ocf_bytes)?,
         };
         let [iz, sh, zone_buf, st, oc] = c.buffers();
         // SAFETY: `out` is valid for writes of `cap` octets as `# Safety` states;
@@ -1379,7 +1381,6 @@ pub unsafe extern "C" fn ccsds_aos_encode_oid(
 #[cfg_attr(coverage_nightly, coverage(off))]
 mod tests {
     use super::*;
-    use metal_ccsds::aos::AosAnomaly;
     use metal_ccsds::aos::header::OID_VCID;
     use metal_ccsds::core::Anomaly as _;
     use metal_ccsds::core::layout::LayoutSpec;

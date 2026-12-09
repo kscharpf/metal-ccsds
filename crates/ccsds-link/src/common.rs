@@ -295,9 +295,9 @@ impl IdlePacketKind {
     feature = "uslp",
     all(feature = "tc", any(feature = "spp", feature = "epp"))
 ))]
-pub(crate) const fn check_empty_area(capacity: usize, needed: usize) -> ccsds_core::Result<()> {
+pub(crate) const fn check_empty_area(capacity: usize, needed: usize) -> Result<()> {
     if capacity < needed {
-        Err(ccsds_core::Error::buffer_too_small(needed))
+        Err(Error::buffer_too_small(needed))
     } else {
         Ok(())
     }

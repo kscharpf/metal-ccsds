@@ -13,7 +13,6 @@
 use core::ptr::{null, null_mut};
 
 use ccsds_ffi::capacities::{CCSDS_SYNC_MAX_CHUNK_OCTETS, CCSDS_SYNC_MAX_FRAME_OCTETS};
-use ccsds_ffi::ccsds_error_detail_t;
 use ccsds_ffi::error::*;
 use ccsds_ffi::field::{
     CCSDS_FIELD_ASM_ERRORS, CCSDS_FIELD_CHUNK_LEN, CCSDS_FIELD_FRAME_LEN,

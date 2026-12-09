@@ -896,7 +896,7 @@ pub(crate) mod tests {
 
     fn err_kind<T>(
         r: ccsds_core::Result<T>,
-    ) -> core::result::Result<T, (ErrorKind, Option<ccsds_core::FieldId>)> {
+    ) -> Result<T, (ErrorKind, Option<ccsds_core::FieldId>)> {
         r.map_err(|e| (e.kind(), e.field()))
     }
 

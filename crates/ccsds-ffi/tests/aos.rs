@@ -14,7 +14,7 @@ use ccsds_ffi::field::{
     CCSDS_FIELD_VC_ID,
 };
 use ccsds_ffi::oid::*;
-use ccsds_ffi::{CCSDS_MODE_LENIENT, CCSDS_MODE_STRICT, ccsds_error_detail_t};
+use ccsds_ffi::{CCSDS_MODE_LENIENT, CCSDS_MODE_STRICT};
 use metal_ccsds::aos::{AosEdition, Bpdu, Mpdu};
 
 fn detail() -> ccsds_error_detail_t {

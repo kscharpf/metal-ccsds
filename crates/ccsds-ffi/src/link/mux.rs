@@ -92,8 +92,7 @@ const _: () = assert!(CCSDS_CHANNEL_MUX_MAX_ACTIONS == CHANNEL_MUX_MAX_ACTIONS);
 /// build capacities; the build fails when it outgrows it.
 pub const CCSDS_CHANNEL_MUX_WORDS: usize = 2551;
 
-const _: () =
-    assert!(size_of::<crate::handle::Slot<ChannelMuxState>>() <= CCSDS_CHANNEL_MUX_WORDS * 8);
+const _: () = assert!(size_of::<handle::Slot<ChannelMuxState>>() <= CCSDS_CHANNEL_MUX_WORDS * 8);
 
 /// The `ChannelMux` state stored in an `ccsds_channel_mux_t` slot (LNK-001).
 pub(crate) type ChannelMuxState = ChannelMux<V, F>;
@@ -176,6 +175,7 @@ mirror!(pub ccsds_channel_mux_action: u32 {
 /// A `ChannelMux` in caller storage: the caller declares an object of this type, and the pointer
 /// to it is the handle (LNK-030, CABI-031, CABI-032). The words are the library's.
 #[repr(C)]
+#[derive(Debug)]
 pub struct ccsds_channel_mux_t {
     pub words: [u64; CCSDS_CHANNEL_MUX_WORDS],
 }
@@ -939,7 +939,7 @@ fn mx_run(
     engine: &mut ChannelMuxState,
     input: &ccsds_channel_mux_input_t,
     data: &[u8],
-    area: &mut crate::abi::UninitBuf<'_>,
+    area: &mut abi::UninitBuf<'_>,
 ) -> Result<ccsds_channel_mux_actions_t> {
     let mut result = ccsds_channel_mux_actions_t::default();
     match parse::<ccsds_channel_mux_input>(input.kind)? {
@@ -1032,7 +1032,7 @@ impl handle::Step for ccsds_channel_mux_t {
         state: &mut ChannelMuxState,
         input: &ccsds_channel_mux_input_t,
         data: &[u8],
-        area: &mut crate::abi::UninitBuf<'_>,
+        area: &mut abi::UninitBuf<'_>,
         actions: Out<'_, ccsds_channel_mux_actions_t>,
     ) -> Result<()> {
         if input.kind == CCSDS_CHANNEL_MUX_INPUT_RECONFIGURE {
