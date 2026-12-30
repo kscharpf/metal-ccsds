@@ -16,12 +16,12 @@ LLVM_ARM64_SHA256=1154f37ec15b5654fcb8cc3a8a2352a4cc4eef44bdff7ddd47fb10ea85c82f
 # VERSION is what `g++-14 -dumpfullversion` prints; APT_VERSION is the exact package version.
 GCC_VERSION=14.2.0
 GCC_APT_PACKAGES=gcc-14 g++-14
-GCC_APT_VERSION=14.2.0-4ubuntu2~24.04.1
+GCC_APT_VERSION=14.2.0-4ubuntu2~24.04.2
 
 # --- GCC (s390x cross, big-endian host tests under QEMU user mode) ---
 GCC_S390X_VERSION=14.2.0
 GCC_S390X_APT_PACKAGES=gcc-14-s390x-linux-gnu g++-14-s390x-linux-gnu
-GCC_S390X_APT_VERSION=14.2.0-4ubuntu2~24.04.1cross1
+GCC_S390X_APT_VERSION=14.2.0-4ubuntu2~24.04.2cross1
 
 # --- QEMU: bare-metal runs (system mode) and s390x tests (user mode) ---
 QEMU_VERSION=8.2.2
