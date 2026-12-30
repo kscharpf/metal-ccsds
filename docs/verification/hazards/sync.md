@@ -1,6 +1,6 @@
-# Hazards: TM synchronization (`ccsds-sync`)
+# Hazards: synchronization and channel coding (`ccsds-sync`)
 
-Failure modes of `ccsds-sync` (the ASM attach, the pseudo-randomizer, and the ASM search engine), of its C ABI (the two codec functions and the search handle), and of the C++ boundary of the handle (`ccsds.hpp`), in the format of [hazards.md](../hazards.md) §1.7. Standard: [tm-sync.md](../../standards/tm-sync.md), CCSDS 131.0-B-6 §9 and §10, for the TM, AOS, and fixed-length USLP frames of one physical channel with no coding or with convolutional coding alone. The failure modes common to all crates (panics, loops, stack, the C ABI, single-event upsets) are in [hazards.md](../hazards.md) §3; a hazard here repeats one only where the sync layer adds a cause of its own. The hazards of the frame codecs ([tm.md](tm.md), [aos.md](aos.md), [uslp.md](uslp.md)) cover what happens to a unit once the engine has returned it.
+Failure modes of `ccsds-sync` (TM ASM attach, TM/TC pseudo-randomizers, ASM search engine, TC BCH(63,56) and CLTU coding, and TM Reed-Solomon and convolutional channel coding), of its C ABI (the two TM codec functions and the search handle), and of the C++ boundary of the handle (`ccsds.hpp`), in the format of [hazards.md](../hazards.md) §1.7. Standards: [tm-sync.md](../../standards/tm-sync.md) (CCSDS 131.0-B-6 §9 and §10), [tc-sync.md](../../standards/tc-sync.md) (CCSDS 231.0-B-4 §3, §5, and §6), and [tm-coding.md](../../standards/tm-coding.md) (CCSDS 131.0-B-6 §4.3 and §5). The failure modes common to all crates (panics, loops, stack, the C ABI, single-event upsets) are in [hazards.md](../hazards.md) §3; a hazard here repeats one only where the sync/coding layer adds a cause of its own. The hazards of the frame codecs ([tm.md](tm.md), [tc.md](tc.md), [aos.md](aos.md), [uslp.md](uslp.md)) cover what happens to a unit once decoded.
 
 The engine is sans-I/O (GEN-030): it reads the stream in chunks the caller supplies, keeps the last 31 bits and the partial unit in its own storage, and writes each completed unit into the caller's output area. It does not verify the spacing of the units, hold a lock, derandomize, or look for the complemented marker (SYNC-006, SYNC-019): the caller does, from the `skipped_bits` of each unit. Everything around it is the caller's: the choice of the tolerance, the check of the spacing, the order randomize then attach (and its reverse), the code that finds a bit error in the unit, and the size and copying of the output area. The assumptions are `asm:ASM-4`, `asm:ASM-6`, `asm:ASM-8`, `asm:ASM-13`, and `asm:ASM-20` of the [assurance case](../assurance-case.md#assumptions-and-context).
 
@@ -8,8 +8,8 @@ The engine is sans-I/O (GEN-030): it reads the stream in chunks the caller suppl
 
 | Category | Hazards | State |
 |---|---|---|
-| `corrupt-accepted` | HZ-SYNC-01 | done |
-| `valid-rejected` | HZ-SYNC-02 | done |
+| `corrupt-accepted` | HZ-SYNC-01, HZ-SYNC-14 | done |
+| `valid-rejected` | HZ-SYNC-02, HZ-SYNC-15 | done |
 | `misrouting` | — | n/a: a CADU carries no spacecraft or channel identity, since the marker is the same for every frame, and routing starts in the frame decoders (`hz:HZ-TM-01`, `hz:HZ-AOS-01`, `hz:HZ-USLP-03`); a configuration of another protocol or frame length than the sender's is `asm:ASM-8` |
 | `truncation` | HZ-SYNC-03 | done |
 | `wrong-value` | HZ-SYNC-04 | done |
@@ -170,7 +170,7 @@ The engine is sans-I/O (GEN-030): it reads the stream in chunks the caller suppl
 | Cause | An unchecked index, shift, or arithmetic in the window or the unit store; an error return that the code treats as impossible and that an input can reach |
 | Mission effect | The calling task stops (`hz:HZ-X-02`) |
 | Requirements | SYNC-018, GEN-020, GEN-021, VER-010, VER-022 |
-| Evidence | `check:exerciser-thumbv7em-none-eabihf`; `check:fuzz-smoke`; `check:exerciser-thumbv7em-none-eabihf`; `check:exerciser-armv7r-none-eabihf`; `check:exerciser-riscv32imac-unknown-none-elf`; `check:exerciser-riscv64gc-unknown-none-elf`; `file:exerciser/src/sync.rs`; `check:clippy`; `check:coverage`; `file:coverage-waivers.toml`; `fuzz:sync_search`; `fuzz:sync_ffi` |
+| Evidence | `check:exerciser-thumbv7em-none-eabihf`; `check:fuzz-smoke`; `check:exerciser-thumbv7em-none-eabihf`; `check:exerciser-armv7r-none-eabihf`; `check:exerciser-riscv32imac-unknown-none-elf`; `check:exerciser-riscv64gc-unknown-none-elf`; `file:exerciser/src/sync.rs`; `check:clippy`; `check:coverage`; `file:coverage-waivers.toml`; `fuzz:sync_search`; `fuzz:sync_ffi`; `fuzz:sync_tc_cltu`; `fuzz:sync_tm_coding` |
 | Residual risk | As `hz:HZ-X-02`: the link check covers the exerciser's instantiations (the 65536-octet frame and 256-octet chunks of the C ABI, small capacities through Rust), not an integrator's other capacities. The coverage waivers of the crate (4 regions, 3 lines, and 3 branches, all in the search step and its unit store) are explicit error returns that no input reaches: the unit range of an output area that was checked against the units the chunk completes, the action list whose bound is the engine's own, and a store index below the frame length. Each returns an error and not a default; a defect there would be an internal error, and the fuzz targets assert there is none |
 | Assumptions | — |
 | Proposals | — |
@@ -243,6 +243,40 @@ The engine is sans-I/O (GEN-030): it reads the stream in chunks the caller suppl
 | Assumptions | `asm:ASM-8` |
 | Proposals | — |
 | Claims | `ac:AC-1.10` |
+
+### HZ-SYNC-14 Channel errors beyond code distance miscorrect into a valid-looking decoded block
+
+| | |
+|---|---|
+| Category | `corrupt-accepted` |
+| Status | `residual` |
+| Severity | S1 |
+| Failure mode | A BCH(63,56) codeword in SEC mode with 3 or more bit errors, a Reed-Solomon codeword with more than `E` symbol errors, or a hard-decision Viterbi symbol stream with burst errors beyond the free distance decodes without returning an error and produces corrupted octets |
+| Cause | Fundamental algebraic limit of linear block and convolutional codes: BCH(63,56) has minimum distance 4 (a 3-bit error can land within Hamming distance 1 of another codeword in SEC mode), Reed-Solomon $(255, 255-2E)$ can decode to a wrong codeword when $>E$ symbols are corrupted, and hard-decision Viterbi always returns the nearest trellis path |
+| Mission effect | Corrupted frame octets reach the frame decoder; with an FECF configured (and SDLS authentication where required), the frame layer rejects the corrupted frame (`hz:HZ-X-06`) |
+| Requirements | SYNC-022, SYNC-027, SYNC-032, SYNC-034 |
+| Evidence | `vector:tc-bch-decode-sec-flip-17`; `vector:rs223-decode-i1-16err`; `vector:rs239-decode-i1-9err-malformed`; `vector:conv-decode-term-1b-00-clean`; `check:verus`; `file:crates/ccsds-sync/src/tc_kernel.rs`; `fuzz:sync_tc_cltu`; `fuzz:sync_tm_coding` |
+| Residual risk | Inherent to the CCSDS 231.0-B-4 and 131.0-B-6 channel codes: the codecs detect and reject every error pattern guaranteed by the standards (1/2/3-bit in BCH TED, 2-bit and `0x43` in BCH SEC, virtual-fill errors and uncorrectable syndromes in RS), while higher-weight error patterns that alias onto another codeword are caught only by higher-layer integrity checks (FECF or SDLS MAC, `asm:ASM-4`) |
+| Assumptions | `asm:ASM-4` |
+| Proposals | — |
+| Claims | `ac:AC-1.12`; `ac:AC-1.13` |
+
+### HZ-SYNC-15 Valid TC CLTU or TM codeblock is rejected when channel errors exceed tolerance
+
+| | |
+|---|---|
+| Category | `valid-rejected` |
+| Status | `residual` |
+| Severity | S3 |
+| Failure mode | A transmitted CLTU or Reed-Solomon codeblock is rejected with `Malformed` (or truncated early by a corrupted codeword inside a CLTU) and its frames are lost |
+| Cause | Channel errors exceeding the configured tolerance: more than 0 (TED) or 1 (SEC) bit error in the 16-bit CLTU Start Sequence, a 2-bit error in a BCH codeword, more than `E` symbol errors in an interleaved RS codeword, or a configuration mismatch (`BchDecodeMode`, `CltuRandomize`, `RsCapability`, `InterleaveDepth`, `virtual_fill_per_cw`) between sender and receiver |
+| Mission effect | Uplink TC frames are lost (retransmitted by COP-1 on Type-AD channels) or downlink TM frames are lost (reported as sequence gaps by the receiving engine) |
+| Requirements | SYNC-022, SYNC-023, SYNC-027, SYNC-028, SYNC-031, SYNC-032 |
+| Evidence | `vector:tc-cltu-decode-sec-start-1err-accepted`; `vector:tc-cltu-decode-sec-start-2err-rejected`; `vector:rs223-decode-i1-16err`; `vector:rs239-decode-i1-8err`; `vector:rs239-decode-i1-9err-malformed`; `test:crates/ccsds-sync/tests/tc_vectors.rs::tc_cltu`; `test:crates/ccsds-sync/tests/tm_coding_vectors.rs::rs_255_223`; `fuzz:sync_tc_cltu`; `fuzz:sync_tm_coding` |
+| Residual risk | Uncorrectable channel errors are rejected by design to prevent silent corruption (`hz:HZ-SYNC-14`); sender and receiver coding parameters are managed parameters that must match across the link (`asm:ASM-8`) |
+| Assumptions | `asm:ASM-8` |
+| Proposals | — |
+| Claims | `ac:AC-1.12`; `ac:AC-1.13` |
 
 ## Proposals
 

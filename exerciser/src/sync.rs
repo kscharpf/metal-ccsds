@@ -8,8 +8,13 @@ use core::hint::black_box as bb;
 
 use ccsds_core::{Error, ErrorKind};
 use ccsds_sync::{
-    ASM, ASM_LEN, AsmErrors, AsmSearch, MAX_ASM_ERRORS, RandomizerSequence, SearchState,
-    SyncConfig, SyncProtocol, attach_asm, max_actions, max_out_len, randomize,
+    ASM, ASM_LEN, AsmErrors, AsmSearch, BCH_CODEWORD_LEN, BCH_INFO_LEN, BchDecodeMode,
+    CLTU_FILL_OCTET, CLTU_START_LEN, CLTU_START_SEQUENCE, CLTU_TAIL_LEN, CLTU_TAIL_SEQUENCE,
+    CltuConfig, CltuRandomize, ConvolutionalEncoder, InterleaveDepth, MAX_ASM_ERRORS,
+    RS_CODEWORD_LEN, RandomizerSequence, RsCapability, RsConfig, SearchState, StartSeqErrors,
+    SyncConfig, SyncProtocol, attach_asm, bch_decode, bch_encode, bch_syndrome, cltu_decode,
+    cltu_encode, cltu_encoded_len, conv_decode_terminated, conv_encode, conv_encode_terminated,
+    max_actions, max_out_len, randomize, rs_decode, rs_encode,
 };
 
 use crate::exercise::Tally;
@@ -128,9 +133,152 @@ fn engine(t: &mut Tally) {
     t.check(engine.reset(Some(cfg)).is_ok());
 }
 
+fn tc_coding(t: &mut Tally) {
+    t.check(BCH_INFO_LEN == 7 && BCH_CODEWORD_LEN == 8);
+    t.check(CLTU_START_LEN == 2 && CLTU_TAIL_LEN == 8 && CLTU_FILL_OCTET == 0x55);
+    t.check(CLTU_START_SEQUENCE == [0xEB, 0x90] && CLTU_TAIL_SEQUENCE[7] == 0x79);
+
+    let info = bb([0x20_u8, 0x01, 0x00, 0x05, 0x00, 0x12, 0x34]);
+    let mut cw = bch_encode(info);
+    t.check(bch_syndrome(bb(cw)) == 0);
+    t.check(
+        bch_decode(bb(cw), bb(BchDecodeMode::ErrorDetecting))
+            .is_ok_and(|d| *d.info() == info && d.corrected_errors() == 0),
+    );
+    // Flip one bit and verify SEC correction and TED rejection.
+    cw[0] ^= 0x80;
+    t.check(bch_decode(bb(cw), BchDecodeMode::ErrorDetecting).is_err());
+    t.check(
+        bch_decode(bb(cw), bb(BchDecodeMode::ErrorCorrecting))
+            .is_ok_and(|d| *d.info() == info && d.corrected_errors() == 1),
+    );
+    t.check(bch_decode(bb(CLTU_TAIL_SEQUENCE), BchDecodeMode::ErrorCorrecting).is_err());
+
+    // TC 255-bit randomizer involution.
+    let mut tc_buf = bb([0x00_u8; 5]);
+    randomize(bb(RandomizerSequence::Tc), &mut tc_buf);
+    t.check(tc_buf == [0xFF, 0x39, 0x9E, 0x5A, 0x68] && RandomizerSequence::Tc.period() == 255);
+    randomize(RandomizerSequence::Tc, &mut tc_buf);
+    t.check(tc_buf == [0x00; 5]);
+
+    // CLTU configuration & encode/decode round-trip.
+    t.check(
+        CltuConfig::new(
+            BchDecodeMode::ErrorDetecting,
+            StartSeqErrors::One,
+            CltuRandomize::Disabled,
+        )
+        .is_err(),
+    );
+    let Ok(cfg) = CltuConfig::new(
+        bb(BchDecodeMode::ErrorCorrecting),
+        bb(StartSeqErrors::One),
+        bb(CltuRandomize::Enabled),
+    ) else {
+        t.check(false);
+        return;
+    };
+    t.check(
+        cfg.decode_mode() == BchDecodeMode::ErrorCorrecting
+            && cfg.start_errors() == StartSeqErrors::One
+            && cfg.start_errors().max_errors() == 1
+            && cfg.randomize() == CltuRandomize::Enabled,
+    );
+
+    let payload = bb([0x11_u8, 0x22, 0x33, 0x44, 0x55, 0x66, 0x77, 0x88, 0x99]);
+    t.check(cltu_encoded_len(bb(payload.len())) == Some(26));
+    let mut cltu = [0_u8; 26];
+    t.check(cltu_encode(cfg, bb(&payload), &mut cltu) == Ok(26));
+    // Flip 1 bit in Start Sequence and 1 bit in first codeword.
+    cltu[0] ^= 0x01;
+    cltu[2] ^= 0x40;
+    let mut decoded = [0_u8; 14];
+    match cltu_decode(cfg, bb(&cltu), &mut decoded) {
+        Ok(res) => t.check(
+            res.data_len() == 14
+                && res.codewords() == 2
+                && res.start_errors() == 1
+                && res.corrected_errors() == 1
+                && res.consumed() == 26
+                && res.terminated_by_rejection()
+                && decoded[..9] == payload,
+        ),
+        Err(_) => t.check(false),
+    }
+    t.check(cltu_encode(CltuRandomize::Disabled, bb(&[]), &mut cltu).is_err());
+    t.check(cltu_decode(cfg, bb(&cltu[..4]), &mut decoded).is_err());
+}
+
+fn tm_coding(t: &mut Tally) {
+    t.check(RS_CODEWORD_LEN == 255);
+    t.check(InterleaveDepth::new(bb(5)).is_ok_and(|d| d.get() == 5));
+    t.check(InterleaveDepth::new(bb(7)).is_err());
+    t.check(RsConfig::new(RsCapability::E16, InterleaveDepth::I1, bb(223)).is_err());
+
+    // Shortened RS(255,223) with I=1, q=215 -> info_len=8, parity_len=32, codeblock_len=40.
+    let Ok(cfg_e16) = RsConfig::new(bb(RsCapability::E16), bb(InterleaveDepth::I1), bb(215)) else {
+        t.check(false);
+        return;
+    };
+    t.check(
+        cfg_e16.capability() == RsCapability::E16
+            && cfg_e16.interleave() == InterleaveDepth::I1
+            && cfg_e16.virtual_fill_per_cw() == 215
+            && cfg_e16.info_len() == 8
+            && cfg_e16.parity_len() == 32
+            && cfg_e16.codeblock_len() == 40,
+    );
+    let info = bb([0x01_u8, 0x23, 0x45, 0x67, 0x89, 0xAB, 0xCD, 0xEF]);
+    let mut cb = [0_u8; 40];
+    t.check(rs_encode(cfg_e16, bb(&info), &mut cb) == Ok(40));
+    cb[0] ^= 0xFF;
+    cb[39] ^= 0x55;
+    let mut out = [0_u8; 8];
+    match rs_decode(cfg_e16, bb(&cb), &mut out) {
+        Ok(res) => t.check(res.info_len() == 8 && res.corrected_symbols() == 2 && out == info),
+        Err(_) => t.check(false),
+    }
+
+    // Shortened RS(255,239) with I=2, q=235 -> info_len=8, parity_len=32, codeblock_len=40.
+    let Ok(cfg_e8) = RsConfig::new(bb(RsCapability::E8), bb(InterleaveDepth::I2), bb(235)) else {
+        t.check(false);
+        return;
+    };
+    t.check(rs_encode(cfg_e8, bb(&info), &mut cb) == Ok(40));
+    cb[1] ^= 0xAA;
+    t.check(
+        rs_decode(cfg_e8, bb(&cb), &mut out)
+            .is_ok_and(|r| r.info_len() == 8 && r.corrected_symbols() == 1 && out == info),
+    );
+    t.check(rs_encode(cfg_e8, bb(&info[..4]), &mut cb).is_err());
+    t.check(rs_decode(cfg_e8, bb(&cb[..10]), &mut out).is_err());
+
+    // Basic rate-1/2 K=7 convolutional coding.
+    let mut enc = ConvolutionalEncoder::new();
+    let msg = bb([0xA5_u8, 0x3C, 0x99, 0x0F]);
+    let mut raw_sym = [0_u8; 8];
+    let mut flush_sym = [0_u8; 2];
+    t.check(enc.encode_octets(bb(&msg), &mut raw_sym) == Ok(8));
+    t.check(enc.state() < 64);
+    t.check(enc.flush(&mut flush_sym) == Ok(2) && enc.state() == 0);
+    enc.reset();
+    let mut direct_sym = [0_u8; 8];
+    t.check(conv_encode(bb(&msg), &mut direct_sym) == Ok(8) && direct_sym == raw_sym);
+
+    let mut term_sym = [0_u8; 10];
+    t.check(conv_encode_terminated(bb(&msg), &mut term_sym) == Ok(10));
+    term_sym[2] ^= 0x10;
+    let mut conv_out = [0_u8; 4];
+    t.check(conv_decode_terminated(bb(&term_sym), &mut conv_out) == Ok(4) && conv_out == msg);
+    t.check(conv_decode_terminated(bb(&term_sym[..1]), &mut conv_out).is_err());
+    t.check(conv_decode_terminated(bb(&term_sym[..3]), &mut conv_out).is_err());
+}
+
 pub fn run(t: &mut Tally) {
     codecs(t);
     engine(t);
+    tc_coding(t);
+    tm_coding(t);
 }
 
 /// One `test-vectors/sync/` codec case, as `crates/ccsds-sync/tests/codec_vectors.rs` runs it.
