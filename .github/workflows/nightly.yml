@@ -167,6 +167,8 @@ jobs:
           - link_mux
           - sync_search
           - sync_ffi
+          - sync_tc_cltu
+          - sync_tm_coding
           - link_frame_receiver
           - sdls_header
           - sdls_engine
