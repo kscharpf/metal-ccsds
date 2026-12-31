@@ -253,23 +253,24 @@ fn tm_coding(t: &mut Tally) {
     t.check(rs_encode(cfg_e8, bb(&info[..4]), &mut cb).is_err());
     t.check(rs_decode(cfg_e8, bb(&cb[..10]), &mut out).is_err());
 
-    // Basic rate-1/2 K=7 convolutional coding.
+    // Basic rate-1/2 K=7 convolutional coding (8-octet msg -> 18 symbol octets / 72 bits so the
+    // 64-bit sliding traceback emission branch in `conv_decode_terminated` is exercised).
     let mut enc = ConvolutionalEncoder::new();
-    let msg = bb([0xA5_u8, 0x3C, 0x99, 0x0F]);
-    let mut raw_sym = [0_u8; 8];
+    let msg = bb([0xA5_u8, 0x3C, 0x99, 0x0F, 0x5A, 0xC3, 0x66, 0xF0]);
+    let mut raw_sym = [0_u8; 16];
     let mut flush_sym = [0_u8; 2];
-    t.check(enc.encode_octets(bb(&msg), &mut raw_sym) == Ok(8));
+    t.check(enc.encode_octets(bb(&msg), &mut raw_sym) == Ok(16));
     t.check(enc.state() < 64);
     t.check(enc.flush(&mut flush_sym) == Ok(2) && enc.state() == 0);
     enc.reset();
-    let mut direct_sym = [0_u8; 8];
-    t.check(conv_encode(bb(&msg), &mut direct_sym) == Ok(8) && direct_sym == raw_sym);
+    let mut direct_sym = [0_u8; 16];
+    t.check(conv_encode(bb(&msg), &mut direct_sym) == Ok(16) && direct_sym == raw_sym);
 
-    let mut term_sym = [0_u8; 10];
-    t.check(conv_encode_terminated(bb(&msg), &mut term_sym) == Ok(10));
+    let mut term_sym = [0_u8; 18];
+    t.check(conv_encode_terminated(bb(&msg), &mut term_sym) == Ok(18));
     term_sym[2] ^= 0x10;
-    let mut conv_out = [0_u8; 4];
-    t.check(conv_decode_terminated(bb(&term_sym), &mut conv_out) == Ok(4) && conv_out == msg);
+    let mut conv_out = [0_u8; 8];
+    t.check(conv_decode_terminated(bb(&term_sym), &mut conv_out) == Ok(8) && conv_out == msg);
     t.check(conv_decode_terminated(bb(&term_sym[..1]), &mut conv_out).is_err());
     t.check(conv_decode_terminated(bb(&term_sym[..3]), &mut conv_out).is_err());
 }

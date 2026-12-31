@@ -142,7 +142,7 @@ fuzz_target!(|data: &[u8]| {
     randomize(RandomizerSequence::Tc, &mut rbuf);
     assert_eq!(rbuf, rest);
 
-    // Arbitrary bytes into cltu_decode never panic and preserve `out` on BufferTooSmall.
+    // Arbitrary bytes into cltu_decode never panic.
     let mut dec_buf = vec![0xA5_u8; rest.len().saturating_add(16)];
     let _ = cltu_decode(cfg, rest, dec_buf.as_mut_slice());
 
